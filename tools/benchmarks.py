@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Import Fuego output into a strict public record and compile the site catalog."""
+import argparse
+import hashlib
+from datetime import datetime
+from urllib.parse import urlsplit
+import json
+import math
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORT = ROOT / "benchmarks/v1.json"
+CATALOG = ROOT / "data/catalog.json"
+ENGINE = "repos/swenor-consulting/fuego"
+RUNS = {"muse1": ("muse", 1, "local"), "muse2": ("muse", 2, "unspecified"),
+        "muse4": ("muse", 4, "switch"), "deep4-switch": ("deep", 4, "switch"),
+        "deep4-ring": ("deep", 4, "ring")}
+WORKLOADS = {"code_rust": "Rust code", "code_python": "Python code", "chat_tech": "Technical chat",
+             "json_struct": "JSON", "agentic_edit": "Agent edits"}
+SUITES = {"gsm8k": "GSM8K", "humaneval": "HumanEval",
+          "mmlu_pro": "MMLU-Pro", "ifeval": "IFEval", "gpqa": "GPQA", "livecodebench": "LiveCodeBench"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def positive(value):
+    require(type(value) in (int, float) and math.isfinite(value) and value > 0, "Invalid measurement")
+    return value
+
+
+def count(value):
+    require(type(value) is int and value > 0, "Expected a positive count")
+    return value
+
+
+def evidence(raw, kind, revision=None):
+    result = {"kind": kind, "sha256": hashlib.sha256(raw).hexdigest()}
+    if revision:
+        result["revision"] = revision
+    return result
+
+
+def validate_evidence(source, kinds):
+    require(set(source) <= {"kind", "sha256", "revision", "artifact", "measured_at"}, "Unexpected source metadata")
+    require(source["kind"] in kinds and re.fullmatch("[0-9a-f]{64}", source["sha256"]), "Invalid source")
+    if "artifact" in source:
+        require(re.fullmatch(r"bench/results/runs/[a-z0-9-]+/[A-Za-z0-9_.-]+", source["artifact"])
+                and ".." not in source["artifact"], "Invalid artifact path")
+    if "measured_at" in source:
+        stamp = source["measured_at"]
+        require(stamp.endswith("Z") and "T" in stamp, "Expected UTC timestamp")
+        datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    if "revision" in source:
+        require(re.fullmatch("[0-9a-f]{40}", source["revision"]), "Expected full Git commit")
+
+
+def profile(key):
+    model, sparks, topology = RUNS[key]
+    return {"model": model, "sparks": sparks, "topology": topology}
+
+
+def speed_json(raw, revision=None):
+    """Only project vetted numerical fields. Never publish prompts, addresses or labels."""
+    data = json.loads(raw)
+    require(data["model"] == "deepseek-v4.1-flash", "Unexpected server model")
+    samples = data["workloads"]
+    require(set(samples) == set(WORKLOADS), "Incomplete or unknown workload set")
+    modes = {s["timings"]["mode"] for s in samples.values()}
+    require(len(modes) == 1, "Mixed engine modes")
+    match = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", modes.pop())
+    require(match, "Expected Fuego DSpark on four Sparks")
+    key = "deep4-" + match[1]
+    result = {**profile(key), "source": evidence(raw, "sse", revision),
+              "decode": {}, "prefill": {}, "concurrency": {}}
+    for workload, sample in samples.items():
+        count(sample["completion_tokens"])
+        result["decode"][workload] = positive(sample["decode_tps"])
+    for level, sample in data["prefill"].items():
+        result["prefill"][level] = {"tokens": count(sample["prompt_tokens"]), "tps": positive(sample["prefill_tps"])}
+    for level, sample in data["concurrency"].items():
+        require(str(count(sample["users"])) == level, "Wrong concurrency level")
+        count(sample["total_tokens"])
+        result["concurrency"][level] = {"aggregate": positive(sample["agg_tps"]),
+                                         "ttft_ms": positive(sample["avg_ttft_ms"])}
+    prefix = data["prefix_cache"]
+    count(prefix["turn2_cached_tokens"])
+    result["prefix_ms"] = positive(prefix["turn2_ttft_ms"])
+    result["prefix_gain"] = positive(prefix["speedup_x"])
+    return key, result
+
+
+def cli_log(raw, revision=None):
+    pattern = (r"^=== (1-SPARK |2-SPARK TP2 \+ |4-SPARK TP4 \+ )DFLASH2 SPEC [^\n]*===\n"
+               r"(\d+) tokens in [\d.]+s = ([\d.]+) tok/s [^\n]*EXACT_MATCH_AR=(true|false)\s*$")
+    matches = re.findall(pattern, raw.decode().replace("\r", ""), re.M)
+    require(len(matches) == 1, "Supply one complete DFlash-2 CLI run")
+    mode, length, rate, parity = matches[0]
+    require(parity == "true", "Failed parity check")
+    count(int(length))
+    key = "muse" + mode[0]
+    return key, {**profile(key), "source": evidence(raw, "cli", revision), "exact": True,
+                 "decode": {"coding": positive(float(rate))}}
+
+
+def eval_log(raw, revision=None):
+    lines = [line.removeprefix("SUMMARY_JSON:") for line in raw.decode().splitlines()
+             if line.startswith("SUMMARY_JSON:")]
+    require(len(lines) <= 1, "Ambiguous quality summary")
+    data = json.loads(lines[0] if lines else raw)
+    mode = data["mode"]
+    muse = re.fullmatch(r"tp([124])-(?:dflash2|specsched(?:-batch)?)", mode)
+    deep = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", mode)
+    require(muse or deep, "Unknown evaluation mode")
+    key = "muse" + muse[1] if muse else "deep4-" + deep[1]
+    scores = {}
+    for suite, field in (("gsm8k", "gsm8k_correct"), ("humaneval", "humaneval_pass")):
+        total, passed = data[suite + "_total"], data[field]
+        require(type(total) is int and type(passed) is int and 0 <= passed <= total, "Invalid score")
+        if total:
+            scores[suite] = [passed, total]
+    require(scores, "No evaluated questions")
+    return key, {**profile(key), "source": evidence(raw, "eval", revision), "scores": scores}
+
+
+def engine_file(path, revision):
+    require(re.fullmatch("[0-9a-f]{40}", revision), "Pin a full engine commit")
+    return subprocess.check_output(["gh", "api", f"{ENGINE}/contents/{path}?ref={revision}",
+                                    "-H", "Accept: application/vnd.github.raw"])
+
+
+def readme_records(raw, revision):
+    """Bootstrap from the engine's published tables, with strict column checks."""
+    text = raw.decode().split("## Verified Benchmarks (Muse-Glimmer-1.5-30B-NVFP4 + DFlash-2")[1]
+    def row(name):
+        matches = [line.strip("|").split("|") for line in text.splitlines() if line.startswith("| " + name)]
+        require(len(matches) == 1, "Missing or duplicate row " + name)
+        return [item.strip() for item in matches[0][1:]]
+    require(row("Metric") == ["1 Spark (TP1)", "2 Sparks (TP2)", "4 Sparks (TP4)"], "Unknown tier columns")
+    coding, prefill = row("**DFlash-2 CLI coding"), row("**Prefill 4k tokens")
+    require("EXACT_MATCH_AR=true" in next(line for line in text.splitlines() if line.startswith("| **DFlash-2 CLI coding")), "Missing parity")
+    source = evidence(raw, "engine-report", revision)
+    speed = {}
+    for index, n in enumerate((1, 2, 4)):
+        key = "muse" + str(n)
+        speed[key] = {**profile(key), "source": source, "exact": True,
+                      "decode": {"coding": float(coding[index].removesuffix(" tok/s"))},
+                      "prefill": {"4096": {"tokens": 4096, "tps": float(prefill[index].replace(",", "").removesuffix(" tok/s"))}}}
+    scores = re.search(r"`(\d+)/(\d+)` .*?GSM8K and `(\d+)/(\d+)` .*?HumanEval .*?on TP4\)", text)
+    require(scores, "Expected TP4 evaluation counts")
+    a, b, c, d = map(int, scores.groups())
+    return speed, {"muse4": {**profile("muse4"), "source": source,
+                              "scores": {"gsm8k": [a, b], "humaneval": [c, d]}}}
+
+
+def validate_link(item):
+    require(set(item) == {"url", "label"}, "Invalid reference fields")
+    uri = urlsplit(item["url"])
+    require(uri.scheme == "https" and uri.hostname in {"huggingface.co", "github.com"} and not uri.username
+            and not uri.password and not uri.query and not re.fullmatch(r"[0-9.]+", uri.hostname)
+            and re.fullmatch(r"[A-Za-z0-9.:_/#%+~@-]+", item["url"]), "Use a public HTTPS reference")
+    require(re.fullmatch(r"[A-Za-z0-9 ._():/+,#-]{1,150}", item["label"]), "Invalid reference label")
+
+
+def validate_references(refs):
+    require(set(refs) <= {"model_card", "drafter_card", "harness", "baselines"}, "Unexpected reference field")
+    validate_link(refs["model_card"])
+    if "drafter_card" in refs:
+        validate_link(refs["drafter_card"])
+    require(set(refs["harness"]) == {"speed", "quality"}, "Expected both harnesses")
+    for path in refs["harness"].values():
+        require(re.fullmatch(r"[A-Za-z0-9_./-]+", path) and not path.startswith("/")
+                and ".." not in path, "Invalid harness path")
+    for baseline in refs.get("baselines", []):
+        validate_link({k: baseline[k] for k in ("label", "url")})
+        require(set(baseline) <= {"label", "url", "hardware", "note"}, "Unknown baseline field")
+
+
+def validate(report):
+    require(set(report) <= {"version", "speed", "quality", "status", "references"}
+            and report["version"] == 1, "Unknown report version")
+    status = report.get("status", {})
+    refs = report.get("references", {})
+    require(set(refs) <= {"muse", "deep"}, "Unknown model reference")
+    for ref in refs.values():
+        validate_references(ref)
+    require(set(status) <= set(RUNS) and set(report["speed"]) <= set(RUNS), "Unknown profile")
+    for key, (model, _, _) in RUNS.items():
+        state = status.get(key, "tuning")
+        require(state in ("ready", "tuning", "planned"), "Unknown profile status")
+        require(state == "planned" or key in report["speed"], "Missing speed results")
+        if state == "ready":
+            require(key in report["quality"] and model in refs, "Ready profiles need quality and references")
+            require(report["quality"][key].get("exact_match_ar") is True, "Failed greedy parity")
+    for section in ("quality", "speed"):
+        for key, run in report[section].items():
+            base = profile(key)
+            require(type(run["sparks"]) is int and all(run[k] == v for k, v in base.items()), "Mismatched hardware or model")
+            fields = set(run) - set(base) - {"source"}
+            if "artifact" in run["source"]:
+                require(run["source"]["artifact"].startswith(f"bench/results/runs/{key}/"), "Wrong profile artifact")
+            if section == "quality":
+                validate_evidence(run["source"], {"engine-report", "eval"})
+                if "exact_match_ar" in run:
+                    require(type(run["exact_match_ar"]) is bool, "Expected a parity boolean")
+                for suite, score in run.get("reference_scores", {}).items():
+                    require(suite in SUITES, "Unknown reference suite")
+                    if isinstance(score, list):
+                        require(len(score) == 2 and type(score[0]) is int and 0 <= score[0] <= count(score[1]), "Invalid reference count")
+                    else:
+                        require(type(score) in (int, float) and 0 <= score <= 100, "Invalid reference score")
+                require(fields <= {"scores", "exact_match_ar", "reference_scores"} and run["scores"] and set(run["scores"]) <= SUITES.keys(), "Unknown quality data")
+                for passed, total in run["scores"].values():
+                    require(type(passed) is int and 0 <= passed <= count(total), "Invalid score")
+                continue
+            if run["model"] == "deep":
+                validate_evidence(run["source"], {"sse"})
+                require(fields == {"decode", "prefill", "concurrency", "prefix_ms", "prefix_gain"}, "Incomplete speed record")
+                require(set(run["decode"]) == set(WORKLOADS), "Missing decode results")
+                require(set(run["prefill"]) == {"512","1024","2048","4096"}, "Incomplete prefill sweep")
+                require({"1","4"} <= set(run["concurrency"]), "Missing concurrency results")
+                for level, sample in run["concurrency"].items():
+                    require(re.fullmatch("[1-9][0-9]{0,2}", level) and set(sample) == {"ttft_ms", "aggregate"}, "Invalid concurrency data")
+                    positive(sample["ttft_ms"])
+                    positive(sample["aggregate"])
+                positive(run["prefix_ms"])
+                positive(run["prefix_gain"])
+            else:
+                validate_evidence(run["source"], {"engine-report", "cli"})
+                require(fields - {"prefill"} == {"decode", "exact"} and run["exact"] is True, "Missing parity")
+                require(set(run["decode"]) == {"coding"}, "Invalid coding measurement")
+            for rate in run["decode"].values():
+                positive(rate)
+            for level, sample in run.get("prefill", {}).items():
+                require(level in {"512","1024","2048","4096"} and set(sample) == {"tokens","tps"}, "Invalid prefill")
+                count(sample["tokens"])
+                positive(sample["tps"])
+
+
+def verify_artifacts(report, revision):
+    files = {}
+
+    def read(path, commit):
+        if (path, commit) not in files:
+            files[path, commit] = engine_file(path, commit)
+        return files[path, commit]
+
+    for ref in report.get("references", {}).values():
+        for path in ref["harness"].values():
+            require(read(path, revision), "Missing benchmark harness")
+    for section in ("speed", "quality"):
+        for key, run in report[section].items():
+            source = run["source"]
+            if source.get("artifact"):
+                raw = read(source["artifact"], revision)
+            elif source["kind"] == "engine-report":
+                raw = read("README.md", source["revision"])
+            else:
+                raise ValueError("Missing benchmark artifact for " + key)
+            require(hashlib.sha256(raw).hexdigest() == source["sha256"], "Artifact checksum mismatch")
+            if source["kind"] == "engine-report":
+                speed, quality = readme_records(raw, source["revision"])
+                expected = (speed if section == "speed" else quality)[key]
+            else:
+                parser = {"sse": speed_json, "cli": cli_log, "eval": eval_log}[source["kind"]]
+                parsed_key, expected = parser(raw)
+                require(parsed_key == key, "Mismatched artifact profile")
+            for field, value in expected.items():
+                if field != "source":
+                    require(run.get(field) == value, f"Artifact mismatch in {key} {field}")
+
+
+def compile_catalog(report, catalog, revision=None):
+    validate(report)
+    results = {}
+    for key, run in report["speed"].items():
+        workload = "code_rust" if run["model"] == "deep" else "coding"
+        metrics = {name: f"{run['decode'][k]:,.1f} tok/s" for k, name in WORKLOADS.items()
+                   if k in run["decode"] and k != workload}
+        for _, sample in sorted(run.get("prefill", {}).items(), key=lambda item: int(item[0])):
+            metrics[f"Prefill, {sample['tokens']:,} tokens"] = f"{sample['tps']:,.1f} tok/s"
+        for n, sample in sorted(run.get("concurrency", {}).items(), key=lambda item: int(item[0])):
+            metrics[f"Aggregate, c={n}"] = f"{sample['aggregate']:,.1f} tok/s"
+            metrics[f"Mean TTFT, c={n}"] = f"{sample['ttft_ms']:,.1f} ms"
+        if "prefix_ms" in run:
+            metrics["Cached turn 2"] = f"{run['prefix_ms']:.1f} ms"
+            metrics["Prefix reuse"] = f"{run['prefix_gain']:.2f}x"
+        quality = report["quality"].get(key)
+        scores = {SUITES[k]: f"{a}/{b} ({100*a/b:.1f}%)" for k, (a,b) in quality["scores"].items()} if quality else {}
+        state = report.get("status", {}).get(key, "tuning")
+        if state == "planned":
+            continue
+        refs = report.get("references", {}).get(run["model"], {})
+        links = []
+        repo = "https://github.com/swenor-consulting/fuego/blob/"
+        if refs:
+            links.append(refs["model_card"])
+            if "drafter_card" in refs:
+                links.append(refs["drafter_card"])
+            for name, path in refs["harness"].items():
+                links.append({"label": name.title() + " harness", "url": repo + (revision or "main") + "/" + path})
+        for label, entry in (("Speed", run), ("Quality", quality)):
+            if not entry:
+                continue
+            src = entry["source"]
+            if src.get("artifact") and revision:
+                links.append({"label": label + " run", "url": repo + revision + "/" + src["artifact"]})
+            elif src["kind"] == "engine-report" and src.get("revision"):
+                link = {"label": "Engine test report", "url": repo + src["revision"] + "/README.md"}
+                if link not in links:
+                    links.append(link)
+        note = {"engine-report": "Published Fuego CLI results.", "cli": "Fuego CLI run.",
+                "sse": "Fuego SSE run on the " + run["topology"] + " topology."}[run["source"]["kind"]]
+        if run["topology"] == "unspecified":
+            note += " The test did not specify the interconnect."
+        if "measured_at" in run["source"]:
+            note += " Measured " + run["source"]["measured_at"][:10] + " UTC."
+        exact = (quality or {}).get("exact_match_ar", run.get("exact"))
+        results[key] = {"status": state, "references": links, "note": note, "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
+                        "metrics": metrics, "exact": exact, "quality": scores}
+    require(results, "No usable profiles")
+    catalog["benchmarks"] = results
+    return catalog
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--speed", type=Path, action="append", default=[], help="Fuego SSE JSON or DFlash-2 CLI output")
+    parser.add_argument("--quality", type=Path, action="append", default=[], help="eval_fuego.py output")
+    parser.add_argument("--revision", help="Engine commit for local test files")
+    parser.add_argument("--engine-report", metavar="SHA", help="Import Muse tables from a pinned engine README")
+    parser.add_argument("--pull", metavar="SHA", help="Use the engine's complete bench/results/v1.json at a commit")
+    parser.add_argument("--check", action="store_true", help="Verify generated data without writing")
+    args = parser.parse_args()
+    require(not args.pull or not (args.speed or args.quality or args.engine_report), "Supply one source of truth")
+    report = json.loads(engine_file("bench/results/v1.json", args.pull)) if args.pull else (
+        json.loads(REPORT.read_text()) if REPORT.exists() else {"version": 1, "speed": {}, "quality": {}})
+    if args.engine_report:
+        speed, quality = readme_records(engine_file("README.md", args.engine_report), args.engine_report)
+        report["speed"].update(speed)
+        report["quality"].update(quality)
+        report.setdefault("status", {}).update({key: "tuning" for key in speed})
+    for section, paths in (("speed", args.speed), ("quality", args.quality)):
+        seen = set()
+        for path in paths:
+            raw = path.read_bytes()
+            reader = eval_log if section == "quality" else (speed_json if raw.lstrip().startswith(b"{") else cli_log)
+            key, data = reader(raw, args.revision)
+            require(key not in seen, "Choose only one run per profile")
+            seen.add(key)
+            report[section][key] = data
+            report.setdefault("status", {})[key] = "tuning"
+    catalog = json.loads(CATALOG.read_text())
+    if args.pull:
+        validate(report)
+        verify_artifacts(report, args.pull)
+        # External comparisons are outside the public report.
+        for ref in report.get("references", {}).values():
+            ref.pop("baselines", None)
+        for metrics in report["quality"].values():
+            metrics.pop("reference_scores", None)
+        catalog["engineReport"] = args.pull
+    elif args.engine_report or args.speed or args.quality:
+        catalog.pop("engineReport", None)
+    catalog = compile_catalog(report, catalog, catalog.get("engineReport"))
+    for path, data in ((REPORT, report), (CATALOG, catalog)):
+        content = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        if args.check:
+            require(path.read_text() == content, f"Stale data in {path.name}")
+        else:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(content)
+            tmp.replace(path)
+    for key, result in catalog["benchmarks"].items():
+        print(key, result["workload"], result["decode"], "tok/s", result["quality"] or "quality unreported")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, IndexError, TypeError, OSError, OverflowError) as error:
+        raise SystemExit(f"Benchmark import stopped: {error}") from error

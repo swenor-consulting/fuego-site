@@ -1,21 +1,30 @@
 # Fuego
 
-Static DGX Spark model guide, speed playback and installation configurator. All assets are local. No package manager, build step, inference service or API key is required.
+Static DGX Spark model guide for [enfuego.dev](https://enfuego.dev). The setup flow starts with hardware and topology, shows compatible models and opens a copyable agent prompt or Bash recipe for the chosen model. Eight Sparks is reserved for future tests. A header toggle saves a light or dark theme, following the system until a choice is made.
 
 ## Preview
 
-From the repository root run `python3 -m http.server 8080 --bind 127.0.0.1`. Open <http://127.0.0.1:8080/> or <http://127.0.0.1:8080/#sparks=4>. Serve over HTTP so the browser can fetch the JSON catalog. Clipboard access requires localhost or HTTPS.
+Run `python3 -m http.server 8080 --bind 127.0.0.1` from the root and open <http://127.0.0.1:8080/#sparks=4>. HTTP is required for JSON loading. Clipboard access works on localhost or HTTPS. No build step is required for viewing the site.
 
-## Cloudflare Pages
+## Official results
 
-Connect the GitHub repository to a Pages project. Choose `main` for production, no framework, no build command and `.` as the output directory. Leave the root directory at the repository root. After deployment, open a tier link, switch the topology and copy both recipe formats. The site is public if the Pages project is public. Visitors need access to the linked engine repository to clone it.
+The engine's [v1 standard](https://github.com/swenor-consulting/fuego/blob/main/bench/results/SCHEMA.md) governs the [official registry](https://github.com/swenor-consulting/fuego/blob/main/bench/results/v1.json). A profile combines one model, Spark count and topology. A ready profile requires verified speed measurements, passing greedy parity, at least one quality suite with counts, a model card and both benchmark harnesses. Missing scores are explicitly unreported. Planned profiles have no recipes.
 
-## Maintenance
+Run `python3 tools/benchmarks.py --pull ENGINE_COMMIT_SHA` with GitHub CLI access. Use a full commit hash. The importer verifies the checksum and metrics of each source artifact or pinned engine report. It writes a sanitized snapshot to `benchmarks/v1.json` and generates the `benchmarks` section of `data/catalog.json`. Model guidance and recipe templates live in the rest of the catalog. Edit source tests in the engine repository and publish the validated registry there. Never hand-edit displayed scores.
 
-Edit `data/catalog.json`. Benchmark entries feed the headline cards, playback, tier results and benchmark links. Preserve units, workload labels and measurement scope. Playback simulates code at measured rates with approximate token boundaries. Fleet figures refer to one replica. Additional Muse prefill and concurrency figures come from the [engine README](https://github.com/swenor-consulting/fuego/blob/02bd2f4ddab14a36d6504a23f3044b7bc23a98ec/README.md).
+For local testing only, `--speed FILE` reads Fuego SSE JSON or DFlash-2 CLI logs and `--quality FILE` accepts the evaluation harness's SUMMARY_JSON output. These imports clear the official pin and mark affected profiles as tuning. Keep raw logs outside this repository.
 
-Recipes follow the [CLI parser](https://github.com/swenor-consulting/fuego/blob/02bd2f4ddab14a36d6504a23f3044b7bc23a98ec/crates/engine/src/main.rs). Recheck commands when the engine changes. DeepSeek uses `serve-ds1214`. Muse uses `serve` with a `tp2` peer on pairs. Its switch or direct link depends on physical cabling and `--addr`. Only the four-rank DeepSeek transport selects a ring through `--topo`.
+## Checks and release
 
-Run `node --check app.js` and `python3 -m json.tool data/catalog.json >/dev/null`. Check all four counts, both topologies, keyboard navigation, replay, reduced motion and a narrow viewport.
+Run these checks with Python 3.11+ and Node.js.
+
+```sh
+python3 tools/benchmarks.py --check
+python3 -B tools/test_benchmarks.py
+node --check theme.js
+node --check app.js
+```
+
+The production Cloudflare Pages project uses direct upload. On clean, synchronized main, run `python3 -B tools/release.py` with authenticated GitHub CLI, Git and Wrangler on PATH. This checks the latest engine commit affecting the registry, validates each new report, commits and pushes only the two generated data files, then uploads an allowlist of public assets to Pages. It checks the live files against the local release. Use `--force` for a static asset change. The hourly T3 task runs the same command. A failed validation stops publication. Engine access stays on the release host.
 
 Inter, Space Grotesk and IBM Plex Mono are bundled under their respective SIL Open Font Licenses in `assets/`.

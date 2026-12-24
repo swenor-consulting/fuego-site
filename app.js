@@ -19,17 +19,50 @@ document.addEventListener('keydown', e => {
   }
 });
 
-function stats({headlines, benchmarks, tiers, models}) {
-  get('#runs').innerHTML = tiers.flatMap(t => t.picks.filter(p => p.group === t.count).map(p => {
-    const b = benchmarks[p.result];
-    return `<a href="#sparks=${t.count}">${models[p.model].name}<span>${countLabel(t.count)} · ${b.workload || 'Single stream'}</span>
-      <strong>${b.decode} tok/s</strong>${icon('arrow')}</a>`;
-  })).join('');
-  get('#stats').innerHTML = headlines.map(({result, icon: glyph, label, detail}) => {
-    const value = benchmarks[result];
-    const number = value.decode ? `${value.decode}<small>tok/s</small>` : value;
-    return `<article><div class="stat">${icon(glyph)}${number}</div><h2>${label}</h2><p>${detail}</p></article>`;
-  }).join('');
+const resultKey = (pick, topo) => typeof pick.result === 'string' ? pick.result : pick.result[topo];
+const networkName = (network, count) => count === 2 && network.pairLabel ? network.pairLabel : network.label;
+const metricList = metrics => `<dl>${Object.entries(metrics).map(([key, value]) =>
+  `<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+
+function references(run) {
+  const links = run.references.map(({label, url}) =>
+    `<a href="${escapeHTML(url)}">${escapeHTML(label)} ${icon('out')}</a>`);
+  links.push('<a href="benchmarks/v1.json">Test records</a>');
+  return `<div class="sources"><h3>References</h3>${links.join('')}
+    <small>Engine files require GitHub repository access. Test records are public.</small></div>`;
+}
+
+function measurements(data) {
+  const select = get('#profile');
+  const samples = [];
+  for (const tier of data.tiers) {
+    for (const pick of tier.picks) {
+      const variants = typeof pick.result === 'string' ? [[null, pick.result]] : Object.entries(pick.result);
+      for (const [topo, key] of variants) {
+        if (!data.benchmarks[key]) continue;
+        const label = data.models[pick.model].name + ' / ' + countLabel(tier.count)
+          + (topo ? ' / ' + (topo === 'ring' ? 'Ring' : 'Switch') : '');
+        select.add(new Option(label, key));
+        samples.push({label, key});
+      }
+    }
+  }
+
+  function show(key) {
+    const run = data.benchmarks[key];
+    select.value = key;
+    const quality = Object.keys(run.quality).length ? metricList(run.quality) :
+      '<p class="caption">No quality scores reported for this configuration yet.</p>';
+    get('#runs').innerHTML = `<div class="report">
+      <article><h3>Speed</h3>${metricList({[run.workload]: run.decode + ' tok/s', ...run.metrics})}</article>
+      <article><h3>Quality</h3>${quality}
+        ${run.exact ? `<p class="parity">${icon('check')} Exact greedy parity</p>` : ''}
+      </article></div>
+      <p class="caption">${run.note}</p>${references(run)}`;
+  }
+  select.onchange = () => show(select.value);
+  show(select.value);
+  return {samples, show};
 }
 
 // The sample is local. Token boundaries are approximate and no model runs in the browser.
@@ -87,28 +120,24 @@ function highlight(s) {
     .replace(/\b([A-Z]\w*|usize|f64)\b/g, '<i>$1</i>');
 }
 
-function playback({playback: samples, benchmarks}) {
+function playback({benchmarks}, samples) {
   const select = get('#sample');
   const toggle = get('#toggle');
-  const lanes = all('.lane').map(el => ({
-    label: el.querySelector('h3 span:last-child'), output: el.querySelector('pre'), bar: el.querySelector('progress')
-  }));
+  const output = get('.lane pre');
+  const bar = get('.lane progress');
+  let speed;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let running = !reduced.matches, visible = false, complete = false;
   let elapsed = 0, previous = 0, frame;
-  samples.forEach(({label}, i) => select.add(new Option(label, i)));
-
+  samples.forEach(({label, key}) => select.add(new Option(label, key)));
+  bar.max = tokens.length;
   function paint() {
-    complete = true;
-    for (const lane of lanes) {
-      const end = Math.min(tokens.length, Math.floor(elapsed * lane.speed));
-      if (end < tokens.length) complete = false;
-      if (lane.bar.value === end && end > 0) continue;
-      lane.bar.max = tokens.length;
-      lane.bar.value = end;
-      lane.output.innerHTML = highlight(tokens.slice(0, end).join(''));
-      lane.output.scrollTop = lane.output.scrollHeight;
-    }
+    const end = Math.min(tokens.length, Math.floor(elapsed * speed));
+    complete = end === tokens.length;
+    if (bar.value === end && end > 0) return;
+    bar.value = end;
+    output.innerHTML = highlight(tokens.slice(0, end).join(''));
+    output.scrollTop = output.scrollHeight;
   }
   function tick(now) {
     if (previous) elapsed += (now - previous) / 1000;
@@ -129,16 +158,12 @@ function playback({playback: samples, benchmarks}) {
     if (running && visible && !document.hidden) frame = requestAnimationFrame(tick);
   }
   function reset(start) {
-    const sample = samples[select.value];
-    const speeds = [benchmarks[sample.result].decode, benchmarks[sample.reference].baseline];
-    get('#reference').textContent = sample.vs;
-    get('#play-note').textContent = 'Simulated Rust output at measured decode rates, with approximate token boundaries. ' +
-      (sample.result === 'muse2' ? 'The reference uses one Spark, Fuego uses two.' : 'Both runs use the same number of Sparks.');
-    lanes.forEach((lane, i) => {
-      lane.speed = parseFloat(speeds[i].replace('~', ''));
-      lane.label.textContent = speeds[i] + ' tok/s';
-    });
-    get('#play-state').textContent = start ? 'Playing the selected comparison.' : 'Playback complete.';
+    const run = benchmarks[select.value];
+    speed = Number(run.decode);
+    get('.lane h3 span').textContent = run.decode + ' tok/s';
+    get('#play-note').textContent = 'Simulated Rust output at the measured ' + run.workload +
+      ' decode rate. Token boundaries are approximate.';
+    get('#play-state').textContent = start ? 'Playing sample.' : 'Playback complete.';
     running = start;
     elapsed = start ? 0 : Infinity;
     paint();
@@ -157,8 +182,13 @@ function playback({playback: samples, benchmarks}) {
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     sync();
-  }, {threshold: 0.15}).observe(get('.race'));
+  }, {threshold: 0.15}).observe(get('.stream'));
   reset(running);
+  return key => {
+    if (select.value === key) return;
+    select.value = key;
+    reset(!reduced.matches);
+  };
 }
 
 function recipes(data, tier, pick, topo) {
@@ -166,60 +196,63 @@ function recipes(data, tier, pick, topo) {
   const m = data.models[pick.model];
   const count = tier.count, group = pick.group;
   const nodes = r.addresses.slice(0, count);
-  const leaders = count === 1 ? ['127.0.0.1'] : nodes.filter((_, i) => i % group === 0);
   const network = data.topologies[topo];
   const values = {
     ...m, group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
-    first: leaders[0], leaders: leaders.join(' and '),
-    layout: group === count ? 'a single instance on ' + countLabel(group) : 'two independent groups of ' + countLabel(group),
-    network: count === 1 ? 'Bind to loopback.' : network.label + '. ' + network[group === 2 ? 'pair' : 'group']
+    first: count === 1 ? '127.0.0.1' : nodes[0],
+    network: count === 1 ? 'Bind to loopback.' : networkName(network, count) + '. ' +
+      network[group === 2 ? 'pair' : 'group']
   };
   const fill = line => line.replace(/(?<!\$)\{(\w+)\}/g, (_, key) => values[key]);
   values.prerequisites = fill(r.prerequisites);
-  values.fleet = count > group ? fill(r.fleet) : '';
-  const launch = group === 1 ? r.local : group === 2 ? r.peer : r.cluster;
+  const launch = group === 1 ? r.local : group === 2 ? r.peer : pick.model === 'muse' ? r.muse4 : r.cluster;
   values.commands = [...r.build, ...(group > 1 ? r.mapping : []), ...launch, ')'].map(fill).join('\n');
   values.verify = r.verify.map(fill).join('\n');
   return {
     note: [values.prerequisites, values.network].join(' '),
     prompt: r.agent.map(fill).filter(Boolean).join('\n\n'),
-    cli: [values.prerequisites, values.network, values.fleet].filter(Boolean).map(t => '# ' + t).join('\n') +
+    cli: [values.prerequisites, values.network].filter(Boolean).map(t => '# ' + t).join('\n') +
       '\n\n' + values.commands + '\n\n' + values.verify
   };
 }
 
-function modelCard(data, tier, pick, topo, i) {
+function modelCard(data, pick, topo) {
   const model = data.models[pick.model];
-  const rank = `<div class="rank">${pick.rank}</div>`;
-  if (pick.status) return `<article class="model planned">${rank}<h3>${model.name}</h3><p>${pick.status}</p></article>`;
-  const b = data.benchmarks[pick.result];
+  const run = data.benchmarks[resultKey(pick, topo)];
+  return `<article class="model">
+    <div class="rank">${pick.rank}<span class="${run.status}">${run.status}</span></div><h3>${model.name}</h3>
+    <p>${pick.best}</p><p class="caption">${pick.tradeoff}</p>
+    <div class="pick-actions">
+      <button class="primary" data-model="${pick.model}" aria-controls="install" aria-expanded="false">Get recipe ${icon('arrow')}</button>
+      <a href="#benchmarks" data-report="${pick.model}">Speed and quality ${icon('arrow')}</a>
+    </div>
+    <div class="rate">${run.workload} · ${run.decode} tok/s</div>
+    ${Object.keys(run.quality).length ? `<div class="scores">${Object.entries(run.quality).map(([name, score]) =>
+      `<span>${name} ${score}</span>`).join('')}</div>` : ''}
+  </article>`;
+}
+
+function installPanel(data, tier, pick, topo) {
+  const model = data.models[pick.model];
   const recipe = recipes(data, tier, pick, topo);
-  const replica = tier.count > pick.group;
-  const id = 'install-' + i;
-  const title = replica ? `Per replica · ${countLabel(pick.group)}` : 'Verified speeds';
-  const metrics = {[b.workload || 'Single stream']: b.decode + (pick.suffix || '') + ' tok/s', ...b.metrics};
-  const baseline = b.gain ? `${b.gain} the ${b.baseline} tok/s baseline. ` : '';
+  const run = data.benchmarks[resultKey(pick, topo)];
+  const id = 'install';
   const tabs = ['Agent install prompt', 'Manual CLI recipe'];
   const tab = (label, n) => `<button role="tab" id="${id}-tab-${n}" aria-controls="${id}-panel-${n}" aria-selected="${n === 0}" tabindex="${n ? -1 : 0}">${label}</button>`;
   const panel = (value, n) => `<pre id="${id}-panel-${n}" tabindex="0" role="tabpanel" aria-labelledby="${id}-tab-${n}" ${n ? 'hidden' : ''}><code>${escapeHTML(value)}</code></pre>`;
-  return `<article class="model">
-    <div class="model-head">${rank}<h3>${model.name}</h3><span>${model.engine}</span></div>
-    <div class="summary"><div><h4>Best for</h4><p>${pick.best}</p></div><div><h4>Tradeoffs</h4><p>${pick.tradeoff}</p></div></div>
-    <div class="verified"><h4>${title}</h4>${b.exact ? `<span>${icon('check')}EXACT_MATCH_AR = true</span>` : ''}</div>
-    <dl>${Object.entries(metrics).map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>
-    <p class="caption">${baseline}${b.note}</p>
-    <details ${i ? '' : 'open'}>
-      <summary>Install recipe</summary>
-      <p class="caption">Paste the prompt into Claude Code, Codex or OpenCode, or use the Bash recipe.</p>
-      <p class="caption">${recipe.note}</p>
+  const connection = tier.count === 1 ? 'Local' : networkName(data.topologies[topo], tier.count);
+  return `<div class="kicker">03 / Installation</div>
+      <h2 id="install-title" tabindex="-1">Copy your recipe</h2>
+      <p class="context">${model.name} · ${model.engine} · ${countLabel(tier.count)} · ${connection}</p>
+      <p class="caption">${run.status === 'ready' ? 'Ready.' : 'Tuning. This recipe is still under evaluation.'} Paste the prompt into Claude Code, Codex or OpenCode, or use the Bash recipe.</p>
       <div class="recipe">
         <div class="tabs"><div role="tablist" aria-label="Installation method for ${model.name}">${tabs.map(tab).join('')}</div>
           <button class="copy">${icon('copy')}Copy</button></div>
         ${panel(recipe.prompt, 0)}${panel(recipe.cli, 1)}
       </div>
       <span role="status" class="notice"></span>
-    </details>
-  </article>`;
+      <details><summary>Before you run it</summary><p class="caption">${recipe.note}</p></details>
+      ${references(run)}`;
 }
 
 function activateTab(active) {
@@ -255,7 +288,8 @@ async function copy(button) {
   }, 3000);
 }
 
-function configure(data) {
+function configure(data, selectResult) {
+  const install = get('#install');
   const models = get('#models');
   const tiers = get('#tiers');
   const network = get('#topologies');
@@ -263,18 +297,36 @@ function configure(data) {
   let tier = hashTier() || data.tiers[0], topo = 'switch';
 
   tiers.innerHTML = data.tiers.map(t => `<label><input type="radio" name="sparks" value="${t.count}">
-    ${icon('spark')}<strong>${countLabel(t.count)}</strong><span>${t.memory}</span></label>`).join('');
-  network.innerHTML = Object.entries(data.topologies).map(([key, t]) => `<label>
-    <input type="radio" name="topology" value="${key}">${icon('link')}${t.label}</label>`).join('');
-
+    ${icon('spark')}<strong>${countLabel(t.count)}</strong><span>${t.status || t.memory}</span></label>`).join('');
   function render() {
+    install.hidden = true;
+    install.replaceChildren();
+    if (network.dataset.count !== String(tier.count)) {
+      network.dataset.count = tier.count;
+      network.innerHTML = Object.entries(data.topologies).map(([key, t]) => `<label>
+      <input type="radio" name="topology" value="${key}">${icon('link')}${networkName(t, tier.count)}</label>`).join('');
+    }
     get(`input[name="sparks"][value="${tier.count}"]`).checked = true;
     get(`input[name="topology"][value="${topo}"]`).checked = true;
-    get('#network').hidden = tier.count === 1;
+    get('#network').hidden = tier.count === 1 || !tier.picks.length;
+    if (!tier.picks.length) {
+      get('#hardware').textContent = '';
+      models.innerHTML = `<article class="model planned"><h3>${countLabel(tier.count)} · ${tier.status}</h3></article>`;
+      get('#selection').textContent = countLabel(tier.count) + '. ' + tier.status + '.';
+      return;
+    }
     get('#hardware').textContent = data.topologies[topo][tier.count === 2 ? 'pair' : 'group'];
-    models.innerHTML = tier.picks.map((pick, i) => modelCard(data, tier, pick, topo, i)).join('');
-    get('#selection').textContent = countLabel(tier.count) + ' selected. ' + data.models[tier.picks[0].model].name +
-      ' recommended. Recipes updated' + (tier.count > 1 ? ' for ' + data.topologies[topo].label : '') + '.';
+    const available = tier.picks.filter(pick => data.benchmarks[resultKey(pick, topo)]);
+    if (!available.length) {
+      models.innerHTML = '<h3>Coming soon</h3>';
+      get('#selection').textContent = 'No tested model for this configuration yet.';
+      return;
+    }
+    models.innerHTML = `<div class="kicker">02 / Models</div><h2>Choose your model</h2>
+      <div class="options">${available.map(pick => modelCard(data, pick, topo)).join('')}</div>`;
+    get('#selection').textContent = countLabel(tier.count) + ' selected. Available models: ' +
+      available.map(pick => data.models[pick.model].name).join(', ') + '.';
+    selectResult(resultKey(available[0], topo));
   }
   tiers.onchange = e => {
     tier = data.tiers.find(t => t.count === Number(e.target.value));
@@ -294,17 +346,25 @@ function configure(data) {
     }
   }
   window.addEventListener('hashchange', restore);
-  get('#runs').onclick = event => {
-    const link = event.target.closest('a');
-    if (link && link.hash === location.hash) restore();
+  models.onclick = event => {
+    const target = event.target.closest('[data-model],[data-report]');
+    if (!target) return;
+    const pick = tier.picks.find(p => p.model === (target.dataset.model || target.dataset.report));
+    selectResult(resultKey(pick, topo));
+    if (target.dataset.report) return;
+    all('[data-model]').forEach(button => button.setAttribute('aria-expanded', button === target));
+    install.innerHTML = installPanel(data, tier, pick, topo);
+    install.hidden = false;
+    get('#install-title').focus({preventScroll:true});
+    install.scrollIntoView();
   };
-  models.onclick = e => {
+  install.onclick = e => {
     const tab = e.target.closest('[role="tab"]');
     const button = e.target.closest('.copy');
     if (tab) activateTab(tab);
     if (button) copy(button);
   };
-  models.onkeydown = e => {
+  install.onkeydown = e => {
     if (!e.target.matches('[role="tab"]')) return;
     const tabs = [...e.target.parentElement.children];
     const next = (tabs.indexOf(e.target) + 1) % tabs.length;
@@ -323,9 +383,12 @@ fetch('data/catalog.json').then(response => {
   if (!response.ok) throw new Error('Catalog HTTP ' + response.status);
   return response.json();
 }).then(data => {
-  stats(data);
-  playback(data);
-  configure(data);
+  const report = measurements(data);
+  const sample = playback(data, report.samples);
+  configure(data, key => {
+    report.show(key);
+    sample(key);
+  });
 }).catch(error => {
   console.error(error);
   get('#error').hidden = false;

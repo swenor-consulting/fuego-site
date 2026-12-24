@@ -1,0 +1,59 @@
+"""Regression checks against the actual registry and the compiled website."""
+from copy import deepcopy
+import json
+import unittest
+from unittest.mock import patch
+
+import benchmarks as b
+
+
+class OfficialResults(unittest.TestCase):
+    def setUp(self):
+        self.report = json.loads(b.REPORT.read_text())
+        self.catalog = json.loads(b.CATALOG.read_text())
+
+    def test_published_snapshot(self):
+        compiled = b.compile_catalog(self.report, deepcopy(self.catalog), self.catalog["engineReport"])
+        self.assertEqual(compiled, self.catalog)
+        self.assertFalse(next(t for t in compiled["tiers"] if t["count"] == 8)["picks"])
+        for key, item in compiled["benchmarks"].items():
+            self.assertNotIn("baseline", item)
+            if key not in self.report["quality"]:
+                self.assertFalse(item["quality"])
+
+    def test_ready_needs_all_evidence(self):
+        for field in ("quality", "speed", "references", "parity"):
+            with self.subTest(field=field):
+                report = deepcopy(self.report)
+                report["status"]["muse4"] = "ready"
+                if field == "parity":
+                    report["quality"]["muse4"]["exact_match_ar"] = False
+                else:
+                    report[field].pop("muse" if field == "references" else "muse4")
+                with self.assertRaises(ValueError):
+                    b.validate(report)
+
+    def test_bad_source_or_number(self):
+        for change in ({"topology": "ring"}, {"url": "untrusted"}, {"decode": {"coding": float("nan")}}):
+            report = deepcopy(self.report)
+            report["speed"]["muse1"].update(change)
+            with self.assertRaises(ValueError):
+                b.validate(report)
+
+    def test_invalid_score(self):
+        self.report["quality"]["muse4"]["scores"]["gsm8k"] = [2, 1]
+        with self.assertRaises(ValueError):
+            b.validate(self.report)
+
+    def test_planned_profile_has_no_results(self):
+        self.report["status"]["muse4"] = "planned"
+        self.assertNotIn("muse4", b.compile_catalog(self.report, self.catalog)["benchmarks"])
+
+    def test_bad_checksum(self):
+        with patch.object(b, "engine_file", return_value=b"unexpected content"):
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                b.verify_artifacts(self.report, self.catalog["engineReport"])
+
+
+if __name__ == "__main__":
+    unittest.main()
