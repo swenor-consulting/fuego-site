@@ -16,6 +16,7 @@ function fixture(topology, replyMs) {
     qualityV1: {score: 60}, testSummary: {suites: {}}, references: []};
 }
 data.benchmarks = {muse1: fixture('local', 6850), muse4: fixture('switch', 4390)};
+delete data.cloud;
 const setups = Object.values(data.benchmarks);
 
 async function test() {
@@ -69,6 +70,52 @@ async function test() {
       assert.equal(await page.locator('.plot-mark[data-result=muse4]').count(), 1);
       record[field] = original;
     }
+    await page.locator('#show-cloud').check();
+    assert.match(await page.locator('#cloud-note').innerText(), /No cloud results/);
+    assert.equal(await page.locator('.plot-mark.tone-cloud').count(), 0);
+    const suites = ['MMLU-Pro', 'GPQA', 'LiveCodeBench', 'IFEval'];
+    const cloud = {title: 'Example cloud', maker: 'Example provider', modelId: 'example',
+      qualityAt: '2026-12-23T12:00:00Z', speedAt: '2026-12-24T19:00:00Z', references: [],
+      qualityV1: {score: 50, range: [30, 70], categories: Object.fromEntries(suites.map(k => [k, k]))},
+      testSummary: {suites: Object.fromEntries(suites.map(k => [k, [30, 60]]))},
+      timings: {8192: {firstTokenMs: 100, replyMs: 2000, promptTokens: 8192, decode: 134.21}}};
+    data.cloud = {models: [cloud]};
+    await load();
+    const toggle = page.locator('#show-cloud');
+    assert.equal(await toggle.isChecked(), false);
+    assert.equal(await page.locator('.plot-mark.tone-cloud').count(), 0);
+    for (const width of [1280, 768, 390, 320]) {
+      await page.setViewportSize({width, height: 950});
+      await toggle.check();
+      const point = page.locator('.plot-mark.tone-cloud');
+      assert.match(await point.getAttribute('aria-label'), /FIRE 2026-12-23 Speed 2026-12-24 UTC/);
+      assert.equal(await page.locator('.speed-row.tone-cloud time').count(), 2);
+      await point.press('Enter');
+      assert.match(await page.locator('#cloud-timing').innerText(), /2026-12-24 at 19:00:00 UTC/);
+      assert.match(await page.locator('#score-total').innerText(), /120 of 240/);
+      assert(await page.locator('#score-dialog .text-link').isHidden());
+      await page.keyboard.press('Escape');
+      assert(await page.locator('#install').isHidden());
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.locator('[name=length][value="1024"]').check();
+      assert.equal(await point.count(), 0);
+      assert.equal(await page.locator('.speed-row.tone-cloud').count(), 0);
+      await page.locator('[name=length][value="8192"]').check();
+      await toggle.uncheck();
+      assert.equal(await point.count(), 0);
+    }
+    data.cloud.models = Array.from({length: 10}, (_, i) => ({...cloud, modelId: 'example-' + i, title: 'Example ' + i}));
+    await load();
+    await toggle.check();
+    assert.equal(await page.locator('.plot-mark.tone-cloud').count(), 10);
+    await page.locator('.plot-mark.tone-cloud').first().press('Enter');
+    assert.equal(await page.locator('#neighbors-list button').count(), 10);
+    await page.locator('#neighbors-list button').first().click();
+    assert(await page.locator('#score-dialog').isVisible());
+    await page.keyboard.press('Escape');
+    await toggle.uncheck();
+    assert(await page.locator('#speeds .filters').isHidden());
+    delete data.cloud;
     data.benchmarks = {};
     data.benchmarks.muse2 = fixture('switch', 7100);
     data.benchmarks['muse2-ring'] = fixture('ring', 7100);

@@ -1,0 +1,111 @@
+"""Verify subscription measurements independently of Spark runs and installation data."""
+from datetime import datetime
+import hashlib
+import json
+import re
+from statistics import median
+
+from benchmarks import (CONTEXT_SIZES, GRADER_REVISION, PROTOCOL_PATH, PROTOCOL_SHA256,
+                        PROTOCOL_TOTALS, check_timing, count, engine_file, fire_score, positive,
+                        require, test_summary, validate_counts, verify_fire_inputs)
+
+REGISTRY = "bench/results/cloud_v1.json"
+MODELS = {
+    "OpenAI": {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"},
+    "Anthropic": {"claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"},
+    "Google": {"gemini-4-neon", "gemini-4-carbon"},
+}
+
+
+def timestamp(value):
+    require(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", value),
+            "Expected a UTC measurement timestamp")
+    return datetime.fromisoformat(value)
+
+
+def timings(speed):
+    require(type(speed["output_budget"]) is int and speed["output_budget"] == 256, "Wrong output budget")
+    sizes = speed["sizes"]
+    require(isinstance(sizes, dict) and sizes and set(sizes) <= CONTEXT_SIZES | {"short"}, "Invalid input sizes")
+    results = {}
+    for size, turns in sizes.items():
+        trials = turns["fresh"]
+        require(isinstance(trials, list) and len(trials) == 3, f"{size}: need three new requests")
+        ids = set()
+        for i, trial in enumerate(trials, 1):
+            label = f"{size} request {i}"
+            prompt = trial["prompt_id"]
+            require(isinstance(prompt, str) and prompt.strip() and prompt not in ids, label + ": invalid prompt ID")
+            ids.add(prompt)
+            tokens = count(trial["prompt_tokens"])
+            require(size == "short" or abs(tokens - int(size)) <= 32, label + ": wrong input length")
+            require(count(trial["completion_tokens"]) == 256, label + ": incomplete reply")
+            require(positive(trial["total_ms"]) > positive(trial["ttft_ms"]), label + ": invalid elapsed time")
+            check_timing({**trial, "output": 256}, positive(trial["decode_tps"]), label)
+        results[size] = {field: median(t[key] for t in trials) for field, key in (
+            ("replyMs", "total_ms"), ("firstTokenMs", "ttft_ms"),
+            ("decode", "decode_tps"), ("promptTokens", "prompt_tokens"))}
+    return results
+
+
+def reference(slug, entry, revision, protocol, harness):
+    require(re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,79}", slug) and ".." not in slug, "Invalid cloud slug")
+    provider, model = entry["provider"], entry["model_id"]
+    require(model in MODELS.get(provider, ()), "Unknown cloud model or provider")
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()+-]{0,59}", entry["display_name"]), "Invalid display name")
+    folder = f"bench/results/runs/cloud/{slug}/"
+
+    def artifact(kind):
+        raw = engine_file(folder + kind + ".json", revision)
+        require(hashlib.sha256(raw).hexdigest() == entry[kind + "_sha256"], f"{kind} checksum mismatch")
+        return json.loads(raw)
+
+    evaluation, speed = artifact("eval"), artifact("speed")
+    versions = set()
+    for item in (entry, evaluation, speed):
+        require(item["model_id"] == model and item["access_path"] == "subscription-cli"
+                and item["tools_enabled"] is False and item["web_search_enabled"] is False,
+                "Wrong model, access path or tool settings")
+        if item.get("model_version") is not None:
+            require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/+ -]{0,99}", item["model_version"]),
+                    "Invalid model version")
+            versions.add(item["model_version"])
+    require(len(versions) <= 1, "Different cloud model versions")
+    require(timestamp(entry["measured_at"]) == max(timestamp(evaluation["measured_at"]),
+                                                  timestamp(speed["measured_at"])), "Measurement dates disagree")
+    require(evaluation["protocol_sha256"] == PROTOCOL_SHA256, "Wrong evaluation protocol")
+    verify_fire_inputs(protocol, evaluation, harness)
+    scores = evaluation["scores"]
+    validate_counts(scores)
+    require({key: score[1] for key, score in scores.items()} == PROTOCOL_TOTALS, "Need all 240 FIRE questions")
+    repo = "https://github.com/swenor-consulting/fuego/blob/"
+    return {"modelId": model, "title": entry["display_name"], "maker": provider,
+            "version": next(iter(versions), None), "measuredAt": entry["measured_at"],
+            "qualityAt": evaluation["measured_at"], "speedAt": speed["measured_at"],
+            "qualityV1": fire_score(scores), "testSummary": test_summary(evaluation),
+            "timings": timings(speed),
+            "references": [{"label": "Quality run", "url": repo + revision + "/" + folder + "eval.json"},
+                           {"label": "Speed run", "url": repo + revision + "/" + folder + "speed.json"},
+                           {"label": "FIRE protocol", "url": repo + GRADER_REVISION + "/" + PROTOCOL_PATH}]}
+
+
+def compile_cloud(revision):
+    registry = json.loads(engine_file(REGISTRY, revision))
+    require(type(registry["version"]) is int and registry["version"] == 1
+            and registry["protocol_sha256"] == PROTOCOL_SHA256, "Unknown cloud registry or FIRE protocol")
+    raw = engine_file(PROTOCOL_PATH, GRADER_REVISION)
+    require(hashlib.sha256(raw).hexdigest() == PROTOCOL_SHA256, "Incorrect pinned FIRE protocol")
+    protocol = json.loads(raw)
+    harness = engine_file("scripts/eval_broad.py", GRADER_REVISION)
+    models = {}
+    for slug, entry in registry["models"].items():
+        require(entry["status"] in ("planned", "tuning", "ready"), "Invalid cloud status")
+        if entry["status"] != "ready":
+            continue
+        try:
+            result = reference(slug, entry, revision, protocol, harness)
+            require(result["modelId"] not in models, "Duplicate cloud model")
+            models[result["modelId"]] = result
+        except (ValueError, KeyError, TypeError) as error:
+            raise ValueError(f"{slug}: {error}") from error
+    return {"revision": revision, "models": list(models.values())}

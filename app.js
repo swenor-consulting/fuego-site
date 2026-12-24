@@ -573,7 +573,13 @@ function testScore(row, setup = row.setup) {
     ${value}${icon('arrow')}</button>`;
 }
 
-function showTests({model, setup, run}) {
+function cloudDate(run, markup = true) {
+  const stamp = (label, date) => markup ? `<time datetime="${date}">${label} ${date}</time>` : `${label} ${date} `;
+  const quality = run.qualityAt.slice(0, 10), speed = run.speedAt.slice(0, 10);
+  return quality === speed ? stamp('Tested', quality) : stamp('FIRE', quality) + stamp('Speed', speed);
+}
+
+function showTests({model, setup, run, cloud}) {
   const dialog = get('#score-dialog');
   const {passed, total, suites} = run.testSummary;
   const index = run.qualityV1;
@@ -598,11 +604,28 @@ function showTests({model, setup, run}) {
   get('#score-note').textContent = index ?
     `Each skill counts equally. One question changes the score by about ${(100 / questions).toFixed(1)} points. Small differences can be inconclusive.` :
     'These counts cover only the problems tested here. We publish a FIRE Score once all four skills have been tested under the same rules.';
+  const timing = get('#cloud-timing');
+  timing.hidden = !cloud;
+  get('#score-dialog .text-link').hidden = !!cloud;
+  if (cloud) {
+    const stamp = (name, time) => `<time datetime="${time}">${name} tested ${time.slice(0, 10)} at ${time.slice(11, 19)} UTC</time>`;
+    timing.innerHTML = `<strong>${replyLabel(run.replyMs)} for a 256-token reply</strong>
+      <p>First text in ${waitLabel(run.firstTokenMs)} · ${run.decode} tok/s</p>
+      ${stamp('Speed', run.speedAt)}${stamp('Quality', run.qualityAt)}`;
+    get('#score-setup').textContent = model.maker + ' · Cloud reference';
+  }
   get('#score-details').open = false;
-  get('#score-details div').innerHTML = `<p>${escapeHTML(model.name)} · ${escapeHTML(model.engine)}</p>
+  if (!cloud) get('#score-details div').innerHTML = `<p>${escapeHTML(model.name)} · ${escapeHTML(model.engine)}</p>
     ${index ? `<p>Weights <code>${index.weightsRevision}</code></p><p>Fuego <code>${index.engineRevision}</code></p>
     <p>We average the four pass rates before rounding. The approximate 95% range (${index.range.join(' to ')}) averages Wilson bounds adjusted for four tests.</p>` : ''}
     ${references(run)}`;
+  else {
+    get('#score-details div').innerHTML = `<p>Requested model <code>${escapeHTML(run.modelId)}</code></p>
+      <p>Reported version <code>${escapeHTML(run.version || 'Unavailable')}</code></p>
+      <p>Three new requests. Median input length was ${run.promptTokens.toLocaleString('en-US')} tokens. We show the median time. Times include the subscription app and network. Tools and web search were off.</p>
+      <p>These measurements describe the service on the test dates. Providers can change a model without changing its name.</p>
+      <div class="sources">${run.references.map(ref => `<a href="${ref.url}">${ref.label} ${icon('out')}</a>`).join('')}</div>`;
+  }
   dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -641,10 +664,10 @@ function showProgress(data) {
 }
 
 // Only complete comparisons belong on either chart scale.
-function chartReady({run, capacity, missing}) {
+function chartReady({run, capacity, missing, cloud}) {
   const score = run.qualityV1?.score;
   return !missing && Number.isFinite(score) && score >= 0 && score <= 100 &&
-    [run.replyMs, run.firstTokenMs, Number(run.decode), capacity].every(n => Number.isFinite(n) && n > 0) &&
+    [run.replyMs, run.firstTokenMs, Number(run.decode), cloud ? run.promptTokens : capacity].every(n => Number.isFinite(n) && n > 0) &&
     run.replyMs > run.firstTokenMs;
 }
 
@@ -657,25 +680,27 @@ function scatter(rows, maximum, selected, matchesSetup) {
     const {run, model, key, setup, tone} = row;
     const index = run.qualityV1;
     const detail = `FIRE Score ${index.score} of 100`;
-    const limit = contextLabel(row.capacity) + ' context limit';
+    const limit = row.cloud ? cloudDate(run, false) + 'UTC' :
+      contextLabel(row.capacity) + ' context limit';
     const value = replyLabel(run.replyMs);
     const label = escapeHTML(`${model.title} · ${setup} · ${value} · ${detail} · ${limit}`);
     const x = percent(row);
-    const name = rows.some(other => other.tier === row.tier && other.run.topology !== run.topology) ?
+    const name = row.cloud ? escapeHTML(model.title) + cloudDate(run) : rows.some(other => other.tier === row.tier && other.run.topology !== run.topology) ?
       escapeHTML(setup) : countLabel(row.tier.count);
     const title = escapeHTML(model.short || model.title);
     return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 53 ? 'to-left' : ''} ${index?.score > 75 ? 'below' : ''}"
       data-result="${key}" data-x="${x}" data-y="${100-index.score}" aria-label="${label}. View model details"
-      aria-expanded="${selected === key}" aria-controls="models install">
+      ${row.cloud ? 'aria-haspopup="dialog" aria-controls="score-dialog"' : `aria-expanded="${selected === key}" aria-controls="models install"`}>
       <span class="plot-dot"></span>
-      <span class="mark-label"><span class="mark-title">${title} · </span>${name}<b>${value}</b></span>
+      <span class="mark-label">${row.cloud ? '' : `<span class="mark-title">${title} · </span>`}${name}<b>${value}</b></span>
       <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail} · ${value}<br>${limit}</span>
     </button>`;
   }
-  const legend = [...new Map(rows.map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
+  const legend = [...new Map(rows.filter(row => !row.cloud).map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
+  const cloudKey = rows.some(row => row.cloud) ? '<span class="tone-cloud"><i></i>Cloud</span>' : '';
   return `<figure class="fire-graph ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus Speed Score">
-    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}</div></div>
+    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
         <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(n => tick(n)).join('')}</div>
@@ -738,12 +763,21 @@ function speedChart(data, choose, compare, changeInput) {
       }
     }
   }
+  const cloudToggle = get('#show-cloud');
+  const cloudRows = (data.cloud?.models || []).map(run => ({
+    cloud: true, key: 'cloud-' + run.modelId, model: run, setup: 'Cloud reference', tone: 'cloud', run
+  }));
   const sizes = get('#input-sizes');
   const defaultSize = profiles.some(row => row.run.inputSizes?.['8192']?.fresh.replyMs) ? '8192' : 'short';
   let size = defaultSize, sort = 'replyMs';
   function setInput(length) {
     size = ['short','1024','8192','32768'].includes(length) ? length : defaultSize;
     sizes.querySelector(`[value="${size}"]`).checked = true;
+    for (const row of cloudRows) {
+      const timing = row.model.timings[size];
+      row.missing = !timing;
+      row.run = {...row.model, ...timing};
+    }
     for (const row of profiles) {
       const base = data.benchmarks[row.key];
       const timing = base.inputSizes?.[size]?.fresh;
@@ -777,10 +811,19 @@ function speedChart(data, choose, compare, changeInput) {
   setInput(defaultSize);
   sizes.onchange = () => {
     setInput(sizes.querySelector(':checked').value);
+    updateFilters();
     changeInput();
   };
-  get('.filters').hidden = new Set(profiles.map(p => p.model)).size < 5;
-  const facets = modelFilters(get('#speeds .filters'), profiles, draw);
+  const filters = get('#speeds .filters');
+  let facets = [];
+  function updateFilters() {
+    const options = cloudToggle.checked ? profiles.concat(cloudRows.filter(chartReady)) : profiles;
+    filters.querySelectorAll('.facet').forEach(group => group.remove());
+    filters.hidden = new Set(options.map(p => p.model)).size < 5;
+    facets = modelFilters(filters, options, draw);
+    search.value = '';
+  }
+  updateFilters();
   const neighbors = get('#neighbors');
   get('#neighbors-close').onclick = () => neighbors.close();
   neighbors.onclick = event => { if (event.target === neighbors) neighbors.close(); };
@@ -790,7 +833,7 @@ function speedChart(data, choose, compare, changeInput) {
   get('#configurator').addEventListener('click', event => {
     const target = event.target.closest('[data-score],[data-result]');
     if (!target) return;
-    const row = profiles.find(p => p.key === (target.dataset.score || target.dataset.result));
+    const row = [...profiles, ...cloudRows].find(p => p.key === (target.dataset.score || target.dataset.result));
     if (!row) return;
     // Offer a choice if more than one real point falls within a single tap target.
     if (target.matches('.plot-mark')) {
@@ -801,25 +844,29 @@ function speedChart(data, choose, compare, changeInput) {
       });
       if (nearby.length > 1) {
         get('#neighbors-list').innerHTML = nearby.map(point => {
-          const item = profiles.find(p => p.key === point.dataset.result);
+          const item = [...profiles, ...cloudRows].find(p => p.key === point.dataset.result);
           return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
-            <span>FIRE ${item.run.qualityV1.score} · ${replyLabel(item.run.replyMs)}</span></button>`;
+            <span>FIRE ${item.run.qualityV1.score} · ${replyLabel(item.run.replyMs)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
         }).join('');
         neighbors.showModal();
         return;
       }
     }
     if (neighbors.open) neighbors.close();
-    if (target.hasAttribute('data-score')) showTests(row);
+    if (row.cloud || target.hasAttribute('data-score')) showTests(row);
     else choose(row);
   });
   let tier, topology, selected;
   const matchesSetup = row => row.tier === tier && (tier.count === 1 || row.run.topology === topology);
-  const label = ({model, setup, run}) => {
+  const label = ({model, setup, run, cloud}) => {
+    if (cloud) return `<span class="speed-label">${escapeHTML(model.title)}<span>${escapeHTML(model.maker)} · Cloud reference</span>${cloudDate(run)}</span>`;
     const variant = run.qualityV1?.quantization || model.quantization;
     return `<span class="speed-label">${escapeHTML(model.title)}<span>${escapeHTML([model.maker, variant, setup].filter(Boolean).join(' · '))}</span></span>`;
   };
-  const modelButton = (row, content) => `<button class="open-model" data-result="${row.key}"
+  const modelButton = (row, content) => row.cloud ?
+    `<button class="open-model" data-result="${row.key}" aria-controls="score-dialog" aria-haspopup="dialog">
+      ${content}<span class="sr">View cloud test results</span>${icon('arrow')}</button>` :
+    `<button class="open-model" data-result="${row.key}"
     aria-controls="models install" aria-expanded="${selected === row.key}">${content}
     <span class="sr">View details and install</span>${icon('arrow')}</button>`;
   function draw() {
@@ -830,12 +877,19 @@ function speedChart(data, choose, compare, changeInput) {
       `Short coding prompt (${profiles[0].run.promptTokens} tokens).` : 'Short coding prompt.') :
       `About ${(Math.round(Number(size) * .75 / 100) * 100).toLocaleString('en-US')} English words of input.`;
     get('#input-note').textContent = sample + ' Speed Score measures the seconds to read the prompt and finish a 256-token reply.';
-    const matches = (scope.checked ? available : profiles).filter(({model, pick}) => {
-      const text = [model.title, model.name, model.maker, model.family, model.quantization, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();
+    const visibleCloud = cloudToggle.checked ? cloudRows.filter(chartReady) : [];
+    get('#scope-name').textContent = visibleCloud.length ? 'Limit Sparks to my setup' : 'My setup only';
+    const note = get('#cloud-note');
+    note.hidden = !cloudToggle.checked;
+    note.textContent = visibleCloud.length ?
+      'Blue diamonds show cloud models. Times include the subscription app and network. Select a diamond for the test dates and scores.' :
+      'No cloud results verified for this input size yet. Each model needs all 240 questions and three timed replies.';
+    const matches = (scope.checked ? available : profiles).concat(visibleCloud).filter(({model, pick}) => {
+      const text = [model.title, model.name, model.maker, model.family, model.quantization, pick?.rank, pick?.best, ...(model.tags || [])].join(' ').toLowerCase();
       return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.key]);
     });
     const complete = matches.filter(chartReady).sort(orderBy('replyMs'));
-    get('#build-note').hidden = new Set(complete.map(row => row.run.qualityV1.engineRevision)).size < 2;
+    get('#build-note').hidden = new Set(complete.filter(row => !row.cloud).map(row => row.run.qualityV1.engineRevision)).size < 2;
     chart.hidden = !complete.length;
     chart.replaceChildren();
     get('#speeds-title').innerHTML = chart.hidden ? '<span>Models</span> and setup' :
@@ -847,7 +901,9 @@ function speedChart(data, choose, compare, changeInput) {
     const guide = get('#speed-guide');
     const support = tier.status ? countLabel(tier.count) + ' · ' + tier.status + '.' :
       'No verified recipe for this setup yet.';
-    guide.textContent = available.length ?
+    guide.textContent = visibleCloud.length && !matches.some(row => !row.cloud) ?
+      'Cloud models are shown for comparison. Select one to see its test results.' : visibleCloud.length && available.length ?
+      'Select a Spark setup to install a model or a cloud model to see its test results.' : available.length ?
       'Select a model for details and setup instructions.' :
       support + ' Showing other tested setups.';
     if (!matches.length) {
@@ -876,7 +932,7 @@ function speedChart(data, choose, compare, changeInput) {
       const active = sort === metric;
       return `<button data-sort="${metric}" aria-pressed="${active}">${name}${active ? (metric.endsWith('Ms') ? ' ↑' : ' ↓') : ''}</button>`;
     };
-    const max = Math.max(1, ...profiles.filter(chartReady).map(({run}) =>
+    const max = Math.max(1, ...profiles.concat(visibleCloud).filter(chartReady).map(({run}) =>
       run.replyMs / 1000));
     const scale = 10 ** Math.floor(Math.log10(max / 5));
     const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15].map(n => n * scale).find(n => n * 5 >= max * 1.1);
@@ -894,7 +950,7 @@ function speedChart(data, choose, compare, changeInput) {
       const details = `<span class="series-key"></span>${label(row)}
         <span class="rate-value" data-name="Speed Score">${row.missing || replyLabel(row.run.replyMs)}</span>
         <span class="wait-value">${first != null && (!row.missing || row.missing === 'No time') ? waitLabel(first) : row.missing || 'Unmeasured'}</span>
-        <span class="limit-value">${contextLabel(row.capacity)} <small>tokens</small></span>`;
+        <span class="limit-value">${row.cloud ? 'Not tested' : contextLabel(row.capacity) + ' <small>tokens</small>'}</span>`;
       return `<li class="speed-row tone-${row.tone}${matchesSetup(row) ? ' on-setup' : ''}">${modelButton(row, details)}${fireResult(row)}</li>`;
     }).join('');
     const untested = rows.some(row => row.missing === 'Pending');
@@ -919,6 +975,10 @@ function speedChart(data, choose, compare, changeInput) {
     search.value = '';
     facets.forEach(f => f.reset());
   }
+  cloudToggle.onchange = () => {
+    updateFilters();
+    draw();
+  };
   scope.onchange = draw;
   search.oninput = draw;
   return {

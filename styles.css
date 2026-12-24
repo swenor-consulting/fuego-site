@@ -577,11 +577,12 @@ body:has(dialog[open]) {overflow:hidden}
 #speeds-title:focus {outline:0}
 .speed-heading,.chart-links,.answer-actions,.answer-meta,.fire-intro {display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}
 .speed-heading,.fire-intro {justify-content:space-between}
-#scope-label {display:flex;gap:9px;align-items:center;min-height:30px;color:var(--text);font-weight:520;font-size:14px}
-#my-setup {appearance:none;width:35px;height:20px;border-radius:20px;background:var(--strong-line);padding:3px;margin:0;cursor:pointer}
-#my-setup:before {display:block;content:"";width:14px;height:14px;border-radius:50%;background:white;transition:transform .18s}
-#my-setup:checked {background:var(--fire)}
-#my-setup:checked:before {transform:translateX(15px);background:var(--bg)}
+.chart-switches {display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px}
+.chart-switches label {display:flex;gap:9px;align-items:center;min-height:30px;color:var(--text);font-weight:520;font-size:14px}
+.chart-switches input {appearance:none;width:35px;height:20px;border-radius:20px;background:var(--strong-line);padding:3px;margin:0;cursor:pointer}
+.chart-switches input:before {display:block;content:"";width:14px;height:14px;border-radius:50%;background:white;transition:transform .18s}
+.chart-switches input:checked {background:var(--fire)}
+.chart-switches input:checked:before {transform:translateX(15px);background:var(--bg)}
 #speeds .filters {margin-bottom:16px;flex-wrap:wrap}
 .fire-pending {color:var(--secondary);font-weight:520;font-size:14px;display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-self:end}
 .fire-pending .icon {color:var(--fire);width:15px}
@@ -678,6 +679,15 @@ body:has(dialog[open]) {overflow:hidden}
   #input-sizes legend {font-size:13px}
 }
 #speed-plot {background:var(--panel);border:1px solid var(--border);border-radius:18px;overflow:hidden;--columns:24px minmax(180px,1fr) 16% 14% 16% 16% 35px}
+.tone-cloud {--point:#94c4ff}
+[data-theme=light] .tone-cloud {--point:#235ca3}
+.tone-cloud :is(.plot-dot,.series-key),.plot-key .tone-cloud i {border-radius:22%;transform:rotate(45deg);background:var(--point)}
+.tone-cloud .plot-dot {width:14px;height:14px}
+.tone-cloud .speed-label time,.tone-cloud .mark-label time {display:block;font:500 12px/1.6 var(--mono);color:var(--point);letter-spacing:0}
+.tone-cloud .limit-value {font:13px Inter,sans-serif;color:var(--secondary);letter-spacing:0}
+#cloud-note,#cloud-timing {font-size:14px;line-height:1.55;margin:0 0 16px;padding:12px 16px;color:var(--text);background:var(--control);border-left:3px solid var(--point);border-radius:0 8px 8px 0}
+#cloud-timing time {display:block;color:var(--secondary);font-size:13px}
+.chart-switches #show-cloud:checked {background:var(--point)}
 .tone-0 {--point:#ff8b48}
 .tone-1 {--point:#62d9cc}
 .tone-2 {--point:#c6a2ff}
@@ -691,8 +701,8 @@ body:has(dialog[open]) {overflow:hidden}
 #fire-chart {border:1px solid var(--border);border-radius:18px;overflow:hidden;margin-bottom:16px}
 .fire-graph {margin:0;padding:26px 30px 22px;position:relative;background:radial-gradient(ellipse at 94% -10%,color-mix(in srgb,var(--fire) 14%,transparent),transparent 60%),linear-gradient(155deg,var(--panel),var(--bg))}
 .graph-cap,.graph-cap span,.fire-graph figcaption {display:flex;align-items:center;gap:8px}
-.graph-cap {justify-content:space-between;font-size:15px;font-weight:600;color:var(--text)}
-.plot-key {display:flex;align-items:center;gap:12px 20px;font-size:13px;color:var(--label);font-weight:500}
+.graph-cap {flex-wrap:wrap;justify-content:space-between;font-size:15px;font-weight:600;color:var(--text)}
+.plot-key {display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;font-size:13px;color:var(--label);font-weight:500}
 .plot-key i {width:9px;height:9px;border-radius:50%;background:var(--point);box-shadow:0 0 10px color-mix(in srgb,var(--point) 30%,transparent)}
 .graph-frame {margin:24px 24px 0 57px}
 @media(max-width:1000px){.mark-title {display:none}}

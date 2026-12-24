@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 
 import benchmarks as b
-from release import public_content
+import cloud
+from release import cloud_update, public_content
 
 
 class OfficialResults(unittest.TestCase):
@@ -289,6 +290,73 @@ class OfficialResults(unittest.TestCase):
         with patch.object(b, "engine_file", return_value=b"unexpected content"):
             with self.assertRaisesRegex(ValueError, "checksum"):
                 b.verify_artifacts(self.report, self.catalog["engineReport"])
+
+
+class CloudReferences(unittest.TestCase):
+    def setUp(self):
+        # Offline synthetic artifacts. No external model requests or hosted test data.
+        self.client = dict(model_id="gemini-4-carbon", access_path="subscription-cli",
+                           tools_enabled=False, web_search_enabled=False, measured_at="2026-12-24T19:00:00Z")
+        self.entry = dict(self.client, status="ready", provider="Google", display_name="Carbon")
+        self.grader = b"fixture"
+        self.ids = {key: hashlib.sha256(key.encode()).hexdigest() for key in b.QUALITY_V1}
+        self.protocol = json.dumps({"harness_sha256": hashlib.sha256(self.grader).hexdigest(),
+                                    "scoring": {"weights": dict.fromkeys(self.ids, .25)},
+                                    "suites": {k: dict(total=60, task_ids_sha256=v) for k, v in self.ids.items()}}).encode()
+        self.digest = hashlib.sha256(self.protocol).hexdigest()
+        self.evaluation = dict(self.client, scores={k: [30, 60] for k in self.ids},
+                               measured_at="2026-12-23T12:00:00Z", task_ids_sha256=self.ids,
+                               protocol_sha256=self.digest)
+        trials = [dict(prompt_id=str(i), prompt_tokens=8192, completion_tokens=256, ttft_ms=i,
+                       decode_tps=50, total_ms=5100+i) for i in (300, 100, 200)]
+        self.speed = dict(self.client, output_budget=256, sizes={"8192": {"fresh": trials}})
+
+    def read(self, path, revision):
+        if path == cloud.REGISTRY:
+            entry = dict(self.entry)
+            for name, obj in (("eval", self.evaluation), ("speed", self.speed)):
+                entry.setdefault(name + "_sha256", hashlib.sha256(json.dumps(obj).encode()).hexdigest())
+            return json.dumps(dict(version=1, protocol_sha256=self.digest,
+                                   models={"carbon": entry, "other": {"status": "tuning"}})).encode()
+        return {b.PROTOCOL_PATH: self.protocol, "scripts/eval_broad.py": self.grader,
+                "bench/results/runs/cloud/carbon/eval.json": json.dumps(self.evaluation).encode(),
+                "bench/results/runs/cloud/carbon/speed.json": json.dumps(self.speed).encode()}[path]
+
+    def load(self, previous=None):
+        with patch.object(cloud, "PROTOCOL_SHA256", self.digest), patch.object(cloud, "engine_file", self.read):
+            return cloud_update("a"*40, previous)
+
+    def test_cloud_scores_and_dates(self):
+        self.evaluation["private_text"] = "never export this"
+        snapshot, error = self.load()
+        self.assertIsNone(error)
+        item, = snapshot["models"]
+        self.assertEqual(item["qualityV1"]["score"], 50)
+        self.assertEqual(item["testSummary"]["total"], 240)
+        self.assertEqual(item["speedAt"], self.speed["measured_at"])
+        self.assertEqual(item["qualityAt"], self.evaluation["measured_at"])
+        self.assertEqual(item["timings"], {"8192": dict(firstTokenMs=200, replyMs=5300, decode=50, promptTokens=8192)})
+        self.assertNotIn("private_text", str(snapshot))
+        self.assertNotIn("launch", item)
+
+    def test_reject_cloud_changes_without_replacing_verified_data(self):
+        previous = {"revision": "b"*40, "models": []}
+        for obj, field, value in (
+                (self.entry, "eval_sha256", "0"*64), (self.entry, "provider", "OpenAI"),
+                (self.entry, "measured_at", "2026-12-20T00:00:00Z"), (self.speed, "measured_at", None),
+                (self.evaluation, "task_ids_sha256", {}), (self.evaluation, "protocol_sha256", "0"*64),
+                (self.evaluation, "model_id", "gemini-4-neon"), (self.speed, "tools_enabled", True),
+                (self.entry, "access_path", "api"), (self.evaluation, "web_search_enabled", True),
+                (self.evaluation["scores"], "gpqa", [10, 58]), (self.speed["sizes"]["8192"], "fresh", []),
+                (self.speed["sizes"]["8192"]["fresh"][0], "completion_tokens", 254),
+                (self.speed["sizes"]["8192"]["fresh"][0], "decode_tps", 100)):
+            with self.subTest(field=field), patch.dict(obj, {field: value}):
+                result, error = self.load(previous)
+                self.assertIs(result, previous)
+                self.assertIn("Cloud update rejected", error)
+        self.speed["model_version"] = "carbon-2"
+        self.evaluation["model_version"] = "carbon-1"
+        self.assertIn("Different cloud model versions", self.load()[1])
 
 
 if __name__ == "__main__":

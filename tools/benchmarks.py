@@ -566,6 +566,12 @@ def quality_index(quality, speed):
     if any(k not in results or results[k][1] != PROTOCOL_TOTALS.get(k) for k in QUALITY_V1):
         return None
 
+    return {**fire_score(results), "quantization": metadata["quantization"],
+            "weightsRevision": metadata["weights_revision"], "engineRevision": quality["source"]["revision"]}
+
+
+def fire_score(results):
+    """Aggregate the four verified suites without assuming any serving hardware."""
     # Average simultaneous Wilson bounds. Bonferroni allows dependence across suites.
     z = NormalDist().inv_cdf(1 - .05 / (2 * len(QUALITY_V1)))
     low = high = mean = 0
@@ -582,8 +588,7 @@ def quality_index(quality, speed):
         categories[SUITES[key]] = label
     scale = 100 / len(categories)
     return {"score": round(mean * scale, 1), "range": [math.floor(low * scale), math.ceil(high * scale)],
-            "categories": categories, "quantization": metadata["quantization"],
-            "weightsRevision": metadata["weights_revision"], "engineRevision": quality["source"]["revision"]}
+            "categories": categories}
 
 
 def compile_catalog(report, catalog, revision=None):

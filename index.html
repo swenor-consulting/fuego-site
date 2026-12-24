@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=18">
-  <script src="app.js?v=18" defer></script>
+  <link rel="stylesheet" href="styles.css?v=19">
+  <script src="app.js?v=19" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -110,7 +110,10 @@
           <div class="kicker">02 / Choose a model</div>
           <div class="speed-heading">
             <h2 id="speeds-title" tabindex="-1"><span>Models</span> and setup</h2>
-            <label id="scope-label"><input type="checkbox" id="my-setup"> My setup only</label>
+            <div class="chart-switches tone-cloud">
+              <label><input type="checkbox" id="my-setup"> <span id="scope-name">My setup only</span></label>
+              <label><input type="checkbox" id="show-cloud" aria-controls="cloud-note fire-chart speed-plot"> Show cloud models</label>
+            </div>
           </div>
           <p id="speed-guide" role="status"></p>
           <div class="filters" hidden>
@@ -128,6 +131,7 @@
             </fieldset>
           </div>
           <p id="input-note" role="status"></p>
+          <p id="cloud-note" class="tone-cloud" role="status" hidden></p>
           <div id="fire-chart" hidden></div>
           <div id="speed-plot"></div>
           <p id="build-note" class="caption" hidden>These tests used different versions of Fuego. Small score differences may come from the software or the setup.</p>
@@ -147,6 +151,7 @@
               <h3 id="score-name"></h3>
               <p id="score-setup"></p>
               <p id="score-total"></p>
+              <div id="cloud-timing" class="tone-cloud" hidden></div>
               <ul id="score-tests"></ul>
               <p id="score-note" class="caption"></p>
               <details id="score-details"><summary>Test details and sources</summary><div></div></details>

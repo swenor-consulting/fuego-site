@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 
+import cloud
 from benchmarks import CATALOG, COVERAGE, ENGINE, REPORT, ROOT
 
 CARDS = ["assets/fuego-social.jpg", "assets/fuego-social.png"]
@@ -28,8 +29,20 @@ def run(*args, **kwargs):
 
 
 def current():
-    return command("gh", "api", ENGINE + "/commits?sha=main&path=bench/results/v1.json&per_page=1",
-                   "--jq", ".[0].sha")
+    def latest(path):
+        return command("gh", "api", ENGINE + f"/commits?sha=main&path={path}&per_page=1",
+                       "--jq", '.[0].sha // ""')
+    return latest("bench/results/v1.json"), latest(cloud.REGISTRY)
+
+
+def cloud_update(revision, existing):
+    """Reject bad cloud evidence independently so approved Spark updates still ship."""
+    if not revision:
+        return None, None
+    try:
+        return cloud.compile_cloud(revision), None
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError, subprocess.CalledProcessError) as error:
+        return existing, f"Cloud update rejected at {revision}: {error}"
 
 
 def public_content(path, content):
@@ -98,21 +111,35 @@ def release(force):
         raise SystemExit("Expected clean main branch")
     if command("git", "rev-parse", "HEAD") != command("git", "ls-remote", "origin", "refs/heads/main").split()[0]:
         raise SystemExit("Local and remote main differ")
-    revision = current()
-    changed = json.loads(CATALOG.read_text()).get("engineReport") != revision
+    revision, cloud_revision = current()
+    catalog = json.loads(CATALOG.read_text())
+    existing = catalog.get("cloud")
+    changed = (catalog.get("engineReport"), (existing or {}).get("revision", "")) != (revision, cloud_revision)
     if not force and not changed and matches_live():
         print("Production matches official report", revision)
         return
+    layer, rejection = cloud_update(cloud_revision, existing)
+    if rejection and catalog.get("engineReport") == revision and not force and matches_live():
+        raise SystemExit(rejection)
     run(sys.executable, "-B", "tools/benchmarks.py", "--pull", revision)
+    if layer != existing:
+        catalog = json.loads(CATALOG.read_text())
+        if layer is None:
+            catalog.pop("cloud", None)
+        else:
+            catalog["cloud"] = layer
+        tmp = CATALOG.with_suffix(".tmp")
+        tmp.write_text(json.dumps(catalog, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
+        tmp.replace(CATALOG)
     run(sys.executable, "-B", "tools/benchmarks.py", "--check")
     run(sys.executable, "-B", "tools/test_benchmarks.py")
     for script in ("theme.js", "app.js"):
         run("node", "--check", script)
     if not shutil.which("wrangler"):
         raise SystemExit("Wrangler is required for publication")
-    if current() != revision:
+    if current() != (revision, cloud_revision):
         raise SystemExit("Registry changed while validating")
-    if changed:
+    if command("git", "status", "--porcelain", "--", str(REPORT), str(CATALOG), str(COVERAGE)):
         run("git", "add", str(REPORT), str(CATALOG), str(COVERAGE))
         run("git", "commit", "-m", "Hestia: sync official Fuego results " + revision[:10], "--", str(REPORT), str(CATALOG), str(COVERAGE))
         run("git", "push", "origin", "main")
@@ -120,6 +147,8 @@ def release(force):
     if command("git", "status", "--porcelain") or head != command("git", "ls-remote", "origin", "refs/heads/main").split()[0]:
         raise SystemExit("Checkout changed or push not confirmed")
     deploy(head)
+    if rejection:
+        raise SystemExit(rejection)
 
 
 if __name__ == "__main__":

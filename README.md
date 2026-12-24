@@ -54,3 +54,11 @@ The production Cloudflare Pages project uses direct upload. On clean, synchroniz
 Inter, Space Grotesk and IBM Plex Mono are bundled under their respective SIL Open Font Licenses in `assets/`.
 
 With Playwright and Chromium installed, run `node tools/test_chart.cjs` to check chart placement under the production content security policy. The browser test uses in-memory fixtures and does not change the published catalog.
+
+## Cloud references
+
+The optional **Show cloud models** switch starts off. The release checks the engine's `bench/results/cloud_v1.json` independently of the Spark registry. A change to either registry triggers the next sync. Cloud points open their test details and never select a Spark, change a recipe or start a model request. Blue diamonds show only verified results for the selected input size. Dates are UTC. Subscription client and network time count toward the reply time.
+
+The cloud registry has `version: 1`, the pinned `protocol_sha256` and a `models` object keyed by slug. For each ready entry, [the verifier](tools/cloud.py) checks the provider, model ID, display name, `eval_sha256` and `speed_sha256` against sanitized files in `bench/results/runs/cloud/<slug>/`. Both files and the entry declare `access_path` as `subscription-cli`, tools and web search disabled, the model ID and a UTC `measured_at` timestamp ending in Z. The registry uses the later test timestamp. Any reported `model_version` must agree across files. A provider may update an alias without reporting its underlying version.
+
+The evaluation needs the same four suite counts, question hashes and pinned FIRE protocol as the local tests. Cloud clients cannot verify local greedy parity. The speed file needs a 256-token output budget and three distinct fresh requests per published size in `sizes`. Each records prompt ID, prompt and completion token counts, first visible token time, decode rate and total elapsed time. Missing sizes stay off the chart. An invalid cloud update retains the previous verified references and reports the error separately so a valid Spark update can still ship.
