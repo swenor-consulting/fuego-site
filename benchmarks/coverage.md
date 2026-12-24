@@ -1,6 +1,6 @@
 # Fuego benchmark checklist
 
-Generated from engine registry `524d0129dc1d7dcc3b004f3cc89704dfb087c877`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
+Generated from engine registry `8665086be8ae787e6fe07b8dc2e80ced0023884a`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
 
 ## Collect next
 
@@ -10,7 +10,7 @@ Run the same GSM8K and HumanEval items on the setups missing them. Check for exi
 | --- | --- | --- | --- | --- | --- |
 | `muse1` | local | 39/40 | 20/20 | Pass | 153.9 ms |
 | `muse2` | switch | 39/40 | 20/20 | Pass | 78.0 ms |
-| `muse4` | switch | 39/40 | 20/20 | Failed | 58.3 ms |
+| `muse4` | switch | 39/40 | 20/20 | Pass | 54.9 ms |
 | `deep4-switch` | switch | Missing | Missing | Missing | 93.5 ms |
 | `deep4-ring` | ring | Missing | Missing | Missing | 98.9 ms |
 
@@ -26,11 +26,11 @@ Record engine revision, exact model and draft weight revisions, quantization, re
 
 The v1 answer quality score equally weights MMLU-Pro, GPQA Diamond, LiveCodeBench and IFEval. Keep GSM8K and HumanEval separate. Only publish an index for a ready setup with complete results from the pinned protocol, recorded weights and matching engine revisions.
 
-Scored setups: muse1, muse2.
+Scored setups: muse1, muse2, muse4.
 
-- Collect MMLU-Pro results for muse4, deep4-switch, deep4-ring.
-- Collect IFEval results for muse4, deep4-switch, deep4-ring.
-- Collect GPQA results for muse4, deep4-switch, deep4-ring.
-- Collect LiveCodeBench results for muse4, deep4-switch, deep4-ring.
+- Collect MMLU-Pro results for deep4-switch, deep4-ring.
+- Collect IFEval results for deep4-switch, deep4-ring.
+- Collect GPQA results for deep4-switch, deep4-ring.
+- Collect LiveCodeBench results for deep4-switch, deep4-ring.
 
 Keep speed and parity separate. Use task-specific measures for decision models.
