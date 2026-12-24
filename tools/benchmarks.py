@@ -334,7 +334,8 @@ def validate(report):
     require(set(status) <= set(RUNS) and set(report["speed"]) <= set(RUNS), "Unknown profile")
     for key, src in report.get("concurrency_sweep", {}).items():
         require(key in report["speed"] and src["artifact"] == f"bench/results/runs/{key}/concurrency_sweep.json"
-                and src["revision"] == report["speed"][key]["source"]["revision"] and "measured_at" in src,
+                and src.get("revision") and src["revision"] == report["speed"][key]["source"].get("revision")
+                and "measured_at" in src,
                 f"{key}: invalid shared-use evidence")
         validate_evidence({"kind": "shared", **{k: v for k, v in src.items() if k != "measurements"}}, {"shared"})
     for key, (model, _, _) in RUNS.items():

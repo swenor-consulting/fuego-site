@@ -161,9 +161,28 @@ class OfficialResults(unittest.TestCase):
         pick = next(p for p in public["tiers"][2]["picks"] if p["model"] == "muse")
         self.assertEqual(set(pick), {"model", "result"})
         report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
+        self.assertNotIn("muse4", report.get("concurrency_sweep", {}))
         for section in ("speed", "quality", "status"):
             self.assertNotIn("muse4", report[section])
             self.assertEqual(set(report[section]), set(catalog["benchmarks"]))
+
+    def test_public_shared_results_match_approved_runs(self):
+        for key, src in self.report.get("concurrency_sweep", {}).items():
+            if self.report["status"][key] != "ready":
+                continue
+            run = self.catalog["benchmarks"][key]
+            self.assertEqual(run["shared"], src["measurements"])
+            for size, shared in run["shared"].items():
+                limit = 2 * run["inputSizes"][size]["fresh"]["firstTokenMs"]
+                self.assertEqual(shared["productiveV1"], b.productive_v1(shared["points"], limit, shared["stop"]))
+                for point in shared["points"]:
+                    self.assertEqual(point["requests"], point["users"] * 3)
+                    self.assertEqual(point["qualified"], point["onTime"] / point["requests"] >= .9
+                                     and point["meanDecode"] > 10)
+            broken = deepcopy(self.report)
+            del broken["speed"][key]["source"]["revision"]
+            with self.assertRaisesRegex(ValueError, "invalid shared-use evidence"):
+                b.validate(broken)
 
     def test_no_releases(self):
         self.report["status"] = dict.fromkeys(self.report["speed"], "tuning")
@@ -188,6 +207,8 @@ class OfficialResults(unittest.TestCase):
                        "humaneval_pass": 1, "humaneval_total": 1, "exact_match_ar": True}
             key = "muse2-ring" if connection == "ring" else f"muse{count}"
             report = deepcopy(self.report)
+            # A replacement solo run cannot inherit the official build's shared measurements.
+            report.get("concurrency_sweep", {}).pop(key, None)
             for parser, raw, section in [(b.speed_json, speed, "speed"), (b.eval_log, quality, "quality")]:
                 parsed, run = parser(json.dumps(raw).encode())
                 self.assertEqual(parsed, key)

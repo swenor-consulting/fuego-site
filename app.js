@@ -584,6 +584,7 @@ function showSpeed(row, size) {
   const usable = shared?.productiveV1;
   const raw = shared?.points.find(p => p.users === shared.bestUsers);
   const best = shared?.points.find(p => p.users === usable?.bestUsers);
+  const next = shared?.points.find(p => p.users > usable?.agents);
   const agents = n => n === 1 ? '1 agent' : n + ' agents';
   const reason = p => p.qualified ? 'Pass' : p.meanDecode > 10 ? 'Slow start' :
     p.onTime * 10 >= p.requests * 9 ? 'Slow writing' : 'Both slow';
@@ -600,16 +601,18 @@ function showSpeed(row, size) {
     ${usable ? `<details class="load-test"><summary>
       <span>Best total while replies stay responsive</span>
       ${best ? `<strong>${speed(best.total)} · ${agents(best.users)}</strong>
-        <span class="load-track" aria-hidden="true"><i></i></span>` :
+        ${best.users > 1 ? '<span class="load-track" aria-hidden="true"><i></i></span>' : ''}` :
         '<strong>No group met both targets</strong>'}
       <span>See speed and wait per person</span></summary>
       <dl class="time-facts">
         ${best ? fact('Average wait at this speed', waitLabel(usable.meanFirstMs)) : ''}
         ${best ? fact('Largest group that passed', agents(usable.agents)) : ''}
-        ${usable.capacityScore != null ? fact('Agent capacity', +usable.capacityScore.toFixed(1) + ' / 100') : ''}
-        ${raw !== best ? fact('Highest total across all tests', speed(raw.total) + ' · ' + agents(raw.users)) : ''}
+        ${usable.capacityScore != null ? fact('Agent capacity score', +usable.capacityScore.toFixed(1) + ' / 100') : ''}
+        ${raw !== best ? fact('Highest observed total', speed(raw.total) + ' · ' + agents(raw.users)) : ''}
       </dl>
-      ${shared.stop === 'safety_limit' ? '<p class="caption">Testing stopped at a safety limit. These are observations only. We need more tests to score capacity.</p>' : ''}
+      ${usable.capacityScore === 0 ? '<p class="caption">Only one agent met both targets. Capacity points start when two or more agents pass.</p>' : ''}
+      ${best && next && !next.qualified && next.meanDecode > 10 ? `<p class="caption">With ${agents(next.users)}, ${next.onTime} of ${next.requests} replies started on time. At least ${Math.ceil(9 * next.requests / 10)} needed to start within ${waitLabel(usable.waitLimitMs)}.</p>` : ''}
+      ${shared.stop === 'safety_limit' ? `<p class="caption">We stopped at the safety limit of ${agents(shared.points.at(-1).users)}. We need more tests to confirm the peak and score capacity.</p>` : ''}
       <p class="caption">Each agent sends one request. A group passes when writing averages over 10 tokens per second per agent and at least 90% of replies start within ${waitLabel(usable.waitLimitMs)}, twice the usual wait for one agent.</p>
       <table><caption>Tokens per second</caption><thead><tr><th>Agents</th><th>Total</th><th>Per person</th></tr></thead><tbody>
       ${shared.points.map(p => `<tr class="${p === best ? 'peak' : ''}"><th scope="row">${p.users}${p === best ? '<span class="sr">, best qualifying total</span>' : ''}</th><td>${p.total.toFixed(1)}</td><td>${(p.total / p.users).toFixed(1)}</td></tr>`).join('')}
@@ -625,8 +628,8 @@ function showSpeed(row, size) {
       </tbody></table><p class="caption">Typical is the middle result across three rounds. Times include waiting for a free slot.${shared.points.some(p => p.users > shared.slots) ? ' This setup can process ' + shared.slots + ' requests at once. Extra requests wait in line.' : ''}</p>
       ${shared.rejected.length ? `<p class="caption">The server could not finish every request at these user counts: ${shared.rejected.join(', ')}.</p>` : ''}
     </details>` : ''}`;
-  if (best) {
-    const track = get('.load-track');
+  const track = dialog.querySelector('.load-track');
+  if (track) {
     const first = shared.points[0].total;
     track.style.setProperty('--start', Math.min(100, first / best.total * 100) + '%');
     track.title = 'One agent at ' + speed(first) + '. Best responsive total of ' + speed(best.total) + '.';
