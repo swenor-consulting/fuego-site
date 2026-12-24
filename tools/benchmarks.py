@@ -9,7 +9,7 @@ import math
 import re
 import subprocess
 from pathlib import Path
-from statistics import NormalDist
+from statistics import NormalDist, median
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "benchmarks/v1.json"
@@ -79,6 +79,52 @@ def legacy_profile(key):
     return {**profile(key), "topology": "unspecified"} if key == "muse2" else profile(key)
 
 
+CONTEXT_SIZES = {"1024", "8192", "32768"}
+
+
+def check_sweep(groups):
+    require(groups and set(groups) <= CONTEXT_SIZES, "Invalid input sizes")
+    for size, turns in groups.items():
+        require("fresh" in turns and set(turns) <= {"fresh", "followup"}, "Unknown turn type")
+        for turn, trials in turns.items():
+            require(isinstance(trials, list) and len(trials) == 3, "Expected three trials")
+            for trial in trials:
+                require(set(trial) == {"tokens", "cached", "output", "ttft_ms", "decode_tps", "total_ms"},
+                        "Invalid timing fields")
+                require(abs(count(trial["tokens"]) - int(size)) <= int(size) * .02
+                        and type(trial["cached"]) is int and 0 <= trial["cached"] <= trial["tokens"]
+                        and (trial["cached"] > 0) == (turn == "followup")
+                        and 1 < count(trial["output"]) <= 256
+                        and positive(trial["total_ms"]) > positive(trial["ttft_ms"]),
+                        "Invalid timing trial")
+                positive(trial["decode_tps"])
+
+
+def context_sweep(data):
+    """Publish only numerical observations from the verified speed artifact."""
+    require(data["output_budget"] == 256 and data["reasoning_effort"] == "none"
+            and re.fullmatch("[0-9a-f]{40}", data["engine_revision"]), "Wrong sweep settings")
+    groups = {}
+    for size, turns in data["context_sweep"].items():
+        groups[size] = {}
+        for turn, trials in turns.items():
+            require(len({trial["prompt_id"] for trial in trials}) == len(trials), "Duplicate trial")
+            groups[size][turn] = [{"tokens": t["prompt_tokens"], "cached": t["cached_prefix_tokens"],
+                                   "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
+                                   "decode_tps": t["decode_tps"], "total_ms": t["total_ms"]} for t in trials]
+    check_sweep(groups)
+    return groups
+
+
+def sweep_summary(groups):
+    return {size: {turn: {
+        "replyMs": median(t["total_ms"] for t in records) if all(t["output"] == 256 for t in records) else None,
+        "firstTokenMs": median(t["ttft_ms"] for t in records),
+        "decode": str(median(t["decode_tps"] for t in records)),
+        "promptTokens": median(t["tokens"] for t in records),
+    } for turn, records in turns.items()} for size, turns in groups.items()}
+
+
 def speed_json(raw, revision=None):
     """Only project vetted numerical fields. Never publish prompts, addresses or labels."""
     data = json.loads(raw)
@@ -103,6 +149,15 @@ def speed_json(raw, revision=None):
     for workload, sample in samples.items():
         count(sample["completion_tokens"])
         result["decode"][workload] = positive(sample["decode_tps"])
+    if "context_sweep" in data:
+        result["context_sweep"] = context_sweep(data)
+    rust = samples["code_rust"]
+    if "ttft_ms" in rust and "prompt_tokens" in rust:
+        result["rust_request"] = {"tokens": count(rust["prompt_tokens"]),
+                                  "output": count(rust["completion_tokens"]),
+                                  "ttft_ms": positive(rust["ttft_ms"])}
+        if "total_ms" in rust:
+            result["rust_request"]["total_ms"] = positive(rust["total_ms"])
     for level, sample in data["prefill"].items():
         result["prefill"][level] = {"tokens": count(sample["prompt_tokens"]), "tps": positive(sample["prefill_tps"])}
     for level, sample in data["concurrency"].items():
@@ -276,6 +331,18 @@ def validate(report):
                 continue
             if run["model"] == "deep" or run["source"]["kind"] == "sse":
                 validate_evidence(run["source"], {"sse"})
+                if "context_sweep" in fields:
+                    fields.remove("context_sweep")
+                    check_sweep(run["context_sweep"])
+                if "rust_request" in fields:
+                    fields.remove("rust_request")
+                    request = run["rust_request"]
+                    require(set(request) - {"total_ms"} == {"tokens", "output", "ttft_ms"}, "Unexpected request data")
+                    count(request["tokens"])
+                    count(request["output"])
+                    positive(request["ttft_ms"])
+                    if "total_ms" in request:
+                        require(positive(request["total_ms"]) > request["ttft_ms"], "Invalid total time")
                 require(fields == {"decode", "prefill", "concurrency", "prefix_ms", "prefix_gain"}, "Incomplete speed record")
                 require(set(run["decode"]) == set(WORKLOADS), "Missing decode results")
                 require(set(run["prefill"]) == {"512","1024","2048","4096"}, "Incomplete prefill sweep")
@@ -326,6 +393,13 @@ def verify_artifacts(report, revision):
                 parser = {"sse": speed_json, "cli": cli_log, "eval": eval_log}[source["kind"]]
                 parsed_key, expected = parser(raw)
                 require(parsed_key == key, "Mismatched artifact profile")
+                if section == "speed" and source["kind"] == "sse":
+                    # The registry omits per-prompt latency. Only the verified artifact may supply it.
+                    for field in ("rust_request", "context_sweep"):
+                        if field in expected:
+                            run.setdefault(field, expected[field])
+                        else:
+                            require(field not in run, "Unverified request data")
                 if section == "quality":
                     require(run.get("exact_match_ar") == expected.get("exact_match_ar"), "Unverified parity")
                     require(run.get("index_v1") == expected.get("index_v1"), "Unverified variant metadata")
@@ -451,13 +525,20 @@ def compile_catalog(report, catalog, revision=None):
             note += " The test did not specify the interconnect."
         if "measured_at" in run["source"]:
             note += " Measured " + run["source"]["measured_at"][:10] + " UTC."
+        request = run.get("rust_request")
+        if request:
+            note += f" Rust test with {request['tokens']:,} input tokens and {request['output']:,} output tokens."
         exact = (quality or {}).get("exact_match_ar", run.get("exact"))
         results[key] = {"status": "ready", "references": links, "note": note, "topology": run["topology"],
                         "modelCard": refs["model_card"]["url"] if refs else None,
-                        "firstTokenMs": run.get("concurrency", {}).get("1", {}).get("ttft_ms"),
-                        "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
+                        "firstTokenMs": request["ttft_ms"] if request else None,
+                        "replyMs": request.get("total_ms") if request and request["output"] == 256 else None,
+                        "promptTokens": request["tokens"] if request else None,
+                        "decode": str(run["decode"][workload]), "workload": WORKLOADS.get(workload, "CLI coding"),
                         "metrics": metrics, "exact": exact, "quality": scores,
                         "testSummary": test_summary(quality)}
+        if "context_sweep" in run:
+            results[key]["inputSizes"] = sweep_summary(run["context_sweep"])
         index = quality_index(quality, run)
         if index and revision and catalog["models"][run["model"]]["type"] == "language":
             results[key]["qualityV1"] = index

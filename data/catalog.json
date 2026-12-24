@@ -28,11 +28,13 @@
           "url": "https://github.com/swenor-consulting/fuego/blob/84e1536f7ac36b5fcf2739fa78116143b8d37e3e/bench/results/runs/muse1/eval.json"
         }
       ],
-      "note": "Fuego SSE run on the local topology. Measured 2026-12-24 UTC.",
+      "note": "Fuego SSE run on the local topology. Measured 2026-12-24 UTC. Rust test with 103 input tokens and 256 output tokens.",
       "topology": "local",
       "modelCard": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-      "firstTokenMs": 153.9,
-      "decode": "28.4",
+      "firstTokenMs": 396.96,
+      "replyMs": 9358.52,
+      "promptTokens": 103,
+      "decode": "28.45",
       "workload": "Rust code",
       "metrics": {
         "Python code": "55.6 tok/s",
@@ -99,11 +101,13 @@
           "url": "https://github.com/swenor-consulting/fuego/blob/02bd2f4ddab14a36d6504a23f3044b7bc23a98ec/README.md"
         }
       ],
-      "note": "Fuego SSE run on the switch topology. Measured 2026-12-24 UTC.",
+      "note": "Fuego SSE run on the switch topology. Measured 2026-12-24 UTC. Rust test with 103 input tokens and 256 output tokens.",
       "topology": "switch",
       "modelCard": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-      "firstTokenMs": 58.3,
-      "decode": "58.5",
+      "firstTokenMs": 116.55,
+      "replyMs": 4471.47,
+      "promptTokens": 103,
+      "decode": "58.55",
       "workload": "Rust code",
       "metrics": {
         "Python code": "124.8 tok/s",

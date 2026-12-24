@@ -80,7 +80,13 @@
         }
       },
       "prefix_ms": 162.91,
-      "prefix_gain": 3.72
+      "prefix_gain": 3.72,
+      "rust_request": {
+        "tokens": 103,
+        "output": 256,
+        "ttft_ms": 396.96,
+        "total_ms": 9358.52
+      }
     },
     "muse2": {
       "model": "muse",
@@ -128,7 +134,13 @@
         }
       },
       "prefix_ms": 94.05,
-      "prefix_gain": 4.54
+      "prefix_gain": 4.54,
+      "rust_request": {
+        "tokens": 103,
+        "output": 256,
+        "ttft_ms": 221.43,
+        "total_ms": 5122.72
+      }
     },
     "muse4": {
       "model": "muse",
@@ -176,7 +188,13 @@
         }
       },
       "prefix_ms": 59.37,
-      "prefix_gain": 7.77
+      "prefix_gain": 7.77,
+      "rust_request": {
+        "tokens": 103,
+        "output": 256,
+        "ttft_ms": 116.55,
+        "total_ms": 4471.47
+      }
     },
     "deep4-switch": {
       "model": "deep",
@@ -236,7 +254,13 @@
         }
       },
       "prefix_ms": 118.09,
-      "prefix_gain": 2.83
+      "prefix_gain": 2.83,
+      "rust_request": {
+        "tokens": 33,
+        "output": 256,
+        "ttft_ms": 96.83,
+        "total_ms": 2243.91
+      }
     },
     "deep4-ring": {
       "model": "deep",
@@ -296,7 +320,13 @@
         }
       },
       "prefix_ms": 106.84,
-      "prefix_gain": 3.75
+      "prefix_gain": 3.75,
+      "rust_request": {
+        "tokens": 33,
+        "output": 256,
+        "ttft_ms": 140.72,
+        "total_ms": 3180.4
+      }
     }
   },
   "quality": {

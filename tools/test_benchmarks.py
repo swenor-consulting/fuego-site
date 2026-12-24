@@ -51,10 +51,31 @@ class OfficialResults(unittest.TestCase):
             run = self.report["speed"][key]
             card = self.report["references"][run["model"]]["model_card"]
             self.assertEqual(result["modelCard"], card["url"])
-            if "1" in run.get("concurrency", {}):
-                self.assertEqual(result["firstTokenMs"], run["concurrency"]["1"]["ttft_ms"])
+            if "rust_request" in run:
+                request = run["rust_request"]
+                self.assertEqual(result["firstTokenMs"], request["ttft_ms"])
+                self.assertEqual(result["promptTokens"], request["tokens"])
+                self.assertEqual(float(result["decode"]), run["decode"]["code_rust"])
             else:
                 self.assertIsNone(result["firstTokenMs"])
+
+    def test_context_sweep(self):
+        trials = [dict(prompt_id=str(i), prompt_tokens=8192, completion_tokens=256, cached_prefix_tokens=0,
+                       ttft_ms=i, decode_tps=10-i, total_ms=50000) for i in (1, 8, 2)]
+        data = dict(context_sweep={"8192": {"fresh": trials}}, output_budget=256,
+                    engine_revision="a"*40, reasoning_effort="none")
+        groups = b.context_sweep(data)
+        self.assertEqual(b.sweep_summary(groups)["8192"]["fresh"],
+                         {"firstTokenMs": 2, "replyMs": 50000, "decode": "8", "promptTokens": 8192})
+        self.assertNotIn("prompt_id", str(groups))
+        groups["8192"]["fresh"][0]["output"] = 240
+        self.assertIsNone(b.sweep_summary(groups)["8192"]["fresh"]["replyMs"])
+        for change in (dict(prompt_tokens=1024), dict(cached_prefix_tokens=1), dict(ttft_ms=0),
+                       dict(decode_tps=-1), dict(prompt_id="8"), dict(total_ms=1)):
+            invalid = deepcopy(data)
+            invalid["context_sweep"]["8192"]["fresh"][0].update(change)
+            with self.assertRaises(ValueError):
+                b.context_sweep(invalid)
 
     def test_ready_needs_all_evidence(self):
         for field in ("quality", "speed", "references", "parity"):
@@ -146,7 +167,7 @@ class OfficialResults(unittest.TestCase):
             report["status"][key] = "ready"
             result = b.compile_catalog(report, deepcopy(self.catalog))["benchmarks"][key]
             self.assertEqual((result["topology"], result["firstTokenMs"], result["workload"]),
-                             (connection, 1, "Rust code"))
+                             (connection, None, "Rust code"))
             self.assertTrue(result["exact"])
 
     def test_index_protocol_and_weights(self):

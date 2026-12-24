@@ -569,15 +569,15 @@ body:has(#score-dialog[open]) {overflow:hidden}
 #topologies label {padding:12px 16px}
 #hardware {grid-column:2;margin-top:7px}
 #speeds,#fire {margin-top:29px;border-top:1px solid var(--line);padding-top:26px}
-#speeds-title span,#fire-title span {color:var(--fire)}
+#speeds-title span:first-child,#fire-title span {color:var(--fire)}
 #speeds-title:focus {outline:0}
 .speed-heading,.chart-links,.answer-actions,.answer-meta,.fire-intro {display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}
 .speed-heading,.fire-intro {justify-content:space-between}
 #scope-label {display:flex;gap:9px;align-items:center;min-height:30px;color:var(--text);font-weight:520;font-size:14px}
-#all-setups {appearance:none;width:35px;height:20px;border-radius:20px;background:var(--strong-line);padding:3px;margin:0;cursor:pointer}
-#all-setups:before {display:block;content:"";width:14px;height:14px;border-radius:50%;background:white;transition:transform .18s}
-#all-setups:checked {background:var(--fire)}
-#all-setups:checked:before {transform:translateX(15px);background:var(--bg)}
+#my-setup {appearance:none;width:35px;height:20px;border-radius:20px;background:var(--strong-line);padding:3px;margin:0;cursor:pointer}
+#my-setup:before {display:block;content:"";width:14px;height:14px;border-radius:50%;background:white;transition:transform .18s}
+#my-setup:checked {background:var(--fire)}
+#my-setup:checked:before {transform:translateX(15px);background:var(--bg)}
 #speeds .filters {margin-bottom:16px;flex-wrap:wrap}
 .fire-pending {color:var(--secondary);font-weight:520;font-size:14px;display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-self:end}
 .fire-pending .icon {color:var(--fire);width:15px}
@@ -652,7 +652,33 @@ body:has(#score-dialog[open]) {overflow:hidden}
 
 /* Speed is always known. Pending quality has a separate, nonnumeric row. */
 #speed-guide {color:var(--secondary);font-size:15px;margin:10px 0 20px}
-#speed-plot {background:var(--panel);border:1px solid var(--border);border-radius:18px;overflow:hidden;--columns:24px minmax(210px,1fr) 16% 15% 16% 40px}
+.input-bar,#input-sizes,.segments,#turn-label {display:flex;align-items:center;gap:12px}
+.input-bar {margin:0 0 16px;flex-wrap:wrap;gap:12px 18px;color:var(--secondary);font-size:13px}
+#input-sizes {margin:0}
+#input-sizes legend {float:left;margin:0;font:550 14px Inter,sans-serif;text-transform:none;letter-spacing:0}
+.segments {gap:2px;padding:3px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
+.segments label {position:relative;min-width:54px;line-height:34px;text-align:center;font-weight:550;border-radius:8px}
+.segments input {position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.segments label:hover {background:var(--choice-hover)}
+.segments label:has(:checked) {background:var(--fire);color:var(--bg)}
+.segments label:has(:focus-visible) {outline:3px solid var(--focus);outline-offset:2px}
+#turn-label select,#chart-metric {font-size:13px;min-height:40px}
+.metric-label {margin-left:auto}
+#input-note {font-size:14px;color:var(--secondary);margin:-4px 0 16px}
+.no-timing {text-align:center;padding:46px 24px;background:radial-gradient(ellipse at top,var(--glow),transparent 70%)}
+.no-timing strong {font:600 24px var(--display);letter-spacing:-.04em}
+.no-timing p,.test-caption {color:var(--secondary);font-size:14px;margin:8px auto 0;max-width:54ch}
+.model-answer .test-caption {margin:20px 0 -14px}
+@media(max-width:930px) {
+  .metric-label {margin-left:0}
+  .rate-value,.wait-value,.limit-value {font-size:14px}
+}
+@media(max-width:420px) {
+  .segments label {min-width:43px}
+  #input-sizes {gap:8px}
+  #input-sizes legend {font-size:13px}
+}
+#speed-plot {background:var(--panel);border:1px solid var(--border);border-radius:18px;overflow:hidden;--columns:24px minmax(180px,1fr) 16% 14% 16% 16% 35px}
 .tone-0 {--point:#ff8b48}
 .tone-1 {--point:#62d9cc}
 .tone-2 {--point:#c6a2ff}
@@ -666,17 +692,13 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .fire-graph {margin:0;padding:26px 30px 22px;position:relative;background:radial-gradient(ellipse at 94% -10%,color-mix(in srgb,var(--fire) 14%,transparent),transparent 60%),linear-gradient(155deg,var(--panel),var(--bg));--rail:68px}
 .graph-cap,.graph-cap span,.fire-graph figcaption {display:flex;align-items:center;gap:8px}
 .graph-cap {justify-content:space-between;font-size:15px;font-weight:600;color:var(--text)}
-.graph-cap span:last-child {font-size:13px;font-weight:500;color:var(--fire)}
+.plot-key {display:flex;align-items:center;gap:12px 20px;font-size:13px;color:var(--label);font-weight:500}
+.plot-key i {width:9px;height:9px;border-radius:50%;background:var(--point);box-shadow:0 0 10px color-mix(in srgb,var(--point) 30%,transparent)}
 .graph-frame {margin:24px 24px 0 57px}
 .plot-field {height:clamp(270px,25vw,355px);position:relative;isolation:isolate;border:1px solid var(--border);
   background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to top,var(--line) 1px,transparent 1px),radial-gradient(var(--grid) 1px,transparent 1px);
   background-size:20% 20%,20% 20%,10px 10px}
 .awaiting .plot-field {height:clamp(185px,16vw,228px)}
-.plot-guides {width:100%;height:100%;position:absolute;inset:0;overflow:visible;pointer-events:none}
-.plot-guides line {stroke:var(--point)}
-.plot-guides .guide {stroke-dasharray:3 5;opacity:.45}
-.plot-guides .interval {stroke-width:3;stroke-linecap:round;opacity:.8}
-.awaiting .plot-guides {mask-image:linear-gradient(transparent 5%,black)}
 .plot-y,.plot-x,.pending-caption {position:absolute;display:flex;justify-content:space-between;font:13px var(--mono);color:var(--muted)}
 .plot-y {flex-direction:column;align-items:end;inset:0 calc(100% + 14px) 0 auto}
 .plot-y span {height:0;display:flex;align-items:center}
@@ -691,10 +713,14 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .pending-caption {inset:0 calc(100% + 12px) 0 auto;align-items:center;font-size:12px}
 .plot-mark {position:absolute;top:50%;width:40px;height:40px;min-height:40px;transform:translate(-50%,-50%);padding:0;background:transparent;border:0;display:grid;place-content:center;cursor:pointer;color:var(--point);border-radius:50%;z-index:2}
 .plot-mark:hover,.plot-mark:focus-visible {background:transparent;color:var(--point);z-index:10}
-.plot-dot {position:relative;width:16px;height:16px;border:2px solid var(--panel);border-radius:50%;background:var(--point);box-shadow:0 0 0 1px var(--point),0 0 0 7px color-mix(in srgb,var(--point) 15%,transparent),0 0 22px color-mix(in srgb,var(--point) 40%,transparent);transition:transform .18s}
-.plot-mark:is(:hover,:focus-visible,[aria-expanded=true]) .plot-dot {transform:scale(1.28)}
-.pending-rail .plot-dot {background:var(--panel);border:3px solid var(--point);box-shadow:0 0 0 6px color-mix(in srgb,var(--point) 16%,transparent),0 0 22px color-mix(in srgb,var(--point) 32%,transparent)}
-.mark-label,.mark-tip {position:absolute;text-align:left;white-space:nowrap}
+.plot-dot {position:relative;width:17px;height:17px;border-radius:50%;border:1px solid var(--point);
+  background:radial-gradient(circle at 36% 25%,color-mix(in srgb,var(--point) 55%,white),var(--point) 43%,color-mix(in srgb,var(--point) 64%,black));
+  box-shadow:0 0 14px color-mix(in srgb,var(--point) 30%,transparent);transition:box-shadow .2s}
+.pending-rail .plot-dot {background:var(--panel);border:3px solid var(--point)}
+.plot-mark.on-setup .plot-dot,.plot-mark:is(:hover,:focus-visible,[aria-expanded=true]) .plot-dot {
+  box-shadow:0 0 16px color-mix(in srgb,var(--point) 65%,transparent),0 0 34px color-mix(in srgb,var(--point) 36%,transparent)}
+.plot-mark.on-setup .mark-label {font-weight:700;color:var(--point)}
+.mark-label,.mark-tip {pointer-events:none;position:absolute;text-align:left;white-space:nowrap}
 .mark-label {left:calc(100% + 4px);top:50%;transform:translateY(-50%);font-size:13px;font-weight:550;color:var(--text);line-height:1.4}
 .mark-label b {display:block;color:var(--point);font:500 14px var(--mono)}
 .to-left .mark-label {left:auto;right:calc(100% + 4px);text-align:right}
@@ -703,8 +729,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .to-left .mark-tip {left:auto;right:0}
 .below .mark-tip {top:calc(100% + 4px);bottom:auto}
 .plot-mark:is(:hover,:focus-visible) .mark-tip {display:block}
-.dense .mark-label {font:12px var(--mono);background:none;border:none;padding:0}
-.dense .mark-label b {display:none}
 .speed-results {list-style:none;margin:0;padding:0}
 .speed-axis,.speed-row {display:grid;grid-template-columns:var(--columns);align-items:center;padding-inline:28px;border-top:1px solid var(--line)}
 .speed-axis {min-height:42px;color:var(--secondary);font-size:13px;background:var(--control)}
@@ -720,19 +744,19 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .open-model:before {content:"";position:absolute;inset:0;z-index:-1;cursor:pointer}
 .open-model:hover:before,.open-model[aria-expanded=true]:before {background:var(--choice-hover);box-shadow:inset 3px 0 var(--point)}
 .open-model:focus-visible:before {outline:3px solid var(--focus);outline-offset:-3px}
-.open-model>.icon {grid-column:6;grid-row:1;justify-self:end;color:var(--fire);width:20px}
+.open-model>.icon {grid-column:7;grid-row:1;justify-self:end;color:var(--fire);width:20px}
 .series-key {border-radius:50%;background:var(--point);width:11px;height:11px;font:12px var(--mono);display:grid;place-items:center;color:var(--bg)}
-.series-key:not(:empty) {width:20px;height:20px}
 .speed-label {font:600 20px/1.3 var(--display);letter-spacing:-.04em;overflow-wrap:anywhere;padding-right:10px}
 .speed-label span {display:block;font:450 13px/1.5 Inter,sans-serif;color:var(--secondary);margin-top:5px;letter-spacing:0}
-.rate-value,.wait-value {text-align:right;font:500 16px var(--mono);letter-spacing:-.04em}
-.rate-value small {font-size:13px;color:var(--secondary)}
-.speed-row>:is(.fire-pending,.score-button) {grid-column:5;grid-row:1;z-index:1}
-@media(max-width:800px){
+.rate-value,.wait-value,.limit-value {text-align:right;font:500 16px var(--mono);letter-spacing:-.04em}
+.rate-value small,.limit-value small {font-size:13px;color:var(--secondary)}
+.speed-row>:is(.fire-pending,.score-button) {grid-column:6;grid-row:1;z-index:1}
+@media(max-width:900px){
   .fire-graph {padding:18px 16px;--rail:58px}
   .graph-frame {margin:20px 8px 0 45px}
   .graph-cap {font-size:14px}
-  .graph-cap span:last-child {font-size:12px;gap:3px}
+  .plot-key {font-size:12px;gap:11px}
+  .plot-key span {gap:5px}
   .plot-x,.plot-y {font-size:11px}
   .pending-caption {font-size:10px;right:calc(100% + 6px)}
   .plot-y {right:calc(100% + 9px)}
@@ -741,9 +765,12 @@ body:has(#score-dialog[open]) {overflow:hidden}
   #speed-plot {--columns:20px 1fr 1fr 1fr}
   .speed-axis {display:none}
   .speed-row {padding:16px;row-gap:14px}
-  .open-model {grid-row:1/3;grid-template-rows:subgrid}
+  .open-model {grid-row:1/4;grid-template-rows:subgrid}
   .open-model>.icon {grid-column:4;grid-row:1}
   .speed-label {grid-column:2/-1;grid-row:1;padding-right:24px}
+  .limit-value {grid-row:3;grid-column:1/-1;text-align:left;font-size:13px}
+  .limit-value:before {content:"Context limit";margin-right:9px;color:var(--secondary);font:12px Inter,sans-serif}
+  .limit-value small {font-size:12px}
   .series-key {grid-row:1}
   .rate-value,.wait-value,.speed-row>:is(.fire-pending,.score-button) {font-size:14px;text-align:left;justify-self:start;align-self:start}
   .rate-value {grid-column:1/3;grid-row:2}
@@ -752,6 +779,7 @@ body:has(#score-dialog[open]) {overflow:hidden}
   .speed-row>:is(.fire-pending,.score-button) {grid-column:4;grid-row:2;min-height:0;flex-wrap:wrap;gap:0 5px;justify-content:end;justify-self:end}
   .speed-row .score-button {font-size:13px;padding:2px 4px}
   .rate-value:before,.wait-value:before,.speed-row>:is(.fire-pending,.score-button):before {content:"Speed";display:block;font:12px/1.5 Inter,sans-serif;color:var(--secondary);margin-bottom:3px;width:100%;letter-spacing:0}
+  .rate-value:before {content:attr(data-name)}
   .wait-value:before {content:"First text"}
   .speed-row>:is(.fire-pending,.score-button):before {content:"FIRE Score";color:var(--fire);text-align:right}
 }
@@ -761,6 +789,25 @@ body:has(#score-dialog[open]) {overflow:hidden}
   .mark-label b {display:none}
   .pending-rail .plot-mark {top:35%}
   .plot-field .mark-label {display:none}
+  .graph-cap {row-gap:12px}
   .mark-tip {font-size:11px;white-space:normal;width:155px}
-  .graph-cap span:last-child {font-size:11px}
+  .plot-key {font-size:11px}
+  .graph-cap {flex-wrap:wrap}
+}
+
+.speed-row.on-setup {background:color-mix(in srgb,var(--point) 5%,transparent);box-shadow:inset 3px 0 var(--point)}
+.speed-row.on-setup .speed-label:before {content:"Your setup";display:block;font:500 11px var(--mono);color:var(--point);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.dense .mark-label {display:none}
+.plot-mark:is(:hover,:focus-visible) .mark-label {visibility:hidden}
+.plot-mark .mark-tip {max-width:calc(100vw - 100px)}
+@media(max-width:420px){
+  .graph-cap {font-size:13px}
+  .plot-key {gap:9px}
+  .speed-heading {gap:10px}
+  .rate-value,.wait-value {font-size:13px}
+  .input-bar {gap:10px}
+  #input-note {font-size:13px}
+}
+@media(max-width:620px){
+  .mark-label {font-size:12px}
 }
