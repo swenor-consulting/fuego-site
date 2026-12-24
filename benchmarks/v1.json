@@ -40,56 +40,56 @@
       "topology": "local",
       "source": {
         "kind": "sse",
-        "sha256": "1e8642ed676014f6bdcb553d3cd62987291b22d974bb9aaeefa5ee8f1ab350a1",
+        "sha256": "c1519bd357832dc4fa33387903867d16ab8dbdf3e183e16edf10fad9d14e2ecb",
+        "revision": "ab576fa69cc48257f9cf3b1e0bce8cb37d309808",
         "artifact": "bench/results/runs/muse1/speed.json",
-        "measured_at": "2026-12-24T17:30:00Z",
-        "revision": "84e1536f7ac36b5fcf2739fa78116143b8d37e3e"
+        "measured_at": "2026-12-24T19:22:00Z"
       },
       "decode": {
-        "code_python": 55.62,
-        "code_rust": 28.45,
-        "chat_tech": 19.28,
-        "json_struct": 76.43,
-        "agentic_edit": 27.71
+        "code_python": 57.24,
+        "code_rust": 32.44,
+        "chat_tech": 21.42,
+        "json_struct": 74.96,
+        "agentic_edit": 31.55
       },
       "prefill": {
         "512": {
           "tokens": 606,
-          "tps": 849.8
+          "tps": 1170.5
         },
         "1024": {
           "tokens": 1111,
-          "tps": 1857.7
+          "tps": 1934.3
         },
         "2048": {
           "tokens": 2119,
-          "tps": 1569.7
+          "tps": 1669.5
         },
         "4096": {
           "tokens": 4135,
-          "tps": 1732.0
+          "tps": 1686.4
         }
       },
       "concurrency": {
         "1": {
-          "aggregate": 90.39,
-          "ttft_ms": 153.9
+          "aggregate": 98.32,
+          "ttft_ms": 155.8
         },
         "4": {
-          "aggregate": 48.93,
-          "ttft_ms": 660.7
+          "aggregate": 44.46,
+          "ttft_ms": 678.5
         }
       },
-      "prefix_ms": 162.91,
-      "prefix_gain": 3.72,
+      "prefix_ms": 163.04,
+      "prefix_gain": 3.85,
       "rust_request": {
         "tokens": 103,
         "output": 256,
-        "ttft_ms": 396.96,
-        "total_ms": 9358.52
+        "ttft_ms": 332.8,
+        "total_ms": 8194.33
       },
       "context_sweep": {
-        "revision": "65de0e11f3e45d6d1406004877955b3894d763e6",
+        "revision": "ab576fa69cc48257f9cf3b1e0bce8cb37d309808",
         "sizes": {
           "1024": {
             "fresh": [
@@ -97,25 +97,25 @@
                 "tokens": 1002,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 678.67,
-                "decode_tps": 41.31,
-                "total_ms": 6851.45
+                "ttft_ms": 757.08,
+                "decode_tps": 35.53,
+                "total_ms": 7933.35
               },
               {
                 "tokens": 1002,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 677.09,
-                "decode_tps": 42.06,
-                "total_ms": 6739.33
+                "ttft_ms": 758.31,
+                "decode_tps": 41.96,
+                "total_ms": 6835.93
               },
               {
                 "tokens": 1002,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 682.39,
-                "decode_tps": 38.55,
-                "total_ms": 7297.81
+                "ttft_ms": 755.63,
+                "decode_tps": 40.38,
+                "total_ms": 7070.8
               }
             ],
             "followup": [
@@ -123,25 +123,25 @@
                 "tokens": 1300,
                 "cached": 1258,
                 "output": 256,
-                "ttft_ms": 341.26,
-                "decode_tps": 101.45,
-                "total_ms": 2854.78
+                "ttft_ms": 406.07,
+                "decode_tps": 85.61,
+                "total_ms": 3384.83
               },
               {
                 "tokens": 1300,
                 "cached": 1258,
                 "output": 256,
-                "ttft_ms": 340.76,
-                "decode_tps": 131.19,
-                "total_ms": 2284.5
+                "ttft_ms": 405.37,
+                "decode_tps": 121.06,
+                "total_ms": 2511.78
               },
               {
                 "tokens": 1300,
                 "cached": 1258,
                 "output": 256,
-                "ttft_ms": 340.63,
-                "decode_tps": 89.17,
-                "total_ms": 3200.46
+                "ttft_ms": 406.84,
+                "decode_tps": 85.7,
+                "total_ms": 3382.43
               }
             ]
           },
@@ -151,25 +151,25 @@
                 "tokens": 8194,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 4499.83,
-                "decode_tps": 36.77,
-                "total_ms": 11435.32
+                "ttft_ms": 4719.43,
+                "decode_tps": 36.79,
+                "total_ms": 11649.84
               },
               {
                 "tokens": 8194,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 4509.95,
-                "decode_tps": 32.83,
-                "total_ms": 12276.43
+                "ttft_ms": 4725.8,
+                "decode_tps": 34.71,
+                "total_ms": 12072.95
               },
               {
                 "tokens": 8194,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 4500.64,
-                "decode_tps": 38.29,
-                "total_ms": 11160.47
+                "ttft_ms": 4710.28,
+                "decode_tps": 31.18,
+                "total_ms": 12888.07
               }
             ],
             "followup": [
@@ -177,25 +177,25 @@
                 "tokens": 8492,
                 "cached": 8450,
                 "output": 256,
-                "ttft_ms": 422.45,
-                "decode_tps": 96.28,
-                "total_ms": 3070.97
+                "ttft_ms": 424.8,
+                "decode_tps": 101.63,
+                "total_ms": 2933.95
               },
               {
                 "tokens": 8492,
                 "cached": 8450,
                 "output": 256,
-                "ttft_ms": 422.74,
-                "decode_tps": 101.59,
-                "total_ms": 2932.92
+                "ttft_ms": 424.13,
+                "decode_tps": 96.33,
+                "total_ms": 3071.19
               },
               {
                 "tokens": 8492,
                 "cached": 8450,
                 "output": 256,
-                "ttft_ms": 419.22,
-                "decode_tps": 96.23,
-                "total_ms": 3068.99
+                "ttft_ms": 424.71,
+                "decode_tps": 101.66,
+                "total_ms": 2932.99
               }
             ]
           },
@@ -205,51 +205,51 @@
                 "tokens": 32746,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 20032.04,
-                "decode_tps": 29.9,
-                "total_ms": 28560.37
+                "ttft_ms": 20921.33,
+                "decode_tps": 28.11,
+                "total_ms": 29992.51
               },
               {
                 "tokens": 32746,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 20009.75,
-                "decode_tps": 28.09,
-                "total_ms": 29087.47
+                "ttft_ms": 20931.97,
+                "decode_tps": 25.13,
+                "total_ms": 31077.93
               },
               {
                 "tokens": 32746,
                 "cached": 68,
                 "output": 256,
-                "ttft_ms": 20023.24,
-                "decode_tps": 15.61,
-                "total_ms": 36360.31
+                "ttft_ms": 20894.91,
+                "decode_tps": 24.66,
+                "total_ms": 31235.51
               }
             ],
             "followup": [
               {
                 "tokens": 33044,
-                "cached": 33002,
+                "cached": 33001,
                 "output": 256,
-                "ttft_ms": 476.42,
-                "decode_tps": 73.69,
-                "total_ms": 3937.09
+                "ttft_ms": 477.66,
+                "decode_tps": 77.8,
+                "total_ms": 3755.46
               },
               {
                 "tokens": 33044,
                 "cached": 33002,
                 "output": 256,
-                "ttft_ms": 475.54,
-                "decode_tps": 73.7,
-                "total_ms": 3935.59
+                "ttft_ms": 477.83,
+                "decode_tps": 82.39,
+                "total_ms": 3572.8
               },
               {
-                "tokens": 33044,
-                "cached": 33002,
+                "tokens": 33042,
+                "cached": 33000,
                 "output": 256,
-                "ttft_ms": 476.75,
-                "decode_tps": 77.73,
-                "total_ms": 3757.39
+                "ttft_ms": 476.49,
+                "decode_tps": 77.76,
+                "total_ms": 3755.95
               }
             ]
           }
@@ -884,10 +884,10 @@
       "topology": "local",
       "source": {
         "kind": "eval",
-        "sha256": "6706f1b6d5f4ee6b1535c2af102eb24e0d3d8f8a00a6449fc4449d64a2f50c83",
-        "revision": "84e1536f7ac36b5fcf2739fa78116143b8d37e3e",
+        "sha256": "52be421e52deecb1292787e6441ca4f2d863c5d4e4659e698b9c47559ef941dc",
+        "revision": "ab576fa69cc48257f9cf3b1e0bce8cb37d309808",
         "artifact": "bench/results/runs/muse1/eval.json",
-        "measured_at": "2026-12-24T18:23:00Z"
+        "measured_at": "2026-12-24T20:01:00Z"
       },
       "exact_match_ar": true,
       "scores": {
@@ -904,7 +904,7 @@
           60
         ],
         "livecodebench": [
-          32,
+          31,
           60
         ],
         "gsm8k": [
