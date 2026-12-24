@@ -82,38 +82,49 @@ def legacy_profile(key):
 CONTEXT_SIZES = {"1024", "8192", "32768"}
 
 
-def check_sweep(groups):
+def check_sweep(sweep):
+    groups = sweep["sizes"]
+    require(set(sweep) == {"revision", "sizes"} and re.fullmatch("[0-9a-f]{40}", sweep["revision"]),
+            "Invalid context test revision")
     require(groups and set(groups) <= CONTEXT_SIZES, "Invalid input sizes")
     for size, turns in groups.items():
         require("fresh" in turns and set(turns) <= {"fresh", "followup"}, "Unknown turn type")
         for turn, trials in turns.items():
             require(isinstance(trials, list) and len(trials) == 3, "Expected three trials")
-            for trial in trials:
+            for i, trial in enumerate(trials):
                 require(set(trial) == {"tokens", "cached", "output", "ttft_ms", "decode_tps", "total_ms"},
                         "Invalid timing fields")
-                require(abs(count(trial["tokens"]) - int(size)) <= int(size) * .02
-                        and type(trial["cached"]) is int and 0 <= trial["cached"] <= trial["tokens"]
-                        and (trial["cached"] > 0) == (turn == "followup")
-                        and 1 < count(trial["output"]) <= 256
-                        and positive(trial["total_ms"]) > positive(trial["ttft_ms"]),
-                        "Invalid timing trial")
+                tokens, cached = count(trial["tokens"]), trial["cached"]
+                require(type(cached) is int and 0 <= cached < tokens and 1 < count(trial["output"]) <= 256
+                        and positive(trial["total_ms"]) > positive(trial["ttft_ms"]), "Invalid timing trial")
                 positive(trial["decode_tps"])
+                if turn == "fresh":
+                    # The fixed Muse system header may survive a reset between new chats.
+                    require(abs(tokens - int(size)) <= 32 and cached in (0, 68), "Invalid new chat")
+                else:
+                    previous = turns["fresh"][i]
+                    require(abs(cached - previous["tokens"] - previous["output"]) <= 4
+                            and tokens - cached <= 128, "Inconsistent follow-up")
 
 
-def context_sweep(data):
-    """Publish only numerical observations from the verified speed artifact."""
-    require(data["output_budget"] == 256 and data["reasoning_effort"] == "none"
-            and re.fullmatch("[0-9a-f]{40}", data["engine_revision"]), "Wrong sweep settings")
+def context_sweep(data, key):
+    """Keep numerical observations and the exact engine revision from the speed artifact."""
+    raw = data["context_sweep"]
+    fields = {"setup", "topology", "engine_revision", "output_budget", "reasoning_effort"}
+    require(raw["setup"] == key and raw["topology"] == RUNS[key][2]
+            and raw["output_budget"] == 256 and raw["reasoning_effort"] == "none"
+            and set(raw) - fields <= CONTEXT_SIZES, "Wrong sweep settings")
     groups = {}
-    for size, turns in data["context_sweep"].items():
+    for size in sorted(set(raw) - fields, key=int):
         groups[size] = {}
-        for turn, trials in turns.items():
+        for turn, trials in raw[size].items():
             require(len({trial["prompt_id"] for trial in trials}) == len(trials), "Duplicate trial")
             groups[size][turn] = [{"tokens": t["prompt_tokens"], "cached": t["cached_prefix_tokens"],
                                    "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
                                    "decode_tps": t["decode_tps"], "total_ms": t["total_ms"]} for t in trials]
-    check_sweep(groups)
-    return groups
+    sweep = {"revision": raw["engine_revision"], "sizes": groups}
+    check_sweep(sweep)
+    return sweep
 
 
 def sweep_summary(groups):
@@ -122,6 +133,7 @@ def sweep_summary(groups):
         "firstTokenMs": median(t["ttft_ms"] for t in records),
         "decode": str(median(t["decode_tps"] for t in records)),
         "promptTokens": median(t["tokens"] for t in records),
+        "cachedTokens": median(t["cached"] for t in records),
     } for turn, records in turns.items()} for size, turns in groups.items()}
 
 
@@ -150,7 +162,7 @@ def speed_json(raw, revision=None):
         count(sample["completion_tokens"])
         result["decode"][workload] = positive(sample["decode_tps"])
     if "context_sweep" in data:
-        result["context_sweep"] = context_sweep(data)
+        result["context_sweep"] = context_sweep(data, key)
     rust = samples["code_rust"]
     if "ttft_ms" in rust and "prompt_tokens" in rust:
         result["rust_request"] = {"tokens": count(rust["prompt_tokens"]),
@@ -538,7 +550,10 @@ def compile_catalog(report, catalog, revision=None):
                         "metrics": metrics, "exact": exact, "quality": scores,
                         "testSummary": test_summary(quality)}
         if "context_sweep" in run:
-            results[key]["inputSizes"] = sweep_summary(run["context_sweep"])
+            results[key]["inputSizes"] = sweep_summary(run["context_sweep"]["sizes"])
+            links.append({"label": "Context test", "url": repo + (revision or "main") + "/bench/muse_context_sweep.py"})
+            links.append({"label": "Context test engine", "url": "https://github.com/swenor-consulting/fuego/commit/"
+                          + run["context_sweep"]["revision"]})
         index = quality_index(quality, run)
         if index and revision and catalog["models"][run["model"]]["type"] == "language":
             results[key]["qualityV1"] = index

@@ -62,11 +62,12 @@ class OfficialResults(unittest.TestCase):
     def test_context_sweep(self):
         trials = [dict(prompt_id=str(i), prompt_tokens=8192, completion_tokens=256, cached_prefix_tokens=0,
                        ttft_ms=i, decode_tps=10-i, total_ms=50000) for i in (1, 8, 2)]
-        data = dict(context_sweep={"8192": {"fresh": trials}}, output_budget=256,
-                    engine_revision="a"*40, reasoning_effort="none")
-        groups = b.context_sweep(data)
+        data = {"context_sweep": {"8192": {"fresh": trials}, "output_budget": 256,
+                                  "engine_revision": "a"*40, "reasoning_effort": "none",
+                                  "setup": "muse1", "topology": "local"}}
+        groups = b.context_sweep(data, "muse1")["sizes"]
         self.assertEqual(b.sweep_summary(groups)["8192"]["fresh"],
-                         {"firstTokenMs": 2, "replyMs": 50000, "decode": "8", "promptTokens": 8192})
+                         {"firstTokenMs": 2, "replyMs": 50000, "decode": "8", "promptTokens": 8192, "cachedTokens": 0})
         self.assertNotIn("prompt_id", str(groups))
         groups["8192"]["fresh"][0]["output"] = 240
         self.assertIsNone(b.sweep_summary(groups)["8192"]["fresh"]["replyMs"])
@@ -75,7 +76,19 @@ class OfficialResults(unittest.TestCase):
             invalid = deepcopy(data)
             invalid["context_sweep"]["8192"]["fresh"][0].update(change)
             with self.assertRaises(ValueError):
-                b.context_sweep(invalid)
+                b.context_sweep(invalid, "muse1")
+
+    def test_context_results_follow_real_turns(self):
+        for key, run in self.catalog["benchmarks"].items():
+            if "inputSizes" not in run:
+                continue
+            sweep = deepcopy(self.report["speed"][key]["context_sweep"])
+            self.assertEqual(run["inputSizes"], b.sweep_summary(sweep["sizes"]))
+            for turns in sweep["sizes"].values():
+                if "followup" in turns:
+                    turns["followup"][0]["cached"] = 0
+                    with self.assertRaises(ValueError):
+                        b.check_sweep(sweep)
 
     def test_ready_needs_all_evidence(self):
         for field in ("quality", "speed", "references", "parity"):

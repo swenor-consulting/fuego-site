@@ -632,31 +632,30 @@ function scatter(rows, maximum, selected, matchesSetup, timed) {
     const label = escapeHTML(`${model.title} · ${setup} · ${value} · ${detail} · ${limit}`);
     const x = percent(row);
     const position = waiting ? '' : `top:${100-index.score}%;`;
-    const name = waiting ? countLabel(row.tier.count) : escapeHTML(model.short || model.title);
+    const name = countLabel(row.tier.count);
+    const title = escapeHTML(model.short || model.title);
     return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 53 ? 'to-left' : ''} ${index?.score > 75 ? 'below' : ''}"
       data-result="${key}" style="left:${x}%;${position}" aria-label="${label}. View model details"
       aria-expanded="${selected === key}" aria-controls="models install">
       <span class="plot-dot"></span>
-      <span class="mark-label">${name}<b>${value}</b></span>
+      <span class="mark-label"><span class="mark-title">${title} · </span>${name}<b>${value}</b></span>
       <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail} · ${value}<br>${limit}</span>
     </button>`;
   }
   const legend = [...new Map(rows.map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
   return `<figure class="fire-graph ${rated.length ? '' : 'awaiting'} ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus ${timed ? 'time for a reply' : 'writing speed'}">
-    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}</div></div>
+    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ${rated.length ? '↑' : 'pending'}</span><div class="plot-key">${legend}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
         <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(n => tick(n)).join('')}</div>
         ${rated.map(row => mark(row,false)).join('')}
-        ${rated.length ? '' : `<div class="awaiting-note"><strong>FIRE Scores pending</strong>
-          <span>You can compare timings below while we verify all four quality tests.</span></div>`}
       </div>
       ${pending.length ? `<div class="pending-rail"><span class="pending-caption">Pending</span>
         ${pending.map(row => mark(row,true)).join('')}</div>` : ''}
       <div class="plot-x" aria-hidden="true">${ticks.map(n => tick(n, timed ? 's' : '')).join('')}</div>
     </div>
-    <figcaption>${timed ? 'Faster replies <span>(seconds)</span>' : 'Writing speed <span>(tok/s)</span>'} →</figcaption>
+    <figcaption>${timed ? 'Faster replies' : 'Writing speed <span>(tok/s)</span>'} →</figcaption>
   </figure>`;
 }
 
@@ -709,7 +708,14 @@ function speedChart(data, choose, compare, changeInput) {
       row.run = {...base, ...timing, testLabel};
       if (row.missing) row.run.testLabel = 'Showing the short test instead · ' + testLabel;
       if (!row.missing && metric.value === 'replyMs' && !row.run.replyMs) row.missing = 'No time';
-      if (timing) row.run.workload = testLabel;
+      if (timing) {
+        row.run.workload = testLabel;
+        row.run.metrics = {
+          'Input tokens': timing.promptTokens.toLocaleString('en-US'),
+          'Reused tokens': timing.cachedTokens.toLocaleString('en-US'),
+          'Short Rust test': base.decode + ' tok/s', ...base.metrics
+        };
+      }
     }
   }
   setInput(defaultSize, 'fresh');
@@ -753,10 +759,10 @@ function speedChart(data, choose, compare, changeInput) {
     const inputs = new Set(profiles.map(row => row.run.promptTokens));
     const sample = size === 'short' ? (inputs.size === 1 && profiles[0]?.run.promptTokens ?
       `Coding prompt · ${profiles[0].run.promptTokens} input tokens` : 'Short coding prompt') :
-      `${contextLabel(Number(size))} input tokens · ${availableSize(size) ? 'Median of three requests' : 'Tests pending'}`;
+      `${contextLabel(Number(size))} starting prompt · ${availableSize(size) ? 'Median of three runs' : 'Tests pending'}`;
     const timed = metric.value === 'replyMs';
     get('#input-note').textContent = sample + (timed ?
-      ' · 256-token reply (about 190 English words), including the initial wait.' :
+      ' · Time to read the prompt and write 256 tokens (about 190 English words).' :
       ' · Tokens written per second after the first text appears.');
     const matches = (scope.checked ? available : profiles).filter(({model, pick}) => {
       const text = [model.title, model.name, model.maker, model.family, model.quantization, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();

@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=13">
-  <script src="app.js?v=13" defer></script>
+  <link rel="stylesheet" href="styles.css?v=14">
+  <script src="app.js?v=14" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -195,8 +195,8 @@
           <div class="method">
             <div><h3>When a reply starts</h3><p>We time the wait between sending a prompt and receiving the first piece of text, called a token. We measure the wait and writing speed on the same request with one user. Your app may take longer to display it.</p>
               <h3>Time for a reply</h3><p>We time the whole request, including the wait for the first text. Each reply in this view is exactly 256 tokens, roughly 190 words in English. Code and other languages vary. Shorter replies do not qualify.</p>
-              <h3>How fast it writes</h3><p>We measure how many tokens the model writes per second on a coding task. Playback estimates how long the same sample would take at that rate, excluding the initial wait. Short uses the coding test. At 1K, 8K and 32K input tokens, we report the median of three requests for each timing. A new chat starts fresh. Follow-ups reuse earlier text.</p></div>
-            <div><h3>How much fits</h3><p>We assume each Spark is dedicated to Fuego. The operating system and the model use part of its installed memory. Test input is the text we send. The context limit is the total space set by the recipe. This includes your messages, files and the reply. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
+              <h3>How fast it writes</h3><p>We measure how many tokens the model writes per second on a coding task. Playback estimates how long the same sample would take at that rate, excluding the initial wait. Short uses the coding test. At 1K, 8K and 32K input tokens, we report the median of three requests for each timing. The size refers to the first prompt. A new chat reuses only the 68-token system header. A follow-up adds the previous answer and a new question, reusing the conversation. The test asks for Python code.</p></div>
+            <div><h3>How much fits</h3><p>We assume each Spark is dedicated to Fuego. The operating system and the model use part of its installed memory. Test input is the text we send. The context limit is the total space set by the recipe. We tested Muse prompts up to 32K with a 36K server limit. Larger inputs have no verified timings. This includes your messages, files and the reply. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
             <div><h3>How often it gets things right</h3><p>We show how many problems each setup solved. Short math and coding tests help us catch mistakes. Once tuning is complete, we check speed and answer quality, verify the sources and confirm the faster version produces the same answers as standard decoding on our test prompts.</p></div>
           </div>
           <div class="quality-method">

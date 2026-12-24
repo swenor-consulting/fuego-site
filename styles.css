@@ -695,10 +695,30 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .plot-key {display:flex;align-items:center;gap:12px 20px;font-size:13px;color:var(--label);font-weight:500}
 .plot-key i {width:9px;height:9px;border-radius:50%;background:var(--point);box-shadow:0 0 10px color-mix(in srgb,var(--point) 30%,transparent)}
 .graph-frame {margin:24px 24px 0 57px}
+@media(max-width:1000px){.mark-title {display:none}}
 .plot-field {height:clamp(270px,25vw,355px);position:relative;isolation:isolate;border:1px solid var(--border);
   background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to top,var(--line) 1px,transparent 1px),radial-gradient(var(--grid) 1px,transparent 1px);
   background-size:20% 20%,20% 20%,10px 10px}
-.awaiting .plot-field {height:clamp(185px,16vw,228px)}
+.awaiting .plot-field,.awaiting .pending-caption {display:none}
+.fire-graph.awaiting .graph-frame {margin-inline:18px}
+.fire-graph.awaiting .pending-rail {height:132px;border-block:1px solid var(--line);
+  background:linear-gradient(to right,var(--line) 1px,transparent 1px) 0 0/20% 100%,
+    radial-gradient(var(--grid) 1px,transparent 1px) 0 0/10px 10px;
+  border-right:1px solid var(--line)}
+.awaiting .pending-rail .plot-mark {top:67%}
+.awaiting .pending-rail .mark-label {inset:auto auto calc(100% - 2px) 50%;transform:translateX(-50%);text-align:center}
+.awaiting .pending-rail .mark-label b {font:600 23px var(--display);letter-spacing:-.04em}
+.awaiting .pending-rail .plot-dot {background:var(--point);box-shadow:0 0 24px color-mix(in srgb,var(--point) 50%,transparent)}
+.awaiting .pending-rail .plot-mark.on-setup .plot-dot {box-shadow:0 0 10px color-mix(in srgb,var(--point) 54%,transparent),0 0 32px color-mix(in srgb,var(--point) 70%,transparent)}
+@media(max-width:620px){
+  .fire-graph.awaiting .graph-frame {margin-inline:8px}
+  .awaiting .pending-rail .mark-label b {font-size:16px}
+  .fire-graph.awaiting .pending-rail {height:108px}
+  .awaiting .pending-rail .plot-mark {top:70%}
+  #turn-label {font-size:0;gap:0}
+  #turn-label select,#chart-metric {padding-inline:8px}
+  .input-bar {gap:10px}
+}
 .plot-y,.plot-x,.pending-caption {position:absolute;display:flex;justify-content:space-between;font:13px var(--mono);color:var(--muted)}
 .plot-y {flex-direction:column;align-items:end;inset:0 calc(100% + 14px) 0 auto}
 .plot-y span {height:0;display:flex;align-items:center}
@@ -706,9 +726,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .plot-x span {width:0;display:flex;justify-content:center}
 .fire-graph figcaption {justify-content:center;gap:5px;margin-top:12px;font-size:14px;font-weight:600}
 .fire-graph figcaption span {color:var(--secondary);font-weight:450}
-.awaiting-note {position:absolute;inset:0;display:grid;place-content:center;gap:5px;text-align:center;padding-inline:12px;pointer-events:none;background:radial-gradient(ellipse 48% 45% at center,var(--panel),transparent)}
-.awaiting-note strong {font:600 clamp(20px,2vw,26px) var(--display);letter-spacing:-.04em}
-.awaiting-note span {margin:auto;max-width:46ch;color:var(--secondary);font-size:14px}
 .pending-rail {position:relative;height:var(--rail);margin-top:13px;border-block:1px dashed var(--border);background:repeating-linear-gradient(-55deg,var(--grid) 0 1px,transparent 1px 7px)}
 .pending-caption {inset:0 calc(100% + 12px) 0 auto;align-items:center;font-size:12px}
 .plot-mark {position:absolute;top:50%;width:40px;height:40px;min-height:40px;transform:translate(-50%,-50%);padding:0;background:transparent;border:0;display:grid;place-content:center;cursor:pointer;color:var(--point);border-radius:50%;z-index:2}
@@ -722,7 +739,7 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .plot-mark.on-setup .mark-label {font-weight:700;color:var(--point)}
 .mark-label,.mark-tip {pointer-events:none;position:absolute;text-align:left;white-space:nowrap}
 .mark-label {left:calc(100% + 4px);top:50%;transform:translateY(-50%);font-size:13px;font-weight:550;color:var(--text);line-height:1.4}
-.mark-label b {display:block;color:var(--point);font:500 14px var(--mono)}
+.mark-label b {display:block;color:var(--point);font:500 15px var(--mono)}
 .to-left .mark-label {left:auto;right:calc(100% + 4px);text-align:right}
 .plot-field .mark-label {background:var(--panel);border:1px solid var(--line);padding:5px 9px;border-radius:8px}
 .mark-tip {display:none;background:var(--text);color:var(--bg);font:500 13px/1.6 Inter,sans-serif;padding:8px 14px;bottom:calc(100% + 4px);left:0;border-radius:9px;box-shadow:0 5px 20px var(--nav-shadow);pointer-events:none}
@@ -760,7 +777,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
   .plot-x,.plot-y {font-size:11px}
   .pending-caption {font-size:10px;right:calc(100% + 6px)}
   .plot-y {right:calc(100% + 9px)}
-  .awaiting-note span {font-size:13px}
   .fire-graph figcaption {font-size:13px}
   #speed-plot {--columns:20px 1fr 1fr 1fr}
   .speed-axis {display:none}
@@ -786,8 +802,10 @@ body:has(#score-dialog[open]) {overflow:hidden}
 @media(max-width:620px){
   .mark-label {left:50%;top:calc(100% - 4px);transform:translateX(-50%);text-align:center}
   .to-left .mark-label {left:50%;right:auto;text-align:center}
-  .mark-label b {display:none}
-  .pending-rail .plot-mark {top:35%}
+  .mark-title {display:none}
+  .mark-label b {font-size:11px;margin-top:1px}
+  .fire-graph {--rail:80px}
+  .pending-rail .plot-mark {top:27%}
   .plot-field .mark-label {display:none}
   .graph-cap {row-gap:12px}
   .mark-tip {font-size:11px;white-space:normal;width:155px}
@@ -798,7 +816,8 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .speed-row.on-setup {background:color-mix(in srgb,var(--point) 5%,transparent);box-shadow:inset 3px 0 var(--point)}
 .speed-row.on-setup .speed-label:before {content:"Your setup";display:block;font:500 11px var(--mono);color:var(--point);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
 .dense .mark-label {display:none}
-.plot-mark:is(:hover,:focus-visible) .mark-label {visibility:hidden}
+.plot-mark:is(:focus-visible) .mark-label {visibility:hidden}
+@media(hover:hover){.plot-mark:hover .mark-label {visibility:hidden}}
 .plot-mark .mark-tip {max-width:calc(100vw - 100px)}
 @media(max-width:420px){
   .graph-cap {font-size:13px}
