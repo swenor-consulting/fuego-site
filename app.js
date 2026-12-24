@@ -581,8 +581,12 @@ function showSpeed(row, size) {
   const again = run.inputSizes?.[size]?.followup;
   const shared = run.shared?.[size];
   const fact = (name, value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
-  const best = shared?.points.find(p => p.users === shared.bestUsers);
-  const users = n => n === 1 ? '1 user' : n + ' users';
+  const usable = shared?.productiveV1;
+  const raw = shared?.points.find(p => p.users === shared.bestUsers);
+  const best = shared?.points.find(p => p.users === usable?.bestUsers);
+  const agents = n => n === 1 ? '1 agent' : n + ' agents';
+  const reason = p => p.qualified ? 'Pass' : p.meanDecode > 10 ? 'Slow start' :
+    p.onTime * 10 >= p.requests * 9 ? 'Slow writing' : 'Both slow';
   const speed = n => n.toFixed(1) + ' tok/s';
   get('#speed-data').innerHTML = `<p class="speed-total"><strong>${replyLabel(run.replyMs)}</strong> for a 256-token reply</p>
     <dl class="time-facts">
@@ -593,26 +597,39 @@ function showSpeed(row, size) {
     <p class="caption">${cloud ? 'Includes the subscription app and network. ' + cloudDate(run) :
       again?.replyMs ? 'For the next reply, the model can reuse the conversation it already read. Each time is the median of three requests.' :
       'Measured from sending a coding question until the reply finished.'}</p>
-    ${best ? `<details class="load-test"><summary>
-      <span>Best measured total</span><strong>${speed(best.total)} · ${users(best.users)}</strong>
-      <span class="load-track"><i></i></span><span>See speed and wait per person</span></summary>
-      <table><caption>Tokens per second</caption><thead><tr><th>Users</th><th>Total</th><th>Per person</th></tr></thead><tbody>
-      ${shared.points.map(p => `<tr class="${p === best ? 'peak' : ''}"><th scope="row">${p.users}</th><td>${p.total.toFixed(1)}</td><td>${(p.total / p.users).toFixed(1)}</td></tr>`).join('')}
-      </tbody></table><p class="caption">Total output includes the wait until everyone finishes. We divide that total by the number of people to show the average. Each person or agent sends one request.</p>
-      <table><caption>Wait for first text</caption><thead><tr><th>Users</th><th>Average</th><th>Slowest</th></tr></thead><tbody>
+    ${usable ? `<details class="load-test"><summary>
+      <span>Best total while replies stay responsive</span>
+      ${best ? `<strong>${speed(best.total)} · ${agents(best.users)}</strong>
+        <span class="load-track" aria-hidden="true"><i></i></span>` :
+        '<strong>No group met both targets</strong>'}
+      <span>See speed and wait per person</span></summary>
+      <dl class="time-facts">
+        ${best ? fact('Average wait at this speed', waitLabel(usable.meanFirstMs)) : ''}
+        ${best ? fact('Largest group that passed', agents(usable.agents)) : ''}
+        ${usable.capacityScore != null ? fact('Agent capacity', +usable.capacityScore.toFixed(1) + ' / 100') : ''}
+        ${raw !== best ? fact('Highest total across all tests', speed(raw.total) + ' · ' + agents(raw.users)) : ''}
+      </dl>
+      ${shared.stop === 'safety_limit' ? '<p class="caption">Testing stopped at a safety limit. These are observations only. We need more tests to score capacity.</p>' : ''}
+      <p class="caption">Each agent sends one request. A group passes when writing averages over 10 tokens per second per agent and at least 90% of replies start within ${waitLabel(usable.waitLimitMs)}, twice the usual wait for one agent.</p>
+      <table><caption>Tokens per second</caption><thead><tr><th>Agents</th><th>Total</th><th>Per person</th></tr></thead><tbody>
+      ${shared.points.map(p => `<tr class="${p === best ? 'peak' : ''}"><th scope="row">${p.users}${p === best ? '<span class="sr">, best qualifying total</span>' : ''}</th><td>${p.total.toFixed(1)}</td><td>${(p.total / p.users).toFixed(1)}</td></tr>`).join('')}
+      </tbody></table><p class="caption">Total output includes the wait until everyone finishes. We divide it by the number of agents for the average per person.</p>
+      <table><caption>Which groups passed?</caption><thead><tr><th>Agents</th><th>Writing<br>tok/s</th><th>On time</th><th>Result</th></tr></thead><tbody>
+      ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${+p.meanDecode.toFixed(2)}</td><td>${p.onTime}/${p.requests}</td><td>${reason(p)}</td></tr>`).join('')}
+      </tbody></table><p class="caption">Writing speed starts after the first token. On time counts replies that started within the target across three rounds. We check the original measurements before rounding.</p>
+      <table><caption>Wait for first text</caption><thead><tr><th>Agents</th><th>Average</th><th>Slowest</th></tr></thead><tbody>
       ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${waitLabel(p.meanFirstMs)}</td><td>${waitLabel(p.slowestFirstMs)}</td></tr>`).join('')}
       </tbody></table>
-      <table><caption>Time to finish one reply</caption><thead><tr><th>Users</th><th>Typical</th><th>Slowest</th></tr></thead><tbody>
+      <table><caption>Time to finish one reply</caption><thead><tr><th>Agents</th><th>Typical</th><th>Slowest</th></tr></thead><tbody>
       ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${replyLabel(p.typicalMs)}</td><td>${replyLabel(p.slowestMs)}</td></tr>`).join('')}
       </tbody></table><p class="caption">Typical is the middle result across three rounds. Times include waiting for a free slot.${shared.points.some(p => p.users > shared.slots) ? ' This setup can process ' + shared.slots + ' requests at once. Extra requests wait in line.' : ''}</p>
       ${shared.rejected.length ? `<p class="caption">The server could not finish every request at these user counts: ${shared.rejected.join(', ')}.</p>` : ''}
-      ${shared.stop === 'safety_limit' ? '<p class="caption">Testing stopped at a safety limit. Higher loads may give more output.</p>' : ''}
     </details>` : ''}`;
   if (best) {
     const track = get('.load-track');
     const first = shared.points[0].total;
     track.style.setProperty('--start', Math.min(100, first / best.total * 100) + '%');
-    track.title = 'One user: ' + speed(first) + '. Best total: ' + speed(best.total);
+    track.title = 'One agent at ' + speed(first) + '. Best responsive total of ' + speed(best.total) + '.';
   }
   dialog.showModal();
   dialog.scrollTop = 0;

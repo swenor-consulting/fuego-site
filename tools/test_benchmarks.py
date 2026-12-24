@@ -348,15 +348,72 @@ class SharedUse(unittest.TestCase):
         best = result["points"][-2]
         self.assertEqual(result["bestUsers"], 24)
         self.assertEqual(best, dict(users=24, total=24*256/5, typicalMs=2661.5, slowestMs=2673,
-                                    meanFirstMs=111.5, typicalFirstMs=111.5, slowestFirstMs=123))
+                                    meanFirstMs=111.5, typicalFirstMs=111.5, slowestFirstMs=123,
+                                    meanDecode=100, onTime=72, requests=72, qualified=True))
+        score = result["productiveV1"]
+        self.assertEqual(score["agents"], 32)
+        self.assertEqual(score["capacityScore"], 90)
+        self.assertEqual(score["bestUsers"], 24)
+        self.assertEqual(score["total"], best["total"])
+        self.assertEqual(score["meanFirstMs"], best["meanFirstMs"])
         self.assertEqual(result["points"][-1]["total"], 32*256/11)
         self.assertNotIn("prompt_id", str(result))
+
+    def test_capacity_curve(self):
+        for agents, points in [(1, 0), (2, 20), (4, 40), (8, 60), (16, 80), (32, 90),
+                               (64, 95), (128, 97.5), (256, 98.75)]:
+            self.assertEqual(b.capacity_score(agents), points)
+        self.assertAlmostEqual(b.capacity_score(3), 31.6992500144)
+        self.assertAlmostEqual(b.capacity_score(24), 86.6666666667)
+        for n in (0, -1, True, 1.5):
+            with self.assertRaises(ValueError):
+                b.capacity_score(n)
+
+    def test_responsiveness_boundaries(self):
+        waits = [200] * 27 + [201] * 3
+        rates = [9] * 15 + [11] * 15
+        self.assertFalse(b.responsiveness(waits, rates, 200)["qualified"])
+        rates[0] += .01
+        self.assertTrue(b.responsiveness(waits, rates, 200)["qualified"])
+        waits[0] += .01
+        self.assertFalse(b.responsiveness(waits, rates, 200)["qualified"])
+
+    def test_exclude_slow_groups_without_losing_raw_peak(self):
+        # A single outlier must not inflate the median solo baseline.
+        for trial, wait in zip(self.speed["context_sweep"]["sizes"]["8192"]["fresh"], (51, 55, 2500)):
+            trial["ttft_ms"] = wait
+        result = self.measure()
+        score = result["productiveV1"]
+        self.assertEqual(score["waitLimitMs"], 110)
+        self.assertEqual(result["bestUsers"], 24)
+        self.assertEqual(score["bestUsers"], 12)
+        self.assertEqual(score["agents"], 12)
+        self.assertEqual(score["meanFirstMs"], 105.5)
+        self.assertEqual(score["total"], 12 * 256 / 5)
+        self.assertEqual(result["points"][-1]["onTime"], 33)
+        self.assertEqual(result["points"][-1]["requests"], 96)
+
+    def test_no_qualifying_level_is_not_a_zero_score(self):
+        for trial in self.speed["context_sweep"]["sizes"]["8192"]["fresh"]:
+            trial.update(ttft_ms=30, decode_tps=10)
+        result = self.measure()
+        self.assertTrue(result["points"])
+        for name in ("bestUsers", "total", "agents", "capacityScore", "meanFirstMs"):
+            self.assertIsNone(result["productiveV1"][name])
+
+    def test_only_solo_qualifies(self):
+        for trial in self.speed["context_sweep"]["sizes"]["8192"]["fresh"]:
+            trial.update(ttft_ms=30, decode_tps=20)
+        result = self.measure()["productiveV1"]
+        self.assertEqual(result["agents"], 1)
+        self.assertEqual(result["capacityScore"], 0)
 
     def test_no_estimate_for_rejected_level(self):
         self.levels["32"] = {"status": "capacity_exceeded", "reason": "server_capacity", "confirmed": True}
         self.sweep["stop_reason"] = "capacity_exceeded"
         result = self.measure()
         self.assertEqual(result["rejected"], [32])
+        self.assertEqual(result["productiveV1"]["agents"], 24)
         self.assertEqual(result["points"][-1]["users"], 24)
 
     def test_incomplete_or_ambiguous_capacity_rejected(self):
@@ -392,7 +449,10 @@ class SharedUse(unittest.TestCase):
             for repeat in self.levels[level]["repeats"]:
                 repeat["wall_ms"] = wall
         self.sweep["peak_concurrency"] = 16
-        self.assertEqual(self.measure()["bestUsers"], 16)
+        result = self.measure()
+        self.assertEqual(result["bestUsers"], 16)
+        self.assertEqual(result["productiveV1"]["bestUsers"], 16)
+        self.assertEqual(result["points"][-1]["requests"], 96)
         self.sweep["peak_concurrency"] = 32
         with self.assertRaisesRegex(ValueError, "reported peak"):
             self.measure()
@@ -401,7 +461,10 @@ class SharedUse(unittest.TestCase):
         for level in ("20", "24", "32"):
             del self.levels[level]
         self.sweep.update(stop_reason="safety_limit", peak_confirmed=False, peak_concurrency=16)
-        self.assertEqual(self.measure()["stop"], "safety_limit")
+        observed = self.measure()
+        self.assertEqual(observed["stop"], "safety_limit")
+        self.assertEqual(observed["productiveV1"]["agents"], 16)
+        self.assertIsNone(observed["productiveV1"]["capacityScore"])
 
     def test_reject_bad_sweeps(self):
         repeat = self.levels["2"]["repeats"][0]

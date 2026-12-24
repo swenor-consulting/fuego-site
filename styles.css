@@ -849,3 +849,10 @@ button.rate-value:hover {border-color:var(--point)}
 }
 .load-test caption {text-align:left;font-weight:600;margin:16px 0 6px}
 .load-test .peak {color:var(--fire);font-weight:600}
+.load-test .time-facts {margin-top:10px}
+.load-test .time-facts dd {font-size:14px}
+.load-test :is(th,td)+:is(th,td) {padding-left:6px}
+@media(max-width:390px) {
+  .load-test table {font-size:12px}
+  .load-test td:last-child {max-width:62px;overflow-wrap:anywhere}
+}

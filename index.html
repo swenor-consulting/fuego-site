@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=20">
-  <script src="app.js?v=21" defer></script>
+  <link rel="stylesheet" href="styles.css?v=21">
+  <script src="app.js?v=22" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -220,6 +220,12 @@
             <h3>FIRE Score v1</h3>
             <p>The score gives equal weight to knowledge (MMLU-Pro), reasoning (GPQA Diamond), coding (LiveCodeBench) and following instructions (IFEval). We average the four percentages to get a score out of 100. Context limits, speed and the shorter math and coding checks stay separate.</p>
             <p>We show a score only when the exact model version has completed the same four tests on that setup. The range shows how much the score might vary with a different set of questions. Small differences can be inconclusive.</p>
+          </div>
+          <div class="quality-method">
+            <h3>How many agents can work at once?</h3>
+            <p>We send requests together and check that people still get fast replies. For each prompt size, we first measure the usual wait for one agent. A group passes if at least 90% of replies start within twice that wait and writing averages over 10 tokens per second per agent.</p>
+            <p>We show the fastest total that meets both targets. The largest group that passes earns a separate capacity score. Each doubling earns 20 points up to 16 agents. After that, each doubling earns half the remaining points. That gives 16 agents 80 points, 32 agents 90 and 64 agents 95.</p>
+            <p>Select a reply time to see the measured groups when a shared test is available. The chart shows the time for one reply. Agent capacity has no effect on FIRE.</p>
           </div>
           <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
         </details>

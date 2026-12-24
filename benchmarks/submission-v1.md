@@ -59,3 +59,27 @@ Continue doubling if the second pass improves on the previous best. Otherwise st
 Only two independent, explicit server capacity rejections qualify for `{"status":"capacity_exceeded","reason":"server_capacity","confirmed":true}`. A rejected level has no speed. Discard runs with network errors, invalid token counts or missing usage data. Never publish raw exceptions.
 
 Each completed level has three batches. For each batch divide all output tokens by the seconds from launch to the last completed response, including queue time. Rank by the median of the unrounded rates, including the intermediate counts. Break exact ties in favor of fewer users. Per person is this rate divided by the number of simultaneous requests. It describes an average over the entire batch. Individual writing speed is measured after first text. Report the median and slowest individual completion times to expose delays. None of these measures affect FIRE.
+
+## Productive concurrency v1
+
+Use the [engine protocol](https://github.com/swenor-consulting/fuego/blob/main/bench/TESTING_PROTOCOL.md) for collection. The website derives these results from checked requests for each setup and input size independently. A future cloud submission needs the same per-request evidence to qualify. A subscription limit alone tells us nothing about responsiveness.
+
+1. Take the median wait for first text across the three fresh solo requests. Double it to get the time limit. Compare in milliseconds before display rounding.
+2. For each completed group of `n` agents, including one, pool the `3 * n` requests from the three final batches. Keep the initial pass of a recheck for audit only. Count queue time in each wait.
+3. Require an arithmetic mean of individual writing rates strictly above 10 tok/s after first text. Separately, at least 90% of requests must start within the time limit, including equality. Use `10 * on_time >= 9 * request_count`. The average writing rate differs from total output divided by group size, which includes waiting.
+4. Keep every measured group. Select the highest median total among passing groups, breaking ties toward fewer agents. Use that group's mean wait for first text. Select the largest passing group independently for the capacity score. These are observed results, with no interpolation of missing groups.
+5. For an observed qualifying count `n` up to 16, capacity earns `20 * log2(n)` points. Above 16 it earns `100 - 320 / n`. There is no hard cap on eligible agents. One qualifying agent earns zero. Missing evidence, no qualifying group or a safety stop earns no score.
+
+The importer preserves the raw peak in `bestUsers`. The separate `productiveV1` object records the qualifying peak, its mean wait, largest qualifying group, capacity score and wait threshold. The group rows retain pass status, mean writing speed and the number of on-time replies. A safety stop permits observations only.
+
+### Speed Score inputs
+
+| Input | Weight | Measurement |
+| --- | ---: | --- |
+| Solo wait | 15% | Median first text time for one agent |
+| Wait under load | 10% | Mean first text time at the best qualifying total |
+| Solo writing | 30% | Median writing rate for one agent |
+| Usable output | 35% | Best qualifying median total, including queue time |
+| Agent capacity | 10% | Diminishing credit for the largest tested group that passed |
+
+Keep these weights fixed across setups. Do not redistribute missing weights. Full Speed Score publication requires a complete sweep and fixed reference rates for the two throughput inputs. Until those rates are calibrated, the chart uses measured seconds for a 256-token reply. FIRE is independent of speed.

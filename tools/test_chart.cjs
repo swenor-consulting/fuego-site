@@ -16,9 +16,13 @@ function fixture(topology, replyMs) {
     qualityV1: {score: 60}, testSummary: {suites: {}}, references: []};
 }
 data.benchmarks = {muse1: fixture('local', 6850), muse4: fixture('switch', 4390)};
-data.benchmarks.muse4.shared = {8192: {bestUsers: 3, rejected: [], stop: 'decline', slots: 4, points: [
+data.benchmarks.muse4.shared = {8192: {bestUsers: 3, rejected: [], stop: 'decline', slots: 4,
+  productiveV1: {bestUsers: 2, agents: 2, capacityScore: 20, total: 75, meanFirstMs: 125, waitLimitMs: 200},
+  points: [
   {users: 1, total: 50}, {users: 2, total: 75}, {users: 3, total: 90}, {users: 4, total: 80}
-].map(p => ({...p, typicalMs: 1000, slowestMs: 1500, meanFirstMs: 100 * p.users, slowestFirstMs: 150 * p.users}))}};
+].map(p => ({...p, typicalMs: 1000, slowestMs: 1500, meanFirstMs: p.users <= 2 ? 125 : 100 * p.users,
+  slowestFirstMs: p.users <= 2 ? 150 : 150 * p.users, meanDecode: 50, qualified: p.users <= 2,
+  requests: p.users * 3, onTime: p.users <= 2 ? p.users * 3 : 0}))}};
 delete data.cloud;
 const setups = Object.values(data.benchmarks);
 
@@ -51,7 +55,12 @@ async function test() {
           await page.locator('[data-speed="muse4"]').click();
           await page.locator('.load-track').click();
           assert.match(await page.locator('.load-test tbody tr').nth(2).innerText(), /30\.0/);
-          assert.match(await page.locator('.load-test table').nth(1).innerText(), /450 ms/);
+          assert.match(await page.locator('.load-test summary').innerText(), /75.0 tok.s .* 2 agents/);
+          assert.match(await page.locator('.load-test dl').innerText(), /20 \/ 100/);
+          assert.match(await page.locator('.load-test dl').innerText(), /90.0 tok.s .* 3 agents/);
+          assert.match(await page.locator('.load-test table').nth(1).innerText(), /Slow start/);
+          assert.match(await page.locator('.load-test table').nth(2).innerText(), /450 ms/);
+          assert(await page.locator('#speed-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
           await page.keyboard.press('Escape');
           await page.locator('[data-speed="muse1"]').press('Enter');
           assert.equal(await page.locator('.load-track').count(), 0);
@@ -75,6 +84,16 @@ async function test() {
         for (const mark of await marks.all()) await mark.click({trial: true});
       }
     }
+    const shared = setups[1].shared[8192];
+    shared.productiveV1 = {waitLimitMs: 200, bestUsers: null, agents: null, capacityScore: null};
+    for (const p of shared.points) Object.assign(p, {meanDecode: 10, qualified: false});
+    await load();
+    await page.locator('[data-speed="muse4"]').click();
+    await page.locator('.load-test summary').click();
+    assert.match(await page.locator('.load-test summary').innerText(), /No group met both targets/);
+    assert.doesNotMatch(await page.locator('.load-test').innerText(), /Agent capacity|NaN|undefined/);
+    assert.equal(await page.locator('.load-track').count(), 0);
+    await page.keyboard.press('Escape');
     for (const field of ['qualityV1', 'replyMs', 'firstTokenMs', 'decode']) {
       const record = field === 'qualityV1' ? setups[0] : setups[0].inputSizes['8192'].fresh;
       const original = record[field];

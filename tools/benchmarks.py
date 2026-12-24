@@ -9,7 +9,7 @@ import math
 import re
 import subprocess
 from pathlib import Path
-from statistics import NormalDist, median
+from statistics import NormalDist, fmean, median
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "benchmarks/v1.json"
@@ -483,6 +483,33 @@ def check_eval_identity(key, data):
             for k in ("parity_matched", "parity_total")), f"{key}: need all 5 parity prompts matched")
 
 
+def capacity_score(users):
+    """Credit every productive agent, with half the remaining credit per doubling past 16."""
+    count(users)
+    return 20 * math.log2(users) if users <= 16 else 100 - 320 / users
+
+
+def responsiveness(waits, writing, limit_ms):
+    """Pool all requests from the three scored repeats, including time spent queued."""
+    require(len(waits) == len(writing) > 0, "Missing request measurements")
+    on_time = sum(wait <= limit_ms for wait in waits)
+    mean = fmean(writing)
+    return {"meanDecode": mean, "onTime": on_time, "requests": len(waits),
+            "qualified": mean > 10 and 10 * on_time >= 9 * len(waits)}
+
+
+def productive_v1(points, limit_ms, stop):
+    """Separate peak usable throughput from the largest responsive group."""
+    eligible = [p for p in points if p["qualified"]]
+    peak = max(eligible, key=lambda p: (p["total"], -p["users"]), default=None)
+    agents = max((p["users"] for p in eligible), default=None)
+    return {"waitLimitMs": limit_ms, "bestUsers": peak["users"] if peak else None,
+            "total": peak["total"] if peak else None,
+            "meanFirstMs": peak["meanFirstMs"] if peak else None,
+            "agents": agents,
+            "capacityScore": capacity_score(agents) if agents and stop != "safety_limit" else None}
+
+
 def shared_measurements(key, raw, speed):
     """Verify the load sweep and export only timings from complete batches."""
     def check(condition, message):
@@ -501,7 +528,7 @@ def shared_measurements(key, raw, speed):
 
     def batches(size, users, repeats, seen):
         check(len(repeats) == 3 and {count(r["repeat"]) for r in repeats} == {1, 2, 3}, "need three repeats")
-        rates, times, waits = [], [], []
+        rates, times, waits, writing = [], [], [], []
         for repeat in repeats:
             wall = positive(repeat["wall_ms"])
             requests = repeat["requests"]
@@ -519,10 +546,13 @@ def shared_measurements(key, raw, speed):
                 check_timing({**r, "output": 256}, positive(r["decode_tps"]), f"{key} {size} {users} users")
                 times.append(r["total_ms"])
                 waits.append(r["ttft_ms"])
+                writing.append(r["decode_tps"])
             rates.append(sum(r["completion_tokens"] for r in requests) * 1000 / wall)
-        return rates, times, waits
+        return rates, times, waits, writing
 
     for size, sweep in data["sizes"].items():
+        anchor = speed["context_sweep"]["sizes"][size]["fresh"]
+        limit_ms = 2 * median(r["ttft_ms"] for r in anchor)
         levels = sweep["levels"]
         check(all(re.fullmatch("[1-9][0-9]*", n) for n in levels) and {"1", "2"} <= set(levels),
               "need a single-user anchor and a tested second user")
@@ -542,23 +572,24 @@ def shared_measurements(key, raw, speed):
             rechecked = "rechecked" in record or "recheck_initial_repeats" in record
             if users == 1:
                 check(not rechecked and record.get("source") == "context_sweep_anchor", "unverified single-user baseline")
-                anchor = speed["context_sweep"]["sizes"][size]["fresh"]
+                writing = [r["decode_tps"] for r in anchor]
                 times = [r["total_ms"] for r in anchor]
                 waits = [r["ttft_ms"] for r in anchor]
                 rates = [r["output"] * 1000 / r["total_ms"] for r in anchor]
                 if record.get("repeats"):
-                    _, observed, observed_waits = batches(size, users, record["repeats"], seen)
+                    _, observed, observed_waits, _ = batches(size, users, record["repeats"], seen)
                     check(observed == times and observed_waits == waits, "wrong single-user timings")
             else:
-                rates, times, waits = batches(size, users, record["repeats"], seen)
+                rates, times, waits, writing = batches(size, users, record["repeats"], seen)
                 if rechecked:
                     check(record.get("rechecked") is True and "recheck_initial_repeats" in record,
                           "missing recheck evidence")
-                    first, _, _ = batches(size, users, record["recheck_initial_repeats"], seen)
+                    first, _, _, _ = batches(size, users, record["recheck_initial_repeats"], seen)
                     initial[users] = median(first)
             points.append({"users": users, "total": median(rates), "typicalMs": median(times),
-                           "slowestMs": max(times), "meanFirstMs": sum(waits) / len(waits),
-                           "typicalFirstMs": median(waits), "slowestFirstMs": max(waits)})
+                           "slowestMs": max(times), "meanFirstMs": fmean(waits),
+                           "typicalFirstMs": median(waits), "slowestFirstMs": max(waits),
+                           **responsiveness(waits, writing, limit_ms)})
         best = max(points, key=lambda p: p["total"])
         check(count(sweep["peak_concurrency"]) == best["users"], "reported peak differs from measured total")
         # Replay the doubling phase before considering intermediate measurements.
@@ -587,7 +618,7 @@ def shared_measurements(key, raw, speed):
             if hi - lo >= 2:
                 check(str((lo + hi) // 2) in levels, f"missing midpoint between {lo} and {hi}")
         results[size] = {"points": points, "bestUsers": best["users"], "stop": stop, "rejected": rejected,
-                         "slots": slots, "maxSeq": capacity}
+                         "slots": slots, "maxSeq": capacity, "productiveV1": productive_v1(points, limit_ms, stop)}
     return results
 
 
