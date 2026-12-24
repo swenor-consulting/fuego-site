@@ -615,23 +615,28 @@ function showProgress(data) {
       <span>${escapeHTML(data.models[id].work || 'Testing')} on ${escapeHTML(describe(setups))}</span></li>`).join('');
 }
 
-// A missing score belongs outside the numeric axis, even when speed is known.
+// Only complete comparisons belong on either chart scale.
+function chartReady({run, capacity, missing}) {
+  const score = run.qualityV1?.score;
+  return !missing && Number.isFinite(score) && score >= 0 && score <= 100 &&
+    [run.replyMs, run.firstTokenMs, Number(run.decode), capacity].every(n => Number.isFinite(n) && n > 0) &&
+    run.replyMs > run.firstTokenMs;
+}
+
 function scatter(rows, maximum, selected, matchesSetup, timed) {
-  const rated = rows.filter(row => row.run.qualityV1);
-  const pending = rows.filter(row => !row.run.qualityV1);
   const ticks = Array.from({length: 6}, (_, i) => (timed ? 5-i : i) * maximum / 5);
   const tick = (n, unit = '') => `<span>${+n.toPrecision(5)}${unit}</span>`;
   // Faster replies stay on the right in both views.
   const percent = ({run}) => 100 * (timed ? 1 - run.replyMs / 1000 / maximum : Number(run.decode) / maximum);
-  function mark(row, waiting) {
+  function mark(row) {
     const {run, model, key, setup, tone} = row;
     const index = run.qualityV1;
-    const detail = index ? `FIRE Score ${index.score} of 100` : 'FIRE Score pending';
+    const detail = `FIRE Score ${index.score} of 100`;
     const limit = contextLabel(row.capacity) + ' context limit';
     const value = timed ? replyLabel(run.replyMs) : run.decode + ' tok/s';
     const label = escapeHTML(`${model.title} · ${setup} · ${value} · ${detail} · ${limit}`);
     const x = percent(row);
-    const position = waiting ? '' : `top:${100-index.score}%;`;
+    const position = `top:${100-index.score}%;`;
     const name = countLabel(row.tier.count);
     const title = escapeHTML(model.short || model.title);
     return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 53 ? 'to-left' : ''} ${index?.score > 75 ? 'below' : ''}"
@@ -644,15 +649,13 @@ function scatter(rows, maximum, selected, matchesSetup, timed) {
   }
   const legend = [...new Map(rows.map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
-  return `<figure class="fire-graph ${rated.length ? '' : 'awaiting'} ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus ${timed ? 'time for a reply' : 'writing speed'}">
-    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ${rated.length ? '↑' : 'pending'}</span><div class="plot-key">${legend}</div></div>
+  return `<figure class="fire-graph ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus ${timed ? 'time for a reply' : 'writing speed'}">
+    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
         <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(n => tick(n)).join('')}</div>
-        ${rated.map(row => mark(row,false)).join('')}
+        ${rows.map(mark).join('')}
       </div>
-      ${pending.length ? `<div class="pending-rail"><span class="pending-caption">Pending</span>
-        ${pending.map(row => mark(row,true)).join('')}</div>` : ''}
       <div class="plot-x" aria-hidden="true">${ticks.map(n => tick(n, timed ? 's' : '')).join('')}</div>
     </div>
     <figcaption>${timed ? 'Faster replies' : 'Writing speed <span>(tok/s)</span>'} →</figcaption>
@@ -662,6 +665,7 @@ function scatter(rows, maximum, selected, matchesSetup, timed) {
 // Rank only released configurations with their own measurements.
 function speedChart(data, choose, compare, changeInput) {
   const plot = get('#speed-plot');
+  const chart = get('#fire-chart');
   const search = get('#speed-search');
   const scope = get('#my-setup');
 
@@ -688,20 +692,20 @@ function speedChart(data, choose, compare, changeInput) {
   const availableSize = size => profiles.some(row => data.benchmarks[row.key].inputSizes?.[size]?.fresh);
   const defaultSize = profiles.some(row => row.run.inputSizes?.['8192']?.fresh.replyMs) ? '8192' : 'short';
   const defaultMetric = profiles.some(row => row.run.replyMs) ? 'replyMs' : 'decode';
-  let size = defaultSize, sort = defaultMetric;
+  let size = defaultSize, sort = defaultMetric, question = 'fresh';
   function setInput(length, mode, view) {
     metric.value = ['decode','replyMs'].includes(view) ? view : defaultMetric;
-    get('#metric-title').textContent = metric.value === 'replyMs' ? 'reply time' : 'writing speed';
     size = ['short','1024','8192','32768'].includes(length) ? length : defaultSize;
     sizes.querySelector(`[value="${size}"]`).checked = true;
     const hasFollowup = profiles.some(row => data.benchmarks[row.key].inputSizes?.[size]?.followup);
-    get('#turn-label').hidden = !hasFollowup;
-    turn.value = hasFollowup && mode === 'followup' ? mode : 'fresh';
+    turn.hidden = !hasFollowup;
+    question = hasFollowup && mode === 'followup' ? mode : 'fresh';
+    turn.querySelector(`[value="${question}"]`).checked = true;
     for (const row of profiles) {
       const base = data.benchmarks[row.key];
-      const timing = base.inputSizes?.[size]?.[turn.value];
+      const timing = base.inputSizes?.[size]?.[question];
       const testLabel = timing ?
-        `${contextLabel(Number(size))} input · ${turn.selectedOptions[0].text} · Median of three requests` :
+        `${contextLabel(Number(size))} starting prompt · ${question === 'fresh' ? 'First question' : 'Follow-up'} · Median of three requests` :
         [base.workload, base.promptTokens && base.promptTokens + ' input tokens'].filter(Boolean).join(' · ');
       row.missing = size === 'short' || timing ? '' :
         row.capacity < Number(size) + 256 ? 'Too long' : 'Pending';
@@ -709,6 +713,8 @@ function speedChart(data, choose, compare, changeInput) {
       if (row.missing) row.run.testLabel = 'Showing the short test instead · ' + testLabel;
       if (!row.missing && metric.value === 'replyMs' && !row.run.replyMs) row.missing = 'No time';
       if (timing) {
+        // A long-input result must never inherit missing timings from the short test.
+        for (const field of ['replyMs', 'firstTokenMs', 'decode']) row.run[field] = timing[field] ?? null;
         row.run.workload = testLabel;
         row.run.metrics = {
           'Input tokens': timing.promptTokens.toLocaleString('en-US'),
@@ -720,7 +726,7 @@ function speedChart(data, choose, compare, changeInput) {
   }
   setInput(defaultSize, 'fresh');
   sizes.onchange = turn.onchange = metric.onchange = () => {
-    setInput(sizes.querySelector(':checked').value, turn.value, metric.value);
+    setInput(sizes.querySelector(':checked').value, turn.querySelector(':checked').value, metric.value);
     changeInput();
   };
   get('.filters').hidden = new Set(profiles.map(p => p.model)).size < 5;
@@ -757,17 +763,24 @@ function speedChart(data, choose, compare, changeInput) {
     const query = search.value.toLowerCase().trim().split(/\s+/);
     const available = profiles.filter(matchesSetup);
     const inputs = new Set(profiles.map(row => row.run.promptTokens));
-    const sample = size === 'short' ? (inputs.size === 1 && profiles[0]?.run.promptTokens ?
-      `Coding prompt · ${profiles[0].run.promptTokens} input tokens` : 'Short coding prompt') :
-      `${contextLabel(Number(size))} starting prompt · ${availableSize(size) ? 'Median of three runs' : 'Tests pending'}`;
     const timed = metric.value === 'replyMs';
+    const length = contextLabel(Number(size));
+    const sample = size === 'short' ? (inputs.size === 1 && profiles[0]?.run.promptTokens ?
+      `The model reads a short coding prompt (${profiles[0].run.promptTokens} tokens).` : 'The model reads a short coding prompt.') :
+      question === 'fresh' ? `The model reads ${length} tokens of new text before answering.` :
+      `You ask another question about the same ${length} tokens. The model can reuse what it already read.`;
     get('#input-note').textContent = sample + (timed ?
-      ' · Time to read the prompt and write 256 tokens (about 190 English words).' :
-      ' · Tokens written per second after the first text appears.');
+      ' Reply time includes the wait and all 256 tokens (about 190 English words).' :
+      ' Writing speed starts with the first piece of the answer.');
     const matches = (scope.checked ? available : profiles).filter(({model, pick}) => {
       const text = [model.title, model.name, model.maker, model.family, model.quantization, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();
       return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.id]);
     });
+    const complete = matches.filter(chartReady).sort(orderBy(metric.value));
+    chart.hidden = !complete.length;
+    chart.replaceChildren();
+    get('#speeds-title').innerHTML = chart.hidden ? '<span>Models</span> and setup' :
+      '<span>FIRE Score</span> vs. ' + (timed ? 'reply time' : 'writing speed');
     const compareButton = get('#compare-models');
     const comparable = matches.filter(row => !row.missing && matchesSetup(row)).sort(orderBy('quality'));
     compareButton.hidden = comparable.length < 2;
@@ -800,15 +813,15 @@ function speedChart(data, choose, compare, changeInput) {
     const measured = matches.filter(row => !row.missing).sort(orderBy(sort));
     const rows = measured.concat(matches.filter(row => row.missing));
     if (sort === 'capacity' || sort === 'quality') rows.sort(orderBy(sort));
-    const missing = rows.length - measured.length;
     const header = (metric, name) => {
       const active = sort === metric;
       return `<button data-sort="${metric}" aria-pressed="${active}">${name}${active ? (metric.endsWith('Ms') ? ' ↑' : ' ↓') : ''}</button>`;
     };
-    const max = Math.max(1, ...profiles.filter(row => !row.missing).map(({run}) =>
+    const max = Math.max(1, ...profiles.filter(chartReady).map(({run}) =>
       timed ? run.replyMs / 1000 : Number(run.decode)));
     const scale = 10 ** Math.floor(Math.log10(max / 5));
     const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15].map(n => n * scale).find(n => n * 5 >= max * 1.1);
+    if (complete.length) chart.innerHTML = scatter(complete, step * 5, selected, matchesSetup, timed);
     const list = rows.map(row => {
       const first = row.run.firstTokenMs;
       const details = `<span class="series-key"></span>${label(row)}
@@ -821,10 +834,9 @@ function speedChart(data, choose, compare, changeInput) {
     const noTime = rows.some(row => row.missing === 'No time');
     const explanation = noTime ? 'We need complete 256-token replies to compare total time. Try writing speed.' : untested ? 'We haven’t verified timings at this length yet.' :
       'This input leaves too little room for a reply.';
-    plot.innerHTML = (measured.length ? scatter(measured, step * 5, selected, matchesSetup, timed) :
+    plot.innerHTML = (measured.length ? '' :
       `<div class="no-timing"><strong>${size === 'short' ? 'Short' : contextLabel(Number(size))} input · ${noTime ? 'No timing' : untested ? 'Tests pending' : 'Too long'}</strong>
         <p>${explanation} You can still view model details and installation instructions.</p></div>`) +
-      (missing && measured.length ? '<p class="caption">Only setups timed at this length appear on the graph.</p>' : '') +
       `<div class="speed-axis"><b>Model &amp; setup</b>${header(metric.value, timed ? 'Reply time' : 'Speed')}${header('firstTokenMs','First text')}${header('capacity','Context limit')}
          ${rows.some(row => row.run.qualityV1) ? header('quality','FIRE Score') : '<b>FIRE Score</b>'}</div>
         <ol class="speed-results" aria-label="Tested model setups">${list}</ol>`;
@@ -847,7 +859,7 @@ function speedChart(data, choose, compare, changeInput) {
     addInput(params) {
       if (size !== defaultSize || availableSize('8192') || params.has('model') || params.has('compare')) params.set('input', size);
       if (metric.value !== defaultMetric) params.set('metric', metric.value);
-      if (turn.value === 'followup') params.set('turn', turn.value);
+      if (question === 'followup') params.set('turn', question);
     },
     update(next, link, key, reset) {
       tier = next;

@@ -652,9 +652,10 @@ body:has(#score-dialog[open]) {overflow:hidden}
 
 /* Speed is always known. Pending quality has a separate, nonnumeric row. */
 #speed-guide {color:var(--secondary);font-size:15px;margin:10px 0 20px}
-.input-bar,#input-sizes,.segments,#turn-label {display:flex;align-items:center;gap:12px}
+.input-bar,#input-sizes,.segments {display:flex;align-items:center;gap:12px}
 .input-bar {margin:0 0 16px;flex-wrap:wrap;gap:12px 18px;color:var(--secondary);font-size:13px}
-#input-sizes {margin:0}
+#input-sizes,#turn {margin:0}
+#turn label {padding-inline:13px}
 #input-sizes legend {float:left;margin:0;font:550 14px Inter,sans-serif;text-transform:none;letter-spacing:0}
 .segments {gap:2px;padding:3px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
 .segments label {position:relative;min-width:54px;line-height:34px;text-align:center;font-weight:550;border-radius:8px}
@@ -662,7 +663,7 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .segments label:hover {background:var(--choice-hover)}
 .segments label:has(:checked) {background:var(--fire);color:var(--bg)}
 .segments label:has(:focus-visible) {outline:3px solid var(--focus);outline-offset:2px}
-#turn-label select,#chart-metric {font-size:13px;min-height:40px}
+#chart-metric {font-size:13px;min-height:40px}
 .metric-label {margin-left:auto}
 #input-note {font-size:14px;color:var(--secondary);margin:-4px 0 16px}
 .no-timing {text-align:center;padding:46px 24px;background:radial-gradient(ellipse at top,var(--glow),transparent 70%)}
@@ -689,7 +690,8 @@ body:has(#score-dialog[open]) {overflow:hidden}
 [data-theme=light] .tone-2 {--point:#7048b4}
 [data-theme=light] .tone-3 {--point:#855500}
 [data-theme=light] .tone-4 {--point:#ab315a}
-.fire-graph {margin:0;padding:26px 30px 22px;position:relative;background:radial-gradient(ellipse at 94% -10%,color-mix(in srgb,var(--fire) 14%,transparent),transparent 60%),linear-gradient(155deg,var(--panel),var(--bg));--rail:68px}
+#fire-chart {border:1px solid var(--border);border-radius:18px;overflow:hidden;margin-bottom:16px}
+.fire-graph {margin:0;padding:26px 30px 22px;position:relative;background:radial-gradient(ellipse at 94% -10%,color-mix(in srgb,var(--fire) 14%,transparent),transparent 60%),linear-gradient(155deg,var(--panel),var(--bg))}
 .graph-cap,.graph-cap span,.fire-graph figcaption {display:flex;align-items:center;gap:8px}
 .graph-cap {justify-content:space-between;font-size:15px;font-weight:600;color:var(--text)}
 .plot-key {display:flex;align-items:center;gap:12px 20px;font-size:13px;color:var(--label);font-weight:500}
@@ -699,41 +701,26 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .plot-field {height:clamp(270px,25vw,355px);position:relative;isolation:isolate;border:1px solid var(--border);
   background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to top,var(--line) 1px,transparent 1px),radial-gradient(var(--grid) 1px,transparent 1px);
   background-size:20% 20%,20% 20%,10px 10px}
-.awaiting .plot-field,.awaiting .pending-caption {display:none}
-.fire-graph.awaiting .graph-frame {margin-inline:18px}
-.fire-graph.awaiting .pending-rail {height:132px;border-block:1px solid var(--line);
-  background:linear-gradient(to right,var(--line) 1px,transparent 1px) 0 0/20% 100%,
-    radial-gradient(var(--grid) 1px,transparent 1px) 0 0/10px 10px;
-  border-right:1px solid var(--line)}
-.awaiting .pending-rail .plot-mark {top:67%}
-.awaiting .pending-rail .mark-label {inset:auto auto calc(100% - 2px) 50%;transform:translateX(-50%);text-align:center}
-.awaiting .pending-rail .mark-label b {font:600 23px var(--display);letter-spacing:-.04em}
-.awaiting .pending-rail .plot-dot {background:var(--point);box-shadow:0 0 24px color-mix(in srgb,var(--point) 50%,transparent)}
-.awaiting .pending-rail .plot-mark.on-setup .plot-dot {box-shadow:0 0 10px color-mix(in srgb,var(--point) 54%,transparent),0 0 32px color-mix(in srgb,var(--point) 70%,transparent)}
 @media(max-width:620px){
-  .fire-graph.awaiting .graph-frame {margin-inline:8px}
-  .awaiting .pending-rail .mark-label b {font-size:16px}
-  .fire-graph.awaiting .pending-rail {height:108px}
-  .awaiting .pending-rail .plot-mark {top:70%}
-  #turn-label {font-size:0;gap:0}
-  #turn-label select,#chart-metric {padding-inline:8px}
+  #chart-metric {padding-inline:6px;font-size:12px}
+  .input-bar {justify-content:space-between}
+  #turn label {padding-inline:8px;font-size:12px}
+  #input-sizes {width:100%;justify-content:space-between}
+  #input-sizes label {min-width:clamp(43px,15vw,58px)}
   .input-bar {gap:10px}
 }
-.plot-y,.plot-x,.pending-caption {position:absolute;display:flex;justify-content:space-between;font:13px var(--mono);color:var(--muted)}
+.plot-y,.plot-x {position:absolute;display:flex;justify-content:space-between;font:13px var(--mono);color:var(--muted)}
 .plot-y {flex-direction:column;align-items:end;inset:0 calc(100% + 14px) 0 auto}
 .plot-y span {height:0;display:flex;align-items:center}
 .plot-x {position:relative;margin-top:12px}
 .plot-x span {width:0;display:flex;justify-content:center}
 .fire-graph figcaption {justify-content:center;gap:5px;margin-top:12px;font-size:14px;font-weight:600}
 .fire-graph figcaption span {color:var(--secondary);font-weight:450}
-.pending-rail {position:relative;height:var(--rail);margin-top:13px;border-block:1px dashed var(--border);background:repeating-linear-gradient(-55deg,var(--grid) 0 1px,transparent 1px 7px)}
-.pending-caption {inset:0 calc(100% + 12px) 0 auto;align-items:center;font-size:12px}
 .plot-mark {position:absolute;top:50%;width:40px;height:40px;min-height:40px;transform:translate(-50%,-50%);padding:0;background:transparent;border:0;display:grid;place-content:center;cursor:pointer;color:var(--point);border-radius:50%;z-index:2}
 .plot-mark:hover,.plot-mark:focus-visible {background:transparent;color:var(--point);z-index:10}
 .plot-dot {position:relative;width:17px;height:17px;border-radius:50%;border:1px solid var(--point);
   background:radial-gradient(circle at 36% 25%,color-mix(in srgb,var(--point) 55%,white),var(--point) 43%,color-mix(in srgb,var(--point) 64%,black));
   box-shadow:0 0 14px color-mix(in srgb,var(--point) 30%,transparent);transition:box-shadow .2s}
-.pending-rail .plot-dot {background:var(--panel);border:3px solid var(--point)}
 .plot-mark.on-setup .plot-dot,.plot-mark:is(:hover,:focus-visible,[aria-expanded=true]) .plot-dot {
   box-shadow:0 0 16px color-mix(in srgb,var(--point) 65%,transparent),0 0 34px color-mix(in srgb,var(--point) 36%,transparent)}
 .plot-mark.on-setup .mark-label {font-weight:700;color:var(--point)}
@@ -769,13 +756,12 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .rate-value small,.limit-value small {font-size:13px;color:var(--secondary)}
 .speed-row>:is(.fire-pending,.score-button) {grid-column:6;grid-row:1;z-index:1}
 @media(max-width:900px){
-  .fire-graph {padding:18px 16px;--rail:58px}
+  .fire-graph {padding:18px 16px}
   .graph-frame {margin:20px 8px 0 45px}
   .graph-cap {font-size:14px}
   .plot-key {font-size:12px;gap:11px}
   .plot-key span {gap:5px}
   .plot-x,.plot-y {font-size:11px}
-  .pending-caption {font-size:10px;right:calc(100% + 6px)}
   .plot-y {right:calc(100% + 9px)}
   .fire-graph figcaption {font-size:13px}
   #speed-plot {--columns:20px 1fr 1fr 1fr}
@@ -804,8 +790,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
   .to-left .mark-label {left:50%;right:auto;text-align:center}
   .mark-title {display:none}
   .mark-label b {font-size:11px;margin-top:1px}
-  .fire-graph {--rail:80px}
-  .pending-rail .plot-mark {top:27%}
   .plot-field .mark-label {display:none}
   .graph-cap {row-gap:12px}
   .mark-tip {font-size:11px;white-space:normal;width:155px}
@@ -824,7 +808,7 @@ body:has(#score-dialog[open]) {overflow:hidden}
   .plot-key {gap:9px}
   .speed-heading {gap:10px}
   .rate-value,.wait-value {font-size:13px}
-  .input-bar {gap:10px}
+  .input-bar {gap:8px}
   #input-note {font-size:13px}
 }
 @media(max-width:620px){
