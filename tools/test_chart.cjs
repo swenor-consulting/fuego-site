@@ -16,6 +16,9 @@ function fixture(topology, replyMs) {
     qualityV1: {score: 60}, testSummary: {suites: {}}, references: []};
 }
 data.benchmarks = {muse1: fixture('local', 6850), muse4: fixture('switch', 4390)};
+data.benchmarks.muse4.shared = {8192: {bestUsers: 3, rejected: [], stop: 'decline', slots: 4, points: [
+  {users: 1, total: 50}, {users: 2, total: 75}, {users: 3, total: 90}, {users: 4, total: 80}
+].map(p => ({...p, typicalMs: 1000, slowestMs: 1500}))}};
 delete data.cloud;
 const setups = Object.values(data.benchmarks);
 
@@ -44,6 +47,16 @@ async function test() {
       await page.setViewportSize({width, height: 950});
       for (const size of ['short', '1024', '8192', '32768']) {
         await page.locator('[name=length][value="' + size + '"]').check();
+        if (size === '8192') {
+          await page.locator('[data-speed="muse4"]').click();
+          await page.locator('.load-track').click();
+          assert.match(await page.locator('.load-test tbody tr').nth(2).innerText(), /30\.0/);
+          await page.keyboard.press('Escape');
+          await page.locator('[data-speed="muse1"]').press('Enter');
+          assert.equal(await page.locator('.load-track').count(), 0);
+          await page.keyboard.press('Escape');
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
         const marks = page.locator('.plot-mark[data-result=muse1], .plot-mark[data-result=muse4]');
         const boxes = await marks.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
         assert.equal(boxes.length, 2);

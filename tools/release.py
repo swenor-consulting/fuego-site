@@ -52,6 +52,8 @@ def public_content(path, content):
         ready = {k for k, state in data.get("status", {}).items() if state == "ready"}
         for section in ("status", "speed", "quality"):
             data[section] = {k: v for k, v in data.get(section, {}).items() if k in ready}
+        if "concurrency_sweep" in data:
+            data["concurrency_sweep"] = {k: v for k, v in data["concurrency_sweep"].items() if k in ready}
         models = {run["model"] for run in data["speed"].values()}
         data["references"] = {k: v for k, v in data.get("references", {}).items() if k in models}
     elif path == "data/catalog.json":

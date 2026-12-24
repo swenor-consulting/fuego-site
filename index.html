@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=19">
-  <script src="app.js?v=19" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20">
+  <script src="app.js?v=20" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,7 +63,7 @@
       <nav id="links" aria-label="Main">
         <a href="#configurator">Your Sparks</a>
         <a href="#speeds">Compare models</a>
-        <a href="#fire">FIRE Score</a>
+        <a href="#fire">Quality</a>
         <a href="#method">How we test</a>
         <a href="#architecture">Inside Fuego</a>
       </nav>
@@ -142,6 +142,17 @@
               <div id="neighbors-list"></div>
             </div>
           </dialog>
+          <dialog id="speed-dialog" aria-labelledby="speed-name" aria-describedby="speed-context">
+            <div class="score-panel">
+              <button type="button" id="speed-close" aria-label="Close speed details" autofocus>
+                <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+              <div class="kicker">Speed</div>
+              <h3 id="speed-name"></h3>
+              <p id="speed-context"></p>
+              <div id="speed-data"></div>
+            </div>
+          </dialog>
           <dialog id="score-dialog" aria-labelledby="score-name" aria-describedby="score-setup score-total">
             <div class="score-panel">
               <button type="button" id="score-close" aria-label="Close test results" autofocus>
@@ -159,7 +170,7 @@
             </div>
           </dialog>
           <div class="chart-links">
-            <a href="#fire"><img src="assets/flame.svg" width="16" height="19" alt=""> What is a FIRE Score?</a>
+            <a href="#fire"><img src="assets/flame.svg" width="16" height="19" alt=""> How is quality measured?</a>
             <a href="#progress" hidden>In development</a>
             <button id="compare-models" hidden>Compare side by side</button>
           </div>
@@ -174,7 +185,7 @@
           <div class="fire-intro">
             <div>
               <div class="kicker">Fuego Intelligence and Reasoning Evaluation</div>
-              <h2 id="fire-title">How the <span>FIRE Score</span> works</h2>
+              <h2 id="fire-title">How we measure <span>quality</span></h2>
               <p>One score out of 100 for answer quality. Each of these four skills counts equally. Speed and context size stay separate.</p>
             </div>
             <img src="assets/flame.svg" alt="" width="76" height="88">
@@ -200,7 +211,7 @@
           <summary>How we test</summary>
           <div class="method">
             <div><h3>When a reply starts</h3><p>We time the wait between sending a prompt and receiving the first piece of text, called a token. We measure the wait and writing speed on the same request with one user. Your app may take longer to display it.</p>
-              <h3>Speed Score</h3><p>We measure the time from sending the first question to receiving the full reply. Fewer seconds means a faster reply. Each reply in this view is exactly 256 tokens, roughly 190 words in English. Code and other languages vary. Shorter replies do not qualify.</p>
+              <h3>Reply time</h3><p>We measure the time from sending the first question to receiving the full reply. Fewer seconds means a faster reply. Each reply in this view is exactly 256 tokens, roughly 190 words in English. Code and other languages vary. Shorter replies do not qualify.</p>
               <h3>How fast it writes</h3><p>We measure how many tokens the model writes per second on a coding task. Playback estimates how long the same sample would take at that rate, excluding the initial wait. Short uses the coding test. At 1K, 8K and 32K input tokens, we report the median of three requests for each timing. The size refers to the first prompt. The first question reuses only the 68-token system header. A follow-up adds the previous answer and a new question, reusing the conversation. The test asks for Python code.</p></div>
             <div><h3>How much fits</h3><p>We assume each Spark is dedicated to Fuego. The operating system and the model use part of its installed memory. Test input is the text we send. The recipe’s context limit covers your messages, files and the reply. We tested Muse prompts up to 32K with a 36K server limit. Larger inputs have no verified timings. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
             <div><h3>How often it gets things right</h3><p>We show how many problems each setup solved. Short math and coding tests help us catch mistakes. Once tuning is complete, we check speed and answer quality, verify the sources and confirm the faster version produces the same answers as standard decoding on our test prompts.</p></div>

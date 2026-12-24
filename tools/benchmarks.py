@@ -317,7 +317,7 @@ def validate_index(index):
 
 
 def validate(report):
-    require(set(report) <= {"version", "speed", "quality", "status", "references"}
+    require(set(report) <= {"version", "speed", "quality", "status", "references", "concurrency_sweep"}
             and report["version"] == 1, "Unknown report version")
     status = report.get("status", {})
     refs = report.get("references", {})
@@ -325,6 +325,11 @@ def validate(report):
     for ref in refs.values():
         validate_references(ref)
     require(set(status) <= set(RUNS) and set(report["speed"]) <= set(RUNS), "Unknown profile")
+    for key, src in report.get("concurrency_sweep", {}).items():
+        require(key in report["speed"] and src["artifact"] == f"bench/results/runs/{key}/concurrency_sweep.json"
+                and src["revision"] == report["speed"][key]["source"]["revision"] and "measured_at" in src,
+                f"{key}: invalid shared-use evidence")
+        validate_evidence({"kind": "shared", **{k: v for k, v in src.items() if k != "measurements"}}, {"shared"})
     for key, (model, _, _) in RUNS.items():
         if key == "muse2-ring" and not any(key in report.get(field, {}) for field in ("speed", "quality", "status")):
             continue  # Compatible with registries published before the direct-link tests.
@@ -472,6 +477,85 @@ def check_eval_identity(key, data):
             for k in ("parity_matched", "parity_total")), f"{key}: need all 5 parity prompts matched")
 
 
+def shared_measurements(key, raw, speed):
+    """Verify the load sweep and export only timings from complete batches."""
+    def check(condition, message):
+        require(condition, f"{key} shared use: {message}")
+
+    data = json.loads(raw)
+    check(data["version"] == 1 and data["setup"] == key and data["topology"] == speed["topology"]
+          and data["engine_revision"] == speed["source"]["revision"] == speed["context_sweep"]["revision"]
+          and data["model"] == "muse-glimmer-1.5-30b-nvfp4" and speed["model"] == "muse",
+          "wrong model, build or setup")
+    check(data["output_budget"] == 256 and data["reasoning_effort"] == "none", "wrong generation settings")
+    slots = count(data["max_concurrent_slots"])
+    capacity = count(data["max_seq"])
+    check(data["sizes"] and set(data["sizes"]) <= CONTEXT_SIZES, "unknown or missing input sizes")
+    results = {}
+
+    def batches(size, users, repeats):
+        check(len(repeats) == 3 and {count(r["repeat"]) for r in repeats} == {1, 2, 3}, "need three repeats")
+        rates, times, seen = [], [], set()
+        for repeat in repeats:
+            wall = positive(repeat["wall_ms"])
+            requests = repeat["requests"]
+            check(len(requests) == users and all(type(r["slot"]) is int for r in requests)
+                  and {r["slot"] for r in requests} == set(range(users)), "missing or duplicate user")
+            for r in requests:
+                prompt = r["prompt_id"]
+                check(isinstance(prompt, str) and prompt.strip() and prompt not in seen, "reused prompt ID")
+                seen.add(prompt)
+                check(r["ok"] is True and count(r["completion_tokens"]) == 256, "incomplete request")
+                check(abs(count(r["prompt_tokens"]) - int(size)) <= 32 and r["prompt_tokens"] + 256 <= capacity
+                      and type(r["cached_prefix_tokens"]) is int and r["cached_prefix_tokens"] in (0, 68),
+                      "wrong prompt length or cache state")
+                check(positive(r["ttft_ms"]) < positive(r["total_ms"]) <= wall + .1, "invalid batch duration")
+                check_timing({**r, "output": 256}, positive(r["decode_tps"]), f"{key} {size} {users} users")
+                times.append(r["total_ms"])
+            rates.append(sum(r["completion_tokens"] for r in requests) * 1000 / wall)
+        return rates, times
+
+    for size, sweep in data["sizes"].items():
+        levels = sweep["levels"]
+        check(all(re.fullmatch("[1-9][0-9]*", n) for n in levels) and {"1", "2"} <= set(levels),
+              "need a single-user anchor and a tested second user")
+        stop = sweep["stop_reason"]
+        check(stop in ("decline", "capacity_exceeded", "safety_limit") and
+              type(sweep["peak_confirmed"]) is bool and (stop != "safety_limit" or not sweep["peak_confirmed"]),
+              "inconsistent stopping rule")
+        points, rejected = [], []
+        for level in sorted(levels, key=int):
+            record, users = levels[level], int(level)
+            if record["status"] == "capacity_exceeded":
+                check(users > 1 and record.get("reason"), "unexplained capacity limit")
+                rejected.append(users)
+                continue
+            check(record["status"] == "ok", "unfinished level")
+            if users == 1:
+                check(record.get("source") == "context_sweep_anchor", "unverified single-user baseline")
+                anchor = speed["context_sweep"]["sizes"][size]["fresh"]
+                times = [r["total_ms"] for r in anchor]
+                rates = [r["output"] * 1000 / r["total_ms"] for r in anchor]
+                if record.get("repeats"):
+                    _, observed = batches(size, users, record["repeats"])
+                    check(observed == times, "wrong single-user timings")
+            else:
+                rates, times = batches(size, users, record["repeats"])
+                if record.get("rechecked") or "recheck_initial_repeats" in record:
+                    check(record.get("rechecked") is True, "unmarked recheck")
+                    batches(size, users, record["recheck_initial_repeats"])
+            points.append({"users": users, "total": median(rates), "typicalMs": median(times),
+                           "slowestMs": max(times)})
+        best = max(points, key=lambda p: p["total"])
+        check(count(sweep["peak_concurrency"]) == best["users"], "reported peak differs from measured total")
+        check(stop != "decline" or any(p["users"] > best["users"] and p["total"] < best["total"]
+                                       for p in points), "no measured decline")
+        check(stop != "capacity_exceeded" or rejected, "capacity stop without a rejected level")
+        results[size] = {"points": points, "bestUsers": best["users"], "stop": stop, "rejected": rejected,
+                         "slots": slots, "maxSeq": capacity}
+    return results
+
+
 def verify_artifacts(report, revision):
     files = {}
 
@@ -523,6 +607,12 @@ def verify_artifacts(report, revision):
             for field, value in expected.items():
                 if field != "source":
                     require(run.get(field) == value, f"Artifact mismatch in {key} {field}")
+
+    for key, src in report.get("concurrency_sweep", {}).items():
+        require(set(src) == {"artifact", "sha256", "revision", "measured_at"}, f"{key}: unexpected sweep metadata")
+        raw = read(src["artifact"], revision)
+        require(hashlib.sha256(raw).hexdigest() == src["sha256"], f"{key}: shared-use checksum mismatch")
+        src["measurements"] = shared_measurements(key, raw, report["speed"][key])
 
 
 def validate_catalog(catalog):
@@ -658,6 +748,14 @@ def compile_catalog(report, catalog, revision=None):
             links.append({"label": "Context test", "url": repo + (revision or "main") + "/bench/muse_context_sweep.py"})
             links.append({"label": "Context test engine", "url": "https://github.com/swenor-consulting/fuego/commit/"
                           + run["context_sweep"]["revision"]})
+        shared = report.get("concurrency_sweep", {}).get(key)
+        if shared and revision:
+            model = catalog["models"][run["model"]]
+            limit = int(re.search(r"--max-seq (\d+)", model["args"])[1])
+            require(all(test["maxSeq"] == limit for test in shared["measurements"].values()),
+                    f"{key}: shared-use context differs from recipe")
+            results[key]["shared"] = shared["measurements"]
+            links.append({"label": "Shared use", "url": repo + revision + "/" + shared["artifact"]})
         index = quality_index(quality, run)
         if index and revision and catalog["models"][run["model"]]["type"] == "language":
             require(index["quantization"] == catalog["models"][run["model"]]["quantization"],
@@ -741,6 +839,7 @@ def candidate(key, revision, speed_raw, eval_raw):
         require(actual == key, f"{key}: {name}.json belongs to {actual}")
         record["source"]["artifact"] = f"bench/results/runs/{key}/{name}.json"
         report[section][key] = record
+    report.get("concurrency_sweep", {}).pop(key, None)
     report["status"][key] = "ready"
     artifact = eval_payload(eval_raw)
     check_eval_identity(key, artifact)
@@ -793,6 +892,7 @@ def main():
             require(key not in seen, "Choose only one run per profile")
             seen.add(key)
             report[section][key] = data
+            report.get("concurrency_sweep", {}).pop(key, None)
             report.setdefault("status", {})[key] = "tuning"
     catalog = json.loads(CATALOG.read_text())
     if args.pull:

@@ -45,3 +45,11 @@ python3 -B tools/benchmarks.py --preflight "$REGISTRY_SHA"
 ```
 
 A nonzero exit rejects the submission without writing site files. For example, `muse2: 8192 fresh trial 2 needs exactly 256 output tokens` identifies the request to investigate. Correct the source or collect the missing measurements. Do not fill gaps with results from another run. The publication command repeats these checks against the actual registry and source files before deployment.
+
+## Shared use
+
+The optional top-level `concurrency_sweep` maps each profile to the artifact path, SHA-256, tested build and UTC measurement time. The importer checks the separate `concurrency_sweep.json` against the approved model, connection, build, context length and fresh single-user trials. Use the same task mix, input size and 256-token output budget at each load. The earlier 128-token mixed-task diagnostics cannot establish a peak.
+
+Start with one user and double the number of simultaneous requests. Repeat a decline to check for noise, then try intermediate counts around the best observed result. Keep the original run for audit. Record the reason for stopping. Omit unattempted counts. A capacity failure has no speed. A safety stop cannot establish a maximum.
+
+Each completed level has three batches. For each batch divide all output tokens by the seconds from launch to the last completed response, including queue time. Rank by the median of those rates. Break exact ties in favor of fewer users. Per person is this rate divided by the number of simultaneous requests. It describes an average over the entire batch. Individual writing speed is measured after first text. Report the median and slowest individual completion times to expose delays. None of these measures affect FIRE.

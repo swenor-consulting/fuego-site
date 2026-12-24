@@ -186,7 +186,7 @@ function modelDetails(row) {
     <h3>${escapeHTML(pick.rank)}</h3><p>${escapeHTML(pick.best)}</p>
     <p class="test-caption">${escapeHTML(run.testLabel)}${run.replyMs ? ' · ' + replyLabel(run.replyMs) + ' for a 256-token reply' : ''}</p>
     <div class="answer-facts">
-      <div><span>FIRE Score</span>${fireResult(row)}</div>
+      <div><span>Quality</span>${fireResult(row)}</div>
       <div><span>Time to first text</span><strong>${run.firstTokenMs == null ? 'Unmeasured' : waitLabel(run.firstTokenMs)}</strong></div>
       <div><span>Writing speed</span><strong>${run.decode} <small>tokens/sec</small></strong></div>
       <div><span>Context limit</span><strong>${contextLabel(capacity)} <small>tokens</small></strong><small>About ${words} English words</small></div>
@@ -222,7 +222,7 @@ function comparison(entries, setup) {
   ).join('');
   const row = (label, render, note = '', className = '') =>
     `<tr class="${className}"><th scope="row">${label}${note ? `<small>${note}</small>` : ''}</th>${cells('td', render)}</tr>`;
-  const qualityRow = row('FIRE Score', fireResult, 'Answer quality out of 100. Select a score for details.');
+  const qualityRow = row('Quality', fireResult, 'Answer quality out of 100. Select a score for details.');
   const checks = ['GSM8K', 'HumanEval'].filter(suite => entries.some(e => e.run.testSummary?.suites[suite]))
     .map(suite => row(examples[suite], ({run}) => {
       const counts = run.testSummary?.suites[suite];
@@ -567,10 +567,52 @@ function testScore(row, setup = row.setup) {
   if (!testSummary) return '<span class="no-score">No results yet</span>';
   const value = qualityV1 ? qualityV1.score.toFixed(1) + ' / 100' :
     testSummary.passed + ' of ' + testSummary.total;
-  const label = qualityV1 ? 'FIRE Score' : 'Tests passed';
+  const label = qualityV1 ? 'Quality score' : 'Tests passed';
   return `<button class="score-button" data-score="${row.key}" aria-haspopup="dialog" aria-controls="score-dialog"
     aria-label="${label}, ${value} for ${row.model.title} on ${setup}. View breakdown">
     ${value}${icon('arrow')}</button>`;
+}
+
+function showSpeed(row, size) {
+  const {model, setup, run, cloud} = row;
+  const dialog = get('#speed-dialog');
+  get('#speed-name').textContent = model.title;
+  get('#speed-context').textContent = setup + ' · ' + (size === 'short' ? 'Short prompt' : contextLabel(+size) + ' input');
+  const again = run.inputSizes?.[size]?.followup;
+  const shared = run.shared?.[size];
+  const fact = (name, value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+  const best = shared?.points.find(p => p.users === shared.bestUsers);
+  const users = n => n === 1 ? '1 user' : n + ' users';
+  const speed = n => n.toFixed(1) + ' tok/s';
+  get('#speed-data').innerHTML = `<p class="speed-total"><strong>${replyLabel(run.replyMs)}</strong> for a 256-token reply</p>
+    <dl class="time-facts">
+      ${fact('Wait for the first text', waitLabel(run.firstTokenMs))}
+      ${fact('Writing speed', speed(+run.decode))}
+      ${again?.replyMs ? fact('Next reply in this chat', replyLabel(again.replyMs)) : ''}
+    </dl>
+    <p class="caption">${cloud ? 'Includes the subscription app and network. ' + cloudDate(run) :
+      again?.replyMs ? 'For the next reply, the model can reuse the conversation it already read. Each time is the median of three requests.' :
+      'Measured from sending a coding question until the reply finished.'}</p>
+    ${best ? `<details class="load-test"><summary>
+      <span>Best measured total</span><strong>${speed(best.total)} · ${users(best.users)}</strong>
+      <span class="load-track"><i></i></span><span>Show average per person</span></summary>
+      <table><caption>Tokens per second</caption><thead><tr><th>Users</th><th>Total</th><th>Per person</th></tr></thead><tbody>
+      ${shared.points.map(p => `<tr class="${p === best ? 'peak' : ''}"><th scope="row">${p.users}</th><td>${p.total.toFixed(1)}</td><td>${(p.total / p.users).toFixed(1)}</td></tr>`).join('')}
+      </tbody></table><p class="caption">Total output includes the wait until everyone finishes. We divide that total by the number of people to show the average. Each person or agent sends one request.</p>
+      <table><caption>Time to finish one reply</caption><thead><tr><th>Users</th><th>Typical</th><th>Slowest</th></tr></thead><tbody>
+      ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${replyLabel(p.typicalMs)}</td><td>${replyLabel(p.slowestMs)}</td></tr>`).join('')}
+      </tbody></table><p class="caption">Typical is the middle result across three rounds. Times include waiting for a free slot.${shared.points.some(p => p.users > shared.slots) ? ' This setup can process ' + shared.slots + ' requests at once. Extra requests wait in line.' : ''}</p>
+      ${shared.rejected.length ? `<p class="caption">The server could not finish every request at these user counts: ${shared.rejected.join(', ')}.</p>` : ''}
+      ${shared.stop === 'safety_limit' ? '<p class="caption">Testing stopped at a safety limit. Higher loads may give more output.</p>' : ''}
+    </details>` : ''}`;
+  if (best) {
+    const track = get('.load-track');
+    const first = shared.points[0].total;
+    track.style.setProperty('--start', Math.min(100, first / best.total * 100) + '%');
+    track.title = 'One user: ' + speed(first) + '. Best total: ' + speed(best.total);
+  }
+  dialog.showModal();
+  dialog.scrollTop = 0;
 }
 
 function cloudDate(run, markup = true) {
@@ -679,7 +721,7 @@ function scatter(rows, maximum, selected, matchesSetup) {
   function mark(row) {
     const {run, model, key, setup, tone} = row;
     const index = run.qualityV1;
-    const detail = `FIRE Score ${index.score} of 100`;
+    const detail = `Quality ${index.score} of 100`;
     const limit = row.cloud ? cloudDate(run, false) + 'UTC' :
       contextLabel(row.capacity) + ' context limit';
     const value = replyLabel(run.replyMs);
@@ -699,8 +741,8 @@ function scatter(rows, maximum, selected, matchesSetup) {
   const legend = [...new Map(rows.filter(row => !row.cloud).map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
   const cloudKey = rows.some(row => row.cloud) ? '<span class="tone-cloud"><i></i>Cloud</span>' : '';
-  return `<figure class="fire-graph ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus Speed Score">
-    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
+  return `<figure class="fire-graph ${rows.length > 4 ? 'dense' : ''}" aria-label="Quality versus speed">
+    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> Quality ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
         <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(n => tick(n)).join('')}</div>
@@ -708,7 +750,7 @@ function scatter(rows, maximum, selected, matchesSetup) {
       </div>
       <div class="plot-x" aria-hidden="true">${ticks.map(n => tick(n, 's')).join('')}</div>
     </div>
-    <figcaption>Speed Score <span>· Faster replies</span> →</figcaption>
+    <figcaption>Speed <span>· Faster replies</span> →</figcaption>
   </figure>`;
 }
 
@@ -827,10 +869,15 @@ function speedChart(data, choose, compare, changeInput) {
   const neighbors = get('#neighbors');
   get('#neighbors-close').onclick = () => neighbors.close();
   neighbors.onclick = event => { if (event.target === neighbors) neighbors.close(); };
+  const speedDialog = get('#speed-dialog');
+  get('#speed-close').onclick = () => speedDialog.close();
+  speedDialog.onclick = e => { if (e.target === speedDialog) speedDialog.close(); };
   const dialog = get('#score-dialog');
   get('#score-close').onclick = () => dialog.close();
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
   get('#configurator').addEventListener('click', event => {
+    const rate = event.target.closest('[data-speed]');
+    if (rate) return showSpeed([...profiles, ...cloudRows].find(p => p.key === rate.dataset.speed), size);
     const target = event.target.closest('[data-score],[data-result]');
     if (!target) return;
     const row = [...profiles, ...cloudRows].find(p => p.key === (target.dataset.score || target.dataset.result));
@@ -846,7 +893,7 @@ function speedChart(data, choose, compare, changeInput) {
         get('#neighbors-list').innerHTML = nearby.map(point => {
           const item = [...profiles, ...cloudRows].find(p => p.key === point.dataset.result);
           return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
-            <span>FIRE ${item.run.qualityV1.score} · ${replyLabel(item.run.replyMs)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
+            <span>Quality ${item.run.qualityV1.score} · ${replyLabel(item.run.replyMs)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
         }).join('');
         neighbors.showModal();
         return;
@@ -876,7 +923,7 @@ function speedChart(data, choose, compare, changeInput) {
     const sample = size === 'short' ? (inputs.size === 1 && profiles[0]?.run.promptTokens ?
       `Short coding prompt (${profiles[0].run.promptTokens} tokens).` : 'Short coding prompt.') :
       `About ${(Math.round(Number(size) * .75 / 100) * 100).toLocaleString('en-US')} English words of input.`;
-    get('#input-note').textContent = sample + ' Speed Score measures the seconds to read the prompt and finish a 256-token reply.';
+    get('#input-note').textContent = sample + ' Reply time includes reading the prompt and writing 256 tokens. Select a time for details.';
     const visibleCloud = cloudToggle.checked ? cloudRows.filter(chartReady) : [];
     get('#scope-name').textContent = visibleCloud.length ? 'Limit Sparks to my setup' : 'My setup only';
     const note = get('#cloud-note');
@@ -893,7 +940,7 @@ function speedChart(data, choose, compare, changeInput) {
     chart.hidden = !complete.length;
     chart.replaceChildren();
     get('#speeds-title').innerHTML = chart.hidden ? '<span>Models</span> and setup' :
-      '<span>FIRE Score</span> vs. Speed Score';
+      '<span>Quality</span> vs. speed';
     const compareButton = get('#compare-models');
     const comparable = matches.filter(row => !row.missing && matchesSetup(row)).sort(orderBy('quality'));
     compareButton.hidden = comparable.length < 2;
@@ -947,11 +994,15 @@ function speedChart(data, choose, compare, changeInput) {
     }
     const list = rows.map(row => {
       const first = row.run.firstTokenMs;
+      const inspect = chartReady(row);
+      const rate = inspect ? `<button class="rate-value" data-name="Reply time" data-speed="${row.key}"
+        aria-label="Reply time ${replyLabel(row.run.replyMs)} for ${escapeHTML(row.model.title)} on ${row.setup}. View timings"
+        aria-haspopup="dialog" aria-controls="speed-dialog">${replyLabel(row.run.replyMs)}${icon('arrow')}</button>` : '';
       const details = `<span class="series-key"></span>${label(row)}
-        <span class="rate-value" data-name="Speed Score">${row.missing || replyLabel(row.run.replyMs)}</span>
+        ${inspect ? '<span class="rate-spacer" aria-hidden="true"></span>' : `<span class="rate-value" data-name="Reply time">${row.missing || 'Unmeasured'}</span>`}
         <span class="wait-value">${first != null && (!row.missing || row.missing === 'No time') ? waitLabel(first) : row.missing || 'Unmeasured'}</span>
         <span class="limit-value">${row.cloud ? 'Not tested' : contextLabel(row.capacity) + ' <small>tokens</small>'}</span>`;
-      return `<li class="speed-row tone-${row.tone}${matchesSetup(row) ? ' on-setup' : ''}">${modelButton(row, details)}${fireResult(row)}</li>`;
+      return `<li class="speed-row tone-${row.tone}${matchesSetup(row) ? ' on-setup' : ''}">${modelButton(row, details)}${rate}${fireResult(row)}</li>`;
     }).join('');
     const untested = rows.some(row => row.missing === 'Pending');
     const noTime = rows.some(row => row.missing === 'No time');
@@ -960,8 +1011,8 @@ function speedChart(data, choose, compare, changeInput) {
     plot.innerHTML = (measured.length ? '' :
       `<div class="no-timing"><strong>${size === 'short' ? 'Short' : contextLabel(Number(size))} input · ${noTime ? 'No timing' : untested ? 'Tests pending' : 'Too long'}</strong>
         <p>${explanation} You can still view model details and installation instructions.</p></div>`) +
-      `<div class="speed-axis"><b>Model &amp; setup</b>${header('replyMs', 'Speed Score')}${header('firstTokenMs','First text')}${header('capacity','Context limit')}
-         ${rows.some(row => row.run.qualityV1) ? header('quality','FIRE Score') : '<b>FIRE Score</b>'}</div>
+      `<div class="speed-axis"><b>Model &amp; setup</b>${header('replyMs', 'Reply time')}${header('firstTokenMs','First text')}${header('capacity','Context limit')}
+         ${rows.some(row => row.run.qualityV1) ? header('quality','Quality') : '<b>Quality</b>'}</div>
         <ol class="speed-results" aria-label="Tested model setups">${list}</ol>`;
     for (const button of plot.querySelectorAll('[data-sort]')) {
       button.onclick = () => {

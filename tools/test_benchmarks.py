@@ -299,6 +299,55 @@ class OfficialResults(unittest.TestCase):
                 b.verify_artifacts(self.report, self.catalog["engineReport"])
 
 
+class SharedUse(unittest.TestCase):
+    def setUp(self):
+        self.speed = json.loads(b.REPORT.read_text())["speed"]["muse2"]
+        self.levels = {"1": {"status": "ok", "source": "context_sweep_anchor"}}
+        for users in (2, 4, 8, 16, 24, 32):
+            repeats = []
+            for repeat in (1, 2, 3):
+                requests = [dict(slot=i, prompt_id=f"{repeat}-{i}", prompt_tokens=8192, cached_prefix_tokens=0,
+                                 completion_tokens=256, ok=True, ttft_ms=100+i, total_ms=2650+i, decode_tps=100)
+                            for i in range(users)]
+                wall = 5000 if users <= 24 else 10000
+                repeats.append(dict(repeat=repeat, wall_ms=wall+repeat-2, requests=requests))
+            self.levels[str(users)] = dict(status="ok", repeats=repeats)
+        self.sweep = dict(levels=self.levels, peak_confirmed=True, peak_concurrency=24, stop_reason="decline")
+        self.data = dict(version=1, setup="muse2", topology="switch", model="muse-glimmer-1.5-30b-nvfp4",
+                         engine_revision=self.speed["source"]["revision"], max_seq=36864,
+                         max_concurrent_slots=8, output_budget=256, reasoning_effort="none", sizes={"8192": self.sweep})
+
+    def measure(self):
+        return b.shared_measurements("muse2", json.dumps(self.data).encode(), self.speed)["8192"]
+
+    def test_peak_beyond_sixteen_and_queue_time(self):
+        result = self.measure()
+        best = result["points"][-2]
+        self.assertEqual(result["bestUsers"], 24)
+        self.assertEqual(best, dict(users=24, total=24*256/5, typicalMs=2661.5, slowestMs=2673))
+        self.assertEqual(result["points"][-1]["total"], 32*256/10)
+        self.assertNotIn("prompt_id", str(result))
+
+    def test_no_estimate_for_rejected_level(self):
+        self.levels["32"] = {"status": "capacity_exceeded", "reason": "insufficient memory"}
+        self.sweep["stop_reason"] = "capacity_exceeded"
+        result = self.measure()
+        self.assertEqual(result["rejected"], [32])
+        self.assertEqual(result["points"][-1]["users"], 24)
+
+    def test_reject_bad_sweeps(self):
+        repeat = self.levels["2"]["repeats"][0]
+        for item, change in [(self.data, {"engine_revision": "f"*40}), (self.data, {"setup": "muse1"}),
+                             (self.sweep, {"peak_concurrency": 16}), (self.sweep, {"stop_reason": "safety_limit"}),
+                             (repeat, {"wall_ms": 1}), (repeat, {"requests": []}),
+                             (repeat["requests"][0], {"prompt_id": "1-1"}),
+                             (repeat["requests"][0], {"completion_tokens": 250}),
+                             (self.levels["4"], {"repeats": []}), (self.levels["8"], {"status": "pending"})]:
+            with self.subTest(field=list(change)), patch.dict(item, change):
+                with self.assertRaises(ValueError):
+                    self.measure()
+
+
 class CloudReferences(unittest.TestCase):
     def setUp(self):
         # Offline synthetic artifacts. No external model requests or hosted test data.
