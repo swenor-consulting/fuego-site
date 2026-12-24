@@ -512,22 +512,10 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
   .list-bar {font-size:13px}
 }
 
-.speed-toggle {display:flex;gap:4px;padding:4px;background:var(--hover);border-radius:10px;margin:0}
-.speed-toggle label {display:grid;place-items:center;position:relative;min-height:40px;padding:0 16px;color:var(--secondary);font-size:14px;font-weight:550;border-radius:7px}
-.speed-toggle label:has(:checked) {background:var(--panel);box-shadow:0 0 0 1px var(--border);color:var(--fire)}
-.speed-toggle input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.speed-toggle label:has(:focus-visible) {outline:3px solid var(--focus);outline-offset:2px}
 .no-score,.score-button {justify-self:end;font-size:14px}
 .no-score {font-weight:450;color:var(--muted)}
 .score-button {min-height:38px;padding:0 10px;gap:5px;color:var(--fire);background:var(--selected);border-color:var(--selected-border);font-weight:650}
 .score-button .icon {width:15px;height:15px;transform:rotate(-45deg)}
-.speed-label {display:block;padding-right:14px;font:600 18px/1.3 var(--display);letter-spacing:-.035em;overflow-wrap:anywhere}
-.speed-label span {display:block;margin-top:3px;color:var(--muted);font:450 14px/1.4 Inter,sans-serif;letter-spacing:0}
-.tone-1 .speed-track {fill:#5fd2c0}
-.tone-2 .speed-track {fill:#bdabff}
-[data-theme=light] .tone-0 .speed-track {fill:#ce530d}
-[data-theme=light] .tone-1 .speed-track {fill:#137c72}
-[data-theme=light] .tone-2 .speed-track {fill:#7455b6}
 body:has(#score-dialog[open]) {overflow:hidden}
 #score-dialog {width:min(480px,92%);max-height:90dvh;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:0}
 #score-dialog::backdrop {background:#090707a8}
@@ -572,34 +560,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
 #score-details p {margin:8px 0;color:var(--secondary)}
 #score-details .sources {margin:12px 0;gap:8px 14px}
 #score-details .sources>a[href="benchmarks/v1.json"] {display:none}
-.quality-chart {border:1px solid var(--line);background:var(--panel);padding:18px 22px;border-radius:12px;margin-bottom:20px}
-.quality-axis {font-size:14px;color:var(--secondary)}
-.quality-axis:last-child {text-align:center}
-.quality-plane {height:clamp(215px,26vw,320px);margin:24px 16px 46px 46px;position:relative;border:1px solid var(--border);background:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(var(--line) 1px,transparent 1px);background-size:25% 25%}
-.quality-plane svg {width:100%;height:100%;display:block;overflow:visible}
-.quality-x,.quality-y {position:absolute;display:flex;justify-content:space-between;color:var(--muted);font:12px var(--mono)}
-.quality-x {inset:calc(100% + 20px) 0 auto}
-.quality-y {inset:0 calc(100% + 20px) 0 auto;flex-direction:column;align-items:end}
-.quality-x span {width:0;display:flex;justify-content:center}
-.quality-y span {height:0;display:flex;align-items:center}
-.tone-0 {--point:var(--fire)}
-.tone-1 {--point:#5fd2c0}
-.tone-2 {--point:#bdabff}
-[data-theme=light] .tone-1 {--point:#137c72}
-[data-theme=light] .tone-2 {--point:#7455b6}
-.quality-plane g {cursor:pointer}
-.quality-plane line {stroke:var(--point);stroke-width:3}
-.quality-plane circle {fill:var(--point);stroke:var(--panel);stroke-width:2}
-.quality-plane text {text-anchor:middle;fill:var(--bg);font:600 12px Inter,sans-serif;pointer-events:none}
-.quality-plane g:hover circle {stroke:var(--text)}
-.dot-number {display:grid;place-items:center;color:var(--bg);background:var(--point);border-radius:50%;width:26px;height:26px;font:600 12px Inter,sans-serif}
-@media(max-width:620px){
-  .quality-chart {padding:14px 12px}
-  .speed-toggle {width:100%}
-  .speed-toggle label {flex:1;padding:4px;text-align:center;font-size:13px}
-  .comparison .score-button {font-size:14px;padding-inline:6px}
-}
-
 /* Hardware, measured results, then the selected recipe. */
 #configurator {border-top:1px solid var(--line);padding-bottom:58px}
 #configurator .kicker {margin-bottom:10px}
@@ -611,45 +571,16 @@ body:has(#score-dialog[open]) {overflow:hidden}
 #speeds,#fire {margin-top:29px;border-top:1px solid var(--line);padding-top:26px}
 #speeds-title span,#fire-title span {color:var(--fire)}
 #speeds-title:focus {outline:0}
-.speed-heading,.chart-options,.chart-links,.answer-actions,.answer-meta,.fire-intro {display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}
-.speed-heading,.chart-options,.fire-intro {justify-content:space-between}
-.chart-options {margin:8px 0 14px;color:var(--secondary);font-size:15px}
+.speed-heading,.chart-links,.answer-actions,.answer-meta,.fire-intro {display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}
+.speed-heading,.fire-intro {justify-content:space-between}
 #scope-label {display:flex;gap:9px;align-items:center;min-height:30px;color:var(--text);font-weight:520;font-size:14px}
 #all-setups {appearance:none;width:35px;height:20px;border-radius:20px;background:var(--strong-line);padding:3px;margin:0;cursor:pointer}
 #all-setups:before {display:block;content:"";width:14px;height:14px;border-radius:50%;background:white;transition:transform .18s}
 #all-setups:checked {background:var(--fire)}
 #all-setups:checked:before {transform:translateX(15px);background:var(--bg)}
 #speeds .filters {margin-bottom:16px;flex-wrap:wrap}
-#speed-plot {--cols:minmax(235px,28%) minmax(10px,1fr) 166px 130px 38px;border:1px solid var(--border);border-radius:14px;background:var(--panel);overflow:hidden}
-.speed-axis,.speed-row {display:grid;grid-template-columns:var(--cols);align-items:center;padding-inline:24px}
-.speed-axis {min-height:44px;color:var(--secondary);font-size:13px;background:var(--control)}
-.speed-axis b {font-weight:550;text-align:right}
-.speed-axis b:first-child {text-align:left}
-.speed-axis b:last-child {color:var(--fire)}
-.speed-axis div {display:grid;grid-template-columns:repeat(4,1fr) 0;font:12px var(--mono);color:var(--muted)}
-.speed-axis span {justify-self:start;transform:translateX(-50%)}
-.speed-results {list-style:none;margin:0;padding:0}
-.speed-row,.quality-list li {position:relative;isolation:isolate;border-top:1px solid var(--line)}
-.speed-row {min-height:88px;padding-block:18px}
-.open-model {display:grid;grid-template-columns:subgrid;grid-column:1/-1;grid-row:1;gap:inherit;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;justify-content:normal}
-.open-model:hover {background:none}
-.open-model:focus-visible {outline:none}
-.quality-list .open-model {grid-column:2/-1}
-.quality-list .open-model>.icon {grid-column:-2}
-.speed-row>.fire-pending,.speed-row>.score-button,.quality-list .score-button {z-index:1}
-.open-model:before {content:"";position:absolute;inset:0;z-index:-1;cursor:pointer}
-.open-model:hover:before,.open-model[aria-expanded=true]:before {background:var(--choice-hover);box-shadow:inset 3px 0 var(--fire)}
-.open-model:focus-visible:before {outline:3px solid var(--focus);outline-offset:-3px}
-.open-model>*:not(.sr) {cursor:pointer}
-.open-model>.icon {grid-column:5;grid-row:1;justify-self:end;color:var(--fire);width:20px}
-.speed-label {font-size:21px;line-height:1.25;letter-spacing:-.04em;min-width:0}
-.speed-label span {font-size:13px;margin-top:6px}
-.speed-track {display:block;width:100%;height:21px;background:var(--hover);border-radius:4px;fill:var(--point)}
-.speed-row strong {text-align:right;font:600 22px var(--display);letter-spacing:-.04em}
-.speed-row small {font:13px Inter,sans-serif;color:var(--secondary);letter-spacing:0}
 .fire-pending {color:var(--secondary);font-weight:520;font-size:14px;display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-self:end}
 .fire-pending .icon {color:var(--fire);width:15px}
-.speed-row>:is(.fire-pending,.score-button) {grid-column:4;grid-row:1}
 .chart-links {margin-top:14px;font-size:14px;color:var(--secondary)}
 .chart-links a {display:flex;align-items:center;gap:7px;min-height:32px}
 .chart-links a:first-child {color:var(--fire);font-weight:550}
@@ -657,9 +588,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .chart-links a[href="#progress"] {margin-left:auto}
 #speed-plot .planned {border:0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:18px}
 #speed-plot>.caption {padding:16px;margin:0}
-#speed-plot .quality-chart {border:0;margin-bottom:0}
-.quality-list li {display:grid;grid-template-columns:auto 1fr auto auto 30px;align-items:center;gap:16px;padding:14px 22px}
-.quality-list .score-button {grid-column:4;grid-row:1}
 #models,#install {margin-top:44px}
 .model-answer {margin-top:18px;padding:clamp(18px,2.3vw,32px);border:1px solid var(--border);border-radius:15px;background:linear-gradient(116deg,var(--glow),transparent 44%),var(--panel)}
 .answer-meta .byline {margin:0}
@@ -694,10 +622,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .fire-note {margin-top:24px;border-radius:8px;background:var(--panel);padding:16px 20px;font-size:14px}
 .fire-note strong {color:var(--text)}
 @media(max-width:960px){
-  #speed-plot {--cols:minmax(190px,30%) 1fr 131px 110px 27px}
-  .speed-axis,.speed-row {padding-inline:16px}
-  .speed-row strong {font-size:19px}
-  .speed-row small {font-size:12px}
   .answer-facts,.skills {grid-template-columns:1fr 1fr}
   .filters select {max-width:100%}
   .fire-intro>img {width:56px;margin-right:2%}
@@ -713,30 +637,7 @@ body:has(#score-dialog[open]) {overflow:hidden}
   #configurator>fieldset {margin-top:14px}
   #speeds,#fire {padding-top:24px;margin-top:26px}
   .speed-heading {gap:16px}
-  .speed-toggle {width:100%}
-  .speed-toggle label {flex:1;padding:5px 8px;text-align:center;font-size:13px}
-  .chart-options {gap:6px;font-size:14px;margin:12px 0}
-  .speed-axis {display:none}
-  .speed-row {grid-template-columns:minmax(0,1fr) auto;gap:12px 8px;padding:18px 15px}
-  .speed-row .open-model {grid-row:1/4;grid-template-rows:subgrid}
-  .quality-list .open-model {grid-row:1/3;grid-template-rows:subgrid}
-  .open-model>.icon {grid-row:1;grid-column:2}
-  .speed-label {grid-column:1/-1;grid-row:1;padding-right:26px;font-size:20px}
-  .speed-label span {font-size:12px}
-  .speed-track {grid-column:1/-1;grid-row:2;height:14px}
-  .speed-row strong {grid-column:1;grid-row:3;justify-self:start;align-self:end;font-size:21px;text-align:left}
-  .speed-row>:is(.fire-pending,.score-button) {grid-column:2;grid-row:3;flex-wrap:wrap;justify-content:flex-end;gap:0 4px;line-height:1.4;max-width:114px;min-height:0;font-size:14px}
-  .speed-row strong:before,.speed-row>:is(.fire-pending,.score-button):before {display:block;width:100%;font:12px/1.6 Inter,sans-serif;letter-spacing:0;color:var(--muted);content:"Writing speed"}
-  #speeds:has([value=firstTokenMs]:checked) .speed-row strong:before {content:"First text"}
-  .speed-row>:is(.fire-pending,.score-button):before {content:"FIRE Score";text-align:right;color:var(--fire);font-weight:550}
-  .speed-row .score-button {padding:3px 6px}
   .chart-links {font-size:13px;gap:6px 14px}
-  .quality-list li {grid-template-columns:auto 1fr auto;gap:7px 9px;padding:16px 12px;font-size:13px}
-  .quality-list .dot-number {grid-row:1/3}
-  .quality-list .speed-label {grid-column:1;font-size:16px;padding:0}
-  .quality-list .open-model>.icon {display:none}
-  .quality-list .open-model>span:nth-child(2) {grid-column:1;grid-row:2}
-  .quality-list .score-button {grid-column:3;grid-row:1/3;padding:0 5px;font-size:13px}
   .answer-actions {gap:10px}
   .answer-actions button {font-size:14px;flex:1;padding:0 8px}
   .diagnostics {display:grid;gap:13px}
@@ -747,4 +648,119 @@ body:has(#score-dialog[open]) {overflow:hidden}
   .skills article h3 {font-size:17px}
   .skills p {font-size:14px}
   .skills a {font-size:13px}
+}
+
+/* Speed is always known. Pending quality has a separate, nonnumeric row. */
+#speed-guide {color:var(--secondary);font-size:15px;margin:10px 0 20px}
+#speed-plot {background:var(--panel);border:1px solid var(--border);border-radius:18px;overflow:hidden;--columns:24px minmax(210px,1fr) 16% 15% 16% 40px}
+.tone-0 {--point:#ff8b48}
+.tone-1 {--point:#62d9cc}
+.tone-2 {--point:#c6a2ff}
+.tone-3 {--point:#f6c563}
+.tone-4 {--point:#ea82a4}
+[data-theme=light] .tone-0 {--point:#c04a08}
+[data-theme=light] .tone-1 {--point:#08776e}
+[data-theme=light] .tone-2 {--point:#7048b4}
+[data-theme=light] .tone-3 {--point:#855500}
+[data-theme=light] .tone-4 {--point:#ab315a}
+.fire-graph {margin:0;padding:26px 30px 22px;position:relative;background:radial-gradient(ellipse at 94% -10%,color-mix(in srgb,var(--fire) 14%,transparent),transparent 60%),linear-gradient(155deg,var(--panel),var(--bg));--rail:68px}
+.graph-cap,.graph-cap span,.fire-graph figcaption {display:flex;align-items:center;gap:8px}
+.graph-cap {justify-content:space-between;font-size:15px;font-weight:600;color:var(--text)}
+.graph-cap span:last-child {font-size:13px;font-weight:500;color:var(--fire)}
+.graph-frame {margin:24px 24px 0 57px}
+.plot-field {height:clamp(270px,25vw,355px);position:relative;isolation:isolate;border:1px solid var(--border);
+  background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to top,var(--line) 1px,transparent 1px),radial-gradient(var(--grid) 1px,transparent 1px);
+  background-size:20% 20%,20% 20%,10px 10px}
+.awaiting .plot-field {height:clamp(185px,16vw,228px)}
+.plot-guides {width:100%;height:100%;position:absolute;inset:0;overflow:visible;pointer-events:none}
+.plot-guides line {stroke:var(--point)}
+.plot-guides .guide {stroke-dasharray:3 5;opacity:.45}
+.plot-guides .interval {stroke-width:3;stroke-linecap:round;opacity:.8}
+.awaiting .plot-guides {mask-image:linear-gradient(transparent 5%,black)}
+.plot-y,.plot-x,.pending-caption {position:absolute;display:flex;justify-content:space-between;font:13px var(--mono);color:var(--muted)}
+.plot-y {flex-direction:column;align-items:end;inset:0 calc(100% + 14px) 0 auto}
+.plot-y span {height:0;display:flex;align-items:center}
+.plot-x {position:relative;margin-top:12px}
+.plot-x span {width:0;display:flex;justify-content:center}
+.fire-graph figcaption {justify-content:center;gap:5px;margin-top:12px;font-size:14px;font-weight:600}
+.fire-graph figcaption span {color:var(--secondary);font-weight:450}
+.awaiting-note {position:absolute;inset:0;display:grid;place-content:center;gap:5px;text-align:center;padding-inline:12px;pointer-events:none;background:radial-gradient(ellipse 48% 45% at center,var(--panel),transparent)}
+.awaiting-note strong {font:600 clamp(20px,2vw,26px) var(--display);letter-spacing:-.04em}
+.awaiting-note span {margin:auto;max-width:46ch;color:var(--secondary);font-size:14px}
+.pending-rail {position:relative;height:var(--rail);margin-top:13px;border-block:1px dashed var(--border);background:repeating-linear-gradient(-55deg,var(--grid) 0 1px,transparent 1px 7px)}
+.pending-caption {inset:0 calc(100% + 12px) 0 auto;align-items:center;font-size:12px}
+.plot-mark {position:absolute;top:50%;width:40px;height:40px;min-height:40px;transform:translate(-50%,-50%);padding:0;background:transparent;border:0;display:grid;place-content:center;cursor:pointer;color:var(--point);border-radius:50%;z-index:2}
+.plot-mark:hover,.plot-mark:focus-visible {background:transparent;color:var(--point);z-index:10}
+.plot-dot {position:relative;width:16px;height:16px;border:2px solid var(--panel);border-radius:50%;background:var(--point);box-shadow:0 0 0 1px var(--point),0 0 0 7px color-mix(in srgb,var(--point) 15%,transparent),0 0 22px color-mix(in srgb,var(--point) 40%,transparent);transition:transform .18s}
+.plot-mark:is(:hover,:focus-visible,[aria-expanded=true]) .plot-dot {transform:scale(1.28)}
+.pending-rail .plot-dot {background:var(--panel);border:3px solid var(--point);box-shadow:0 0 0 6px color-mix(in srgb,var(--point) 16%,transparent),0 0 22px color-mix(in srgb,var(--point) 32%,transparent)}
+.mark-label,.mark-tip {position:absolute;text-align:left;white-space:nowrap}
+.mark-label {left:calc(100% + 4px);top:50%;transform:translateY(-50%);font-size:13px;font-weight:550;color:var(--text);line-height:1.4}
+.mark-label b {display:block;color:var(--point);font:500 14px var(--mono)}
+.to-left .mark-label {left:auto;right:calc(100% + 4px);text-align:right}
+.plot-field .mark-label {background:var(--panel);border:1px solid var(--line);padding:5px 9px;border-radius:8px}
+.mark-tip {display:none;background:var(--text);color:var(--bg);font:500 13px/1.6 Inter,sans-serif;padding:8px 14px;bottom:calc(100% + 4px);left:0;border-radius:9px;box-shadow:0 5px 20px var(--nav-shadow);pointer-events:none}
+.to-left .mark-tip {left:auto;right:0}
+.below .mark-tip {top:calc(100% + 4px);bottom:auto}
+.plot-mark:is(:hover,:focus-visible) .mark-tip {display:block}
+.dense .mark-label {font:12px var(--mono);background:none;border:none;padding:0}
+.dense .mark-label b {display:none}
+.speed-results {list-style:none;margin:0;padding:0}
+.speed-axis,.speed-row {display:grid;grid-template-columns:var(--columns);align-items:center;padding-inline:28px;border-top:1px solid var(--line)}
+.speed-axis {min-height:42px;color:var(--secondary);font-size:13px;background:var(--control)}
+.speed-axis b {font-weight:500;text-align:right}
+.speed-axis b:first-child {text-align:left;grid-column:2}
+.speed-axis button {justify-self:end;background:none;color:var(--secondary);border:0;padding:0;font-size:13px;font-weight:500}
+.speed-axis button:hover,.speed-axis button[aria-pressed=true] {color:var(--fire)}
+.speed-axis b:last-child {color:var(--fire)}
+.speed-row {position:relative;isolation:isolate;min-height:84px;padding-block:14px}
+.open-model {display:grid;grid-template-columns:subgrid;grid-column:1/-1;grid-row:1;gap:inherit;padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;justify-content:normal}
+.open-model:hover {background:none}
+.open-model:focus-visible {outline:none}
+.open-model:before {content:"";position:absolute;inset:0;z-index:-1;cursor:pointer}
+.open-model:hover:before,.open-model[aria-expanded=true]:before {background:var(--choice-hover);box-shadow:inset 3px 0 var(--point)}
+.open-model:focus-visible:before {outline:3px solid var(--focus);outline-offset:-3px}
+.open-model>.icon {grid-column:6;grid-row:1;justify-self:end;color:var(--fire);width:20px}
+.series-key {border-radius:50%;background:var(--point);width:11px;height:11px;font:12px var(--mono);display:grid;place-items:center;color:var(--bg)}
+.series-key:not(:empty) {width:20px;height:20px}
+.speed-label {font:600 20px/1.3 var(--display);letter-spacing:-.04em;overflow-wrap:anywhere;padding-right:10px}
+.speed-label span {display:block;font:450 13px/1.5 Inter,sans-serif;color:var(--secondary);margin-top:5px;letter-spacing:0}
+.rate-value,.wait-value {text-align:right;font:500 16px var(--mono);letter-spacing:-.04em}
+.rate-value small {font-size:13px;color:var(--secondary)}
+.speed-row>:is(.fire-pending,.score-button) {grid-column:5;grid-row:1;z-index:1}
+@media(max-width:800px){
+  .fire-graph {padding:18px 16px;--rail:58px}
+  .graph-frame {margin:20px 8px 0 45px}
+  .graph-cap {font-size:14px}
+  .graph-cap span:last-child {font-size:12px;gap:3px}
+  .plot-x,.plot-y {font-size:11px}
+  .pending-caption {font-size:10px;right:calc(100% + 6px)}
+  .plot-y {right:calc(100% + 9px)}
+  .awaiting-note span {font-size:13px}
+  .fire-graph figcaption {font-size:13px}
+  #speed-plot {--columns:20px 1fr 1fr 1fr}
+  .speed-axis {display:none}
+  .speed-row {padding:16px;row-gap:14px}
+  .open-model {grid-row:1/3;grid-template-rows:subgrid}
+  .open-model>.icon {grid-column:4;grid-row:1}
+  .speed-label {grid-column:2/-1;grid-row:1;padding-right:24px}
+  .series-key {grid-row:1}
+  .rate-value,.wait-value,.speed-row>:is(.fire-pending,.score-button) {font-size:14px;text-align:left;justify-self:start;align-self:start}
+  .rate-value {grid-column:1/3;grid-row:2}
+  .wait-value {grid-column:3;grid-row:2}
+  .rate-value small {font-size:11px}
+  .speed-row>:is(.fire-pending,.score-button) {grid-column:4;grid-row:2;min-height:0;flex-wrap:wrap;gap:0 5px;justify-content:end;justify-self:end}
+  .speed-row .score-button {font-size:13px;padding:2px 4px}
+  .rate-value:before,.wait-value:before,.speed-row>:is(.fire-pending,.score-button):before {content:"Speed";display:block;font:12px/1.5 Inter,sans-serif;color:var(--secondary);margin-bottom:3px;width:100%;letter-spacing:0}
+  .wait-value:before {content:"First text"}
+  .speed-row>:is(.fire-pending,.score-button):before {content:"FIRE Score";color:var(--fire);text-align:right}
+}
+@media(max-width:620px){
+  .mark-label {left:50%;top:calc(100% - 4px);transform:translateX(-50%);text-align:center}
+  .to-left .mark-label {left:50%;right:auto;text-align:center}
+  .mark-label b {display:none}
+  .pending-rail .plot-mark {top:35%}
+  .plot-field .mark-label {display:none}
+  .mark-tip {font-size:11px;white-space:normal;width:155px}
+  .graph-cap span:last-child {font-size:11px}
 }

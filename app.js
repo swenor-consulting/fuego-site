@@ -609,27 +609,50 @@ function showProgress(data) {
       <span>${escapeHTML(data.models[id].work || 'Testing')} on ${escapeHTML(describe(setups))}</span></li>`).join('');
 }
 
-// Numbered points share the same order and buttons as the accessible list below.
-function scatter(rows, step) {
-  if (rows.length < 2) return '<p class="caption">This view needs two setups with complete quality scores.</p>';
-  const axis = Array.from({length: 5}, (_, i) => `<span>${i * step}</span>`).join('');
-  const points = rows.map(({key, run, model, setup, tone}, i) => {
-    const {score, range} = run.qualityV1;
-    const x = 100 * Number(run.decode) / (4 * step);
-    return `<g data-result="${key}" class="tone-${tone}">
-      <title>${escapeHTML(model.title)} · ${setup} · ${score}/100 · ${run.decode} tokens/sec</title>
-      <line x1="${x}%" x2="${x}%" y1="${100-range[1]}%" y2="${100-range[0]}%"/>
-      <circle cx="${x}%" cy="${100-score}%" r="13"/>
-      <text x="${x}%" y="${100-score}%" dy=".35em">${i+1}</text></g>`;
+// A missing score belongs outside the numeric axis, even when speed is known.
+function scatter(rows, maxSpeed, selected) {
+  const rated = rows.filter(row => row.run.qualityV1);
+  const pending = rows.filter(row => !row.run.qualityV1);
+  const ticks = Array.from({length: 6}, (_, i) => i * maxSpeed / 5);
+  const tick = n => `<span>${+n.toPrecision(5)}</span>`;
+  const percent = row => 100 * Number(row.run.decode) / maxSpeed;
+  function mark(row, waiting) {
+    const {run, model, key, setup, tone} = row;
+    const index = run.qualityV1;
+    const detail = index ? `FIRE Score ${index.score} of 100` : 'FIRE Score pending';
+    const label = escapeHTML(`${model.title} · ${setup} · ${run.decode} tok/s · ${detail}`);
+    const x = percent(row);
+    const position = waiting ? '' : `top:${100-index.score}%;`;
+    const name = rows.length <= 4 ? escapeHTML(setup) : String(rows.indexOf(row)+1);
+    return `<button class="plot-mark tone-${tone} ${x > 53 ? 'to-left' : ''} ${index?.score > 75 ? 'below' : ''}"
+      data-result="${key}" style="left:${x}%;${position}" aria-label="${label}. View model details"
+      aria-expanded="${selected === key}" aria-controls="models install">
+      <span class="plot-dot"></span>
+      <span class="mark-label">${name}<b>${run.decode} tok/s</b></span>
+      <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail} · ${run.decode} tok/s</span>
+    </button>`;
+  }
+  const guides = rows.map(row => {
+    const score = row.run.qualityV1;
+    const stem = score ? `<line class="interval" x1="${percent(row)}%" x2="${percent(row)}%" y1="${100-score.range[0]}%" y2="${100-score.range[1]}%"/>` : '';
+    return `<g class="tone-${row.tone}"><line class="guide" x1="${percent(row)}%" x2="${percent(row)}%" y1="${score ? 100-score.score : 0}%" y2="100%"/>${stem}</g>`;
   }).join('');
-  return `<div class="quality-chart" aria-hidden="true">
-    <div class="quality-axis">FIRE Score / 100</div>
-    <div class="quality-plane">
-      <div class="quality-y">${[100,75,50,25,0].map(n => `<span>${n}</span>`).join('')}</div>
-      <svg>${points}</svg><div class="quality-x">${axis}</div>
+  return `<figure class="fire-graph ${rated.length ? '' : 'awaiting'} ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus writing speed">
+    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><span>Higher quality &amp; faster ${icon('out')}</span></div>
+    <div class="graph-frame">
+      <div class="plot-field">
+        <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(tick).join('')}</div>
+        <svg class="plot-guides" aria-hidden="true">${guides}</svg>
+        ${rated.map(row => mark(row,false)).join('')}
+        ${rated.length ? '' : `<div class="awaiting-note"><strong>FIRE Scores pending</strong>
+          <span>Speeds are measured. All four quality tests must be verified before a score appears.</span></div>`}
+      </div>
+      ${pending.length ? `<div class="pending-rail"><span class="pending-caption">Pending</span>
+        ${pending.map(row => mark(row,true)).join('')}</div>` : ''}
+      <div class="plot-x" aria-hidden="true">${ticks.map(tick).join('')}</div>
     </div>
-    <div class="quality-axis">Writing speed (tokens/sec)</div>
-  </div>`;
+    <figcaption>Writing speed <span>(tok/s)</span> →</figcaption>
+  </figure>`;
 }
 
 // Rank only released configurations with their own measurements.
@@ -637,7 +660,7 @@ function speedChart(data, choose, compare) {
   const plot = get('#speed-plot');
   const search = get('#speed-search');
   const scope = get('#all-setups');
-  const families = [...new Set(Object.values(data.models).map(m => m.family))];
+
   const profiles = [];
   for (const tier of data.tiers) {
     for (const pick of tier.picks) {
@@ -651,16 +674,10 @@ function speedChart(data, choose, compare) {
           run.topology === 'ring' ? tier.count === 2 ? 'Direct link' : 'Ring' : '';
         const setup = [countLabel(tier.count), connection].filter(Boolean).join(' · ');
         const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
-        profiles.push({key, tier, pick, capacity, model, setup, run, tone: families.indexOf(model.family) % 3});
+        profiles.push({key, tier, pick, capacity, model, setup, run, tone: profiles.length % 5});
       }
     }
   }
-  const metricVisible = (value, visible) => {
-    get(`[name=metric][value=${value}]`).parentElement.hidden = !visible;
-  };
-  metricVisible('firstTokenMs', profiles.some(p => p.run.firstTokenMs != null));
-  metricVisible('quality', profiles.filter(p => p.run.qualityV1).length > 1);
-  get('.speed-toggle').hidden = all('.speed-toggle label:not([hidden])').length < 2;
   get('.filters').hidden = new Set(profiles.map(p => p.model)).size < 5;
   const facets = ['maker', 'family'].map(key => {
     const field = get('#' + key);
@@ -682,7 +699,7 @@ function speedChart(data, choose, compare) {
     if (target.hasAttribute('data-score')) showTests(row);
     else choose(row);
   });
-  let tier, topology, selected;
+  let tier, topology, selected, sort = 'decode';
   const matchesSetup = row => row.tier === tier && (tier.count === 1 || row.run.topology === topology);
   const label = ({model, setup, run}) => {
     const variant = run.qualityV1?.quantization || model.quantization;
@@ -692,10 +709,6 @@ function speedChart(data, choose, compare) {
     aria-controls="models install" aria-expanded="${selected === row.key}">${content}
     <span class="sr">View details and install</span>${icon('arrow')}</button>`;
   function draw() {
-    const metric = get('.speed-toggle input:checked').value;
-    const quality = metric === 'quality';
-    const waiting = metric === 'firstTokenMs';
-    const units = waiting ? 'ms' : 'tokens/sec';
     const query = search.value.toLowerCase().trim().split(/\s+/);
     const available = profiles.filter(matchesSetup);
     const matches = (scope.checked ? profiles : available).filter(({model, pick}) => {
@@ -703,13 +716,11 @@ function speedChart(data, choose, compare) {
       return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.id]);
     });
     const compareButton = get('#compare-models');
-    const comparable = matches.filter(matchesSetup).sort(orderBy(metric));
+    const comparable = matches.filter(matchesSetup).sort(orderBy('quality'));
     compareButton.hidden = comparable.length < 2;
     compareButton.onclick = () => compare(comparable);
     const guide = get('#speed-guide');
-    guide.textContent = quality ? 'Higher scores mean better answers. Farther right means faster writing. Vertical lines show uncertainty.' :
-      waiting ? 'Average wait for the first text. Shorter is faster.' :
-      'Select a model to see its test results and setup instructions.';
+    guide.textContent = 'Select a point or a model below to see its details and setup instructions.';
     if (!matches.length) {
       const pending = tier.picks.filter(p => data.inProgress?.[resultKey(p, topology)]).map(p => data.models[p.model].title);
       const filtered = scope.checked || available.length > 0;
@@ -728,39 +739,38 @@ function speedChart(data, choose, compare) {
       };
       return;
     }
-    const measured = matches.filter(({run}) => quality ? run.qualityV1 : run[metric] != null).sort(orderBy(metric));
-    const measuredRows = new Set(measured);
-    const pending = matches.filter(row => !measuredRows.has(row));
-    const max = Math.max(1, ...profiles.map(({run}) => Number(waiting ? run.firstTokenMs : run.decode) || 0));
-    const scale = 10 ** Math.floor(Math.log10(max / 4));
-    const step = [1, 2, 2.5, 5, 7.5, 10].map(n => n * scale).find(n => n * 4 >= max);
-    const ticks = Array.from({length:5}, (_, i) => `<span>${+(i * step).toPrecision(5)}</span>`).join('');
-    if (quality) {
-      plot.innerHTML = scatter(measured, step) + `<ol class="speed-results quality-list">${measured.map((row,i) =>
-        `<li class="tone-${row.tone}"><span class="dot-number">${i+1}</span>
-          ${modelButton(row, label(row) + `<span>${row.run.decode} tokens/sec</span>`)}${testScore(row)}</li>`).join('')}</ol>` +
-        (pending.length ? '<p class="caption">Setups awaiting a FIRE Score appear in the speed views.</p>' : '');
-      return;
-    }
-    const bars = measured.concat(pending).map(row => {
-      const value = row.run[metric];
-      const speed = value == null ? '<span></span><span class="no-score">No timing yet</span>' :
-        `<svg class="speed-track" aria-hidden="true"><rect width="${100 * value / (step * 4)}%" height="100%" rx="4"/></svg>
-          <strong>${Number(value).toFixed(1)} <small>${units}</small></strong>`;
-      return `<li class="speed-row tone-${row.tone}">
-        ${modelButton(row, label(row) + speed)}
-        ${fireResult(row)}
-      </li>`;
+    if (sort === 'quality' && !matches.some(row => row.run.qualityV1)) sort = 'decode';
+    const rows = matches.sort(orderBy(sort));
+    const header = (metric, name) => {
+      const active = sort === metric;
+      return `<button data-sort="${metric}" aria-pressed="${active}">${name}${active ? (metric === 'firstTokenMs' ? ' ↑' : ' ↓') : ''}</button>`;
+    };
+    const max = Math.max(1, ...profiles.map(({run}) => Number(run.decode)));
+    const scale = 10 ** Math.floor(Math.log10(max / 5));
+    const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15].map(n => n * scale).find(n => n * 5 >= max * 1.1);
+    const list = rows.map((row, i) => {
+      const first = row.run.firstTokenMs;
+      const details = `<span class="series-key">${rows.length > 4 ? i+1 : ''}</span>${label(row)}
+        <span class="rate-value">${row.run.decode} <small>tok/s</small></span>
+        <span class="wait-value">${first == null ? 'Pending' : first + ' ms'}</span>`;
+      return `<li class="speed-row tone-${row.tone}">${modelButton(row, details)}${fireResult(row)}</li>`;
     }).join('');
-    plot.innerHTML = `<div class="speed-axis" aria-hidden="true"><b>Model</b><div>${ticks}</div>
-      <b>${waiting ? 'First text' : 'Writing speed'}</b><b>FIRE Score</b></div>
-      <ol class="speed-results" aria-label="${waiting ? 'Shortest wait first' : 'Fastest writing first'}">${bars}</ol>`;
+    plot.innerHTML = scatter(rows, step * 5, selected) +
+      `<div class="speed-axis"><b>Model &amp; setup</b>${header('decode','Speed')}${header('firstTokenMs','First text')}
+         ${rows.some(row => row.run.qualityV1) ? header('quality','FIRE Score') : '<b>FIRE Score</b>'}</div>
+        <ol class="speed-results" aria-label="Tested model setups">${list}</ol>`;
+    for (const button of plot.querySelectorAll('[data-sort]')) {
+      button.onclick = () => {
+        sort = button.dataset.sort;
+        draw();
+        get(`[data-sort="${sort}"]`).focus({preventScroll:true});
+      };
+    }
   }
   function resetFilters() {
     search.value = '';
     facets.forEach(f => f.value = '');
   }
-  get('.speed-toggle').onchange = draw;
   scope.onchange = draw;
   search.oninput = draw;
   return {
@@ -770,9 +780,9 @@ function speedChart(data, choose, compare) {
       topology = link;
       selected = key;
       if (reset) {
+        sort = 'decode';
         resetFilters();
         scope.checked = false;
-        get('[name=metric][value=decode]').checked = true;
       }
       draw();
     }
@@ -853,6 +863,12 @@ function configure(data) {
       focusDetails();
     }
   }
+  get('#tiers').addEventListener('click', event => {
+    if (event.target.matches('input') && Number(event.target.value) === tier.count && get('#all-setups').checked) {
+      syncLink();
+      render();
+    }
+  });
   get('#tiers').onchange = event => {
     tier = data.tiers.find(t => t.count === Number(event.target.value));
     syncLink();
@@ -908,7 +924,11 @@ function configure(data) {
       activateTab(tabs[index]);
     }
   };
-  if (!hashTier()) render();
+  if (!hashTier()) {
+    render();
+    get('#all-setups').checked = true;
+    chart.update(tier, topo);
+  }
   restore();
   if (!hashTier() && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
