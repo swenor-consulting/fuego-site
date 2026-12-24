@@ -9,6 +9,7 @@ import math
 import re
 import subprocess
 from pathlib import Path
+from statistics import NormalDist
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "benchmarks/v1.json"
@@ -22,6 +23,14 @@ WORKLOADS = {"code_rust": "Rust code", "code_python": "Python code", "chat_tech"
              "json_struct": "JSON", "agentic_edit": "Agent edits"}
 SUITES = {"gsm8k": "GSM8K", "humaneval": "HumanEval",
           "mmlu_pro": "MMLU-Pro", "ifeval": "IFEval", "gpqa": "GPQA", "livecodebench": "LiveCodeBench"}
+
+
+QUALITY_V1 = {"mmlu_pro": "Knowledge", "gpqa": "Reasoning",
+              "livecodebench": "Coding", "ifeval": "Following instructions"}
+# Pin the reviewed engine manifest digest and exact suite sizes before scoring.
+PROTOCOL_SHA256 = None
+PROTOCOL_TOTALS = dict.fromkeys(QUALITY_V1, 60)
+PROTOCOL_PATH = "bench/results/quality_v1_protocol.json"
 
 
 def require(condition, message):
@@ -131,15 +140,22 @@ def eval_log(raw, revision=None):
     deep = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", mode)
     require(muse or deep, "Unknown evaluation mode")
     key = "muse" + muse[1] if muse else "deep4-" + deep[1]
-    scores = {}
+    scores = data.get("scores", {})
+    validate_counts(scores)
     for suite, field in (("gsm8k", "gsm8k_correct"), ("humaneval", "humaneval_pass")):
+        if suite + "_total" not in data and field not in data:
+            continue
         total, passed = data[suite + "_total"], data[field]
+        require(suite not in scores or scores[suite] == [passed, total], "Conflicting evaluation counts")
         require(type(total) is int and type(passed) is int and 0 <= passed <= total, "Invalid score")
         if total:
             scores[suite] = [passed, total]
     require(scores, "No evaluated questions")
     require(data.get("topology", None if muse else deep[1]) == RUNS[key][2], "Missing or mismatched evaluation connection")
     result = {**profile(key), "source": evidence(raw, "eval", revision), "scores": scores}
+    if "index_v1" in data:
+        validate_index(data["index_v1"])
+        result["index_v1"] = data["index_v1"]
     if "exact_match_ar" in data:
         require(type(data["exact_match_ar"]) is bool, "Expected a parity boolean")
         result["exact_match_ar"] = data["exact_match_ar"]
@@ -199,6 +215,21 @@ def validate_references(refs):
         require(set(baseline) <= {"label", "url", "hardware", "note"}, "Unknown baseline field")
 
 
+def validate_counts(scores):
+    require(isinstance(scores, dict) and set(scores) <= SUITES.keys(), "Unknown test suite")
+    for pair in scores.values():
+        require(isinstance(pair, list) and len(pair) == 2 and type(pair[0]) is int
+                and 0 <= pair[0] <= count(pair[1]), "Invalid score")
+
+
+def validate_index(index):
+    require(isinstance(index, dict) and set(index) == {"protocol_sha256", "weights_revision", "quantization"},
+            "Invalid quality protocol metadata")
+    require(re.fullmatch("[0-9a-f]{64}", index["protocol_sha256"])
+            and re.fullmatch("[0-9a-f]{40}", index["weights_revision"])
+            and re.fullmatch("[A-Za-z0-9._/+ -]{1,40}", index["quantization"]), "Invalid tested variant")
+
+
 def validate(report):
     require(set(report) <= {"version", "speed", "quality", "status", "references"}
             and report["version"] == 1, "Unknown report version")
@@ -235,9 +266,13 @@ def validate(report):
                         require(len(score) == 2 and type(score[0]) is int and 0 <= score[0] <= count(score[1]), "Invalid reference count")
                     else:
                         require(type(score) in (int, float) and 0 <= score <= 100, "Invalid reference score")
-                require(fields <= {"scores", "exact_match_ar", "reference_scores"} and run["scores"] and set(run["scores"]) <= SUITES.keys(), "Unknown quality data")
-                for passed, total in run["scores"].values():
-                    require(type(passed) is int and 0 <= passed <= count(total), "Invalid score")
+                require(fields <= {"scores", "exact_match_ar", "reference_scores", "index_v1"}
+                        and run["scores"], "Unknown quality data")
+                validate_counts(run["scores"])
+                if "index_v1" in run:
+                    validate_index(run["index_v1"])
+                    require(run["source"]["kind"] == "eval" and run["source"].get("revision")
+                            and run["source"].get("artifact"), "Quality v1 needs a pinned evaluation artifact")
                 continue
             if run["model"] == "deep" or run["source"]["kind"] == "sse":
                 validate_evidence(run["source"], {"sse"})
@@ -293,6 +328,16 @@ def verify_artifacts(report, revision):
                 require(parsed_key == key, "Mismatched artifact profile")
                 if section == "quality":
                     require(run.get("exact_match_ar") == expected.get("exact_match_ar"), "Unverified parity")
+                    require(run.get("index_v1") == expected.get("index_v1"), "Unverified variant metadata")
+                    if "index_v1" in run:
+                        manifest = read(PROTOCOL_PATH, revision)
+                        digest = hashlib.sha256(manifest).hexdigest()
+                        require(digest == run["index_v1"]["protocol_sha256"], "Incorrect quality protocol checksum")
+                        if digest == PROTOCOL_SHA256:
+                            protocol = json.loads(manifest)
+                            harness = read("scripts/eval_broad.py", source["revision"])
+                            require(hashlib.sha256(harness).hexdigest() == protocol["harness_sha256"],
+                                    "Unexpected quality grader revision")
             for field, value in expected.items():
                 if field != "source":
                     require(run.get(field) == value, f"Artifact mismatch in {key} {field}")
@@ -326,6 +371,39 @@ def test_summary(quality):
     passed = sum(pair[0] for pair in suites.values())
     total = sum(pair[1] for pair in suites.values())
     return {"passed": passed, "total": total, "percent": f"{100 * passed / total:.1f}", "suites": suites}
+
+
+def quality_index(quality, speed):
+    """Score only matching, complete releases. Diagnostics never affect the index."""
+    metadata = quality.get("index_v1")
+    if not metadata or not PROTOCOL_SHA256 or metadata["protocol_sha256"] != PROTOCOL_SHA256:
+        return None
+    if (quality.get("exact_match_ar") is not True or speed["source"]["kind"] != "sse"
+            or not quality["source"].get("revision")
+            or quality["source"]["revision"] != speed["source"].get("revision")):
+        return None
+    results = quality["scores"]
+    if any(k not in results or results[k][1] != PROTOCOL_TOTALS.get(k) for k in QUALITY_V1):
+        return None
+
+    # Average simultaneous Wilson bounds. Bonferroni allows dependence across suites.
+    z = NormalDist().inv_cdf(1 - .05 / (2 * len(QUALITY_V1)))
+    low = high = mean = 0
+    categories = {}
+    for key, label in QUALITY_V1.items():
+        passed, total = results[key]
+        rate = passed / total
+        denominator = 1 + z*z / total
+        center = (rate + z*z / (2 * total)) / denominator
+        half = z * math.sqrt(rate * (1 - rate) / total + z*z / (4 * total**2)) / denominator
+        low += max(0, center - half)
+        high += min(1, center + half)
+        mean += rate
+        categories[SUITES[key]] = label
+    scale = 100 / len(categories)
+    return {"score": round(mean * scale, 1), "range": [math.floor(low * scale), math.ceil(high * scale)],
+            "categories": categories, "quantization": metadata["quantization"],
+            "weightsRevision": metadata["weights_revision"], "engineRevision": quality["source"]["revision"]}
 
 
 def compile_catalog(report, catalog, revision=None):
@@ -380,6 +458,10 @@ def compile_catalog(report, catalog, revision=None):
                         "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
                         "metrics": metrics, "exact": exact, "quality": scores,
                         "testSummary": test_summary(quality)}
+        index = quality_index(quality, run)
+        if index and revision and catalog["models"][run["model"]]["type"] == "language":
+            results[key]["qualityV1"] = index
+            links.append({"label": "Quality protocol", "url": repo + revision + "/" + PROTOCOL_PATH})
     catalog["inProgress"] = {key: profile(key) for key in RUNS
                              if report.get("status", {}).get(key) == "tuning"}
     catalog["benchmarks"] = results
@@ -427,11 +509,11 @@ def coverage_report(report, catalog):
         "Store sanitized evidence with SHA-256 hashes and explicit parity results. "
         "Never reuse a quality score across unverified configurations.", "",
         "## Before reporting broader capability", "",
-        "The site reports the fraction of attempted problems passed on each setup. "
-        "To compare models, use identical item sets and publish coverage and uncertainty. "
-        "The current short tests are a starting point. Run full suites or preselected representative samples.", "",
-        "The following additional suites are recognized by v1. Extend the evaluation harness and artifact "
-        "reader together before importing new suites.", "",
+        "The v1 answer quality score equally weights MMLU-Pro, GPQA Diamond, LiveCodeBench and IFEval. "
+        "Keep GSM8K and HumanEval separate. Only publish an index for a ready setup with complete "
+        "results from the pinned protocol, recorded weights and matching engine revisions.", "",
+        "Scored setups: " + (", ".join(k for k, r in catalog["benchmarks"].items() if "qualityV1" in r)
+                            or "none") + ".", "",
     ]
     for suite, label in SUITES.items():
         if suite in ("gsm8k", "humaneval"):
@@ -440,9 +522,7 @@ def coverage_report(report, catalog):
         if missing:
             lines.append(f"- Collect {label} results for " + ", ".join(missing) + ".")
     lines += [
-        "", "For a broader index, agree on domains, fixed weights and minimum coverage before seeing results. "
-        "Publish a versioned method, keep speed and parity separate, and withhold the index when a required "
-        "suite is missing. Use separate task-specific measures for decision models.", "",
+        "", "Keep speed and parity separate. Use task-specific measures for decision models.", "",
     ]
     return "\n".join(lines)
 

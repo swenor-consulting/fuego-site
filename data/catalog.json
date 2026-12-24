@@ -85,7 +85,8 @@
       "family": "Muse Glimmer",
       "type": "language",
       "maker": "Meta",
-      "work": "Checking speed and answer quality"
+      "work": "Checking speed and answer quality",
+      "quantization": "NVFP4"
     },
     "deep": {
       "name": "DeepSeek-V4.1-Flash-1214",
@@ -97,7 +98,8 @@
       "family": "DeepSeek V4",
       "type": "language",
       "maker": "DeepSeek",
-      "work": "Tuning response speed"
+      "work": "Tuning response speed",
+      "quantization": "MXFP4/FP8"
     }
   },
   "tiers": [

@@ -149,6 +149,38 @@ class OfficialResults(unittest.TestCase):
                              (connection, 1, "Rust code"))
             self.assertTrue(result["exact"])
 
+    def test_index_protocol_and_weights(self):
+        meta = {"protocol_sha256": "a"*64, "weights_revision": "b"*40, "quantization": "NVFP4"}
+        scores = {"mmlu_pro": [50, 100], "gpqa": [1, 4], "livecodebench": [0, 3], "ifeval": [5, 5]}
+        fixture = {"mode": "tp1-dflash2", "topology": "local", "exact_match_ar": True,
+                   "scores": scores, "index_v1": meta, "gsm8k_total": 100, "gsm8k_correct": 100}
+        raw = ("SUMMARY_JSON:" + json.dumps(fixture)).encode()
+        _, quality = b.eval_log(raw, "c"*40)
+        speed = {"source": {"kind": "sse", "revision": "c"*40}}
+        sizes = {k: v[1] for k, v in scores.items()}
+        with patch.object(b, "PROTOCOL_SHA256", "a"*64), patch.object(b, "PROTOCOL_TOTALS", sizes):
+            result = b.quality_index(quality, speed)
+            self.assertEqual(result["score"], 43.8)
+            self.assertEqual(len(result["categories"]), 4)
+            self.assertLess(result["range"][0], result["score"])
+            self.assertGreater(result["range"][1], result["score"])
+            for change in ({"index_v1": None}, {"exact_match_ar": False},
+                           {"index_v1": dict(meta, protocol_sha256="e"*64)},
+                           {"scores": dict(scores, gpqa=[1, 2])}):
+                self.assertIsNone(b.quality_index({**quality, **change}, speed))
+            for key in b.QUALITY_V1:
+                partial = deepcopy(quality)
+                del partial["scores"][key]
+                self.assertIsNone(b.quality_index(partial, speed))
+            speed["source"]["revision"] = "d"*40
+            self.assertIsNone(b.quality_index(quality, speed))
+
+    def test_artifact_rejects_invalid_or_conflicting_counts(self):
+        base = {"mode": "tp1-dflash2", "topology": "local", "gsm8k_correct": 1, "gsm8k_total": 1}
+        for scores in ({"gsm8k": [0, 1]}, {"gpqa": [1, 0]}, {"unknown": [1, 1]}, {"ifeval": [True, 1]}):
+            with self.assertRaises(ValueError):
+                b.eval_log(json.dumps({**base, "scores": scores}).encode())
+
     def test_bad_checksum(self):
         with patch.object(b, "engine_file", return_value=b"unexpected content"):
             with self.assertRaisesRegex(ValueError, "checksum"):

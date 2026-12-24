@@ -20,7 +20,13 @@ Keep a stable model ID in `data/catalog.json`. Use `type` for language or decisi
 
 One or two compatible models open directly. Larger sets show a searchable list with maker and family filters. Visitors can keep two selections across pages and share the comparison URL. Decision models still need their own measured tasks and recipe format before publication.
 
-The chart's clickable percentage counts every attempted problem once across the published suites for that exact setup. Select it to inspect the contributing counts. Missing results never enter the denominator. Compare percentages only on identical test sets. The pass rate describes the sample alone.
+## Answer quality
+
+Until the complete evaluation is available, the picker shows problems solved and attempted. Open the result to see individual tests. The hardware selection assumes dedicated Sparks. Installed memory includes system use. Recipes apply to the tested connection and context limit. Do not infer additional configurations by adding up memory.
+
+The v1 answer quality score gives 25% each to MMLU-Pro accuracy, GPQA Diamond accuracy, LiveCodeBench pass@1 and IFEval strict prompt accuracy. Average the four rates before rounding to one decimal out of 100. GSM8K, HumanEval, speed, parity and external reference scores do not contribute. The approximate 95% range averages individual Wilson bounds with a Bonferroni correction across the four suites, rounded outwards. It describes question sampling under a binomial model, not run variability or changes in task mix. Sorting is descriptive. Similar scores do not establish a winner or a statistical tie.
+
+The quality artifact can include a `scores` object of suite IDs to [passed, total] and must agree with overlapping legacy counts. For a score, both the registry entry and artifact carry identical `index_v1` metadata with `protocol_sha256`, `weights_revision` and `quantization`. The importer checks the digest of the engine's `bench/results/quality_v1_protocol.json`. Review the task IDs, dataset versions, grading rules and generation settings before pinning the digest and exact totals in `tools/benchmarks.py`. An unreviewed, partial or mismatched run receives no index. Speed must be a streaming run on the same engine revision. Only ready language model setups qualify. Two eligible setups unlock the quality versus speed chart.
 
 ## Official results
 

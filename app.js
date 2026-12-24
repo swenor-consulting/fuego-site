@@ -146,10 +146,10 @@ function benchmarkLink(label, suite, url) {
 const examples = {
   GSM8K: benchmarkLink('Math problems solved', 'GSM8K', 'https://huggingface.co/datasets/openai/gsm8k#dataset-summary'),
   HumanEval: benchmarkLink('Coding exercises passed', 'HumanEval', 'https://huggingface.co/datasets/openai/openai_humaneval#dataset-summary'),
-  'MMLU-Pro': 'Knowledge questions answered correctly',
-  IFEval: 'Instructions followed',
-  GPQA: 'Science questions answered correctly',
-  LiveCodeBench: 'Programming challenges passed'
+  'MMLU-Pro': benchmarkLink('Knowledge questions answered', 'MMLU-Pro', 'https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro'),
+  IFEval: benchmarkLink('Instructions followed', 'IFEval', 'https://huggingface.co/datasets/google/IFEval'),
+  GPQA: benchmarkLink('Science questions solved', 'GPQA', 'https://huggingface.co/datasets/fingertap/GPQA-Diamond'),
+  LiveCodeBench: benchmarkLink('Coding challenges passed', 'LiveCodeBench', 'https://livecodebench.github.io/')
 };
 
 function statusBadge() {
@@ -157,27 +157,31 @@ function statusBadge() {
 }
 
 function byline(model, run) {
+  const variant = run?.qualityV1?.quantization || model.quantization;
   const link = run?.modelCard ? `<a class="benchmark-link" href="${run.modelCard}" target="_blank" rel="noopener noreferrer"
     aria-label="Model card for ${model.title} (opens in a new tab)">Model card ${icon('out')}</a>` : '';
-  return `<span class="byline">By ${escapeHTML(model.maker)}<span> · ${escapeHTML(model.family)} family</span>${link}</span>`;
+  return `<span class="byline">By ${escapeHTML(model.maker)}${variant ? ' · ' + escapeHTML(variant) : ''}<span> · ${escapeHTML(model.family)} family</span>${link}</span>`;
 }
 
 function comparison(entries, setup) {
-  const missing = '<span class="pending">No score yet</span>';
-  const speedNote = entries.length > 1 ? 'The models were tested with different coding prompts. Sample times are estimates.' :
+  const speedNote = entries.length > 1 ? 'Coding prompts can vary by setup. Sample times are estimates.' :
     'The sample time is an estimate based on a coding test. Actual replies vary by task.';
   const cells = (tag, render) => entries.map(entry =>
     `<${tag} class="${entry.run.status}"${tag === 'th' ? ' scope="col"' : ''}>${render(entry)}</${tag}>`
   ).join('');
   const row = (label, render, note = '', className = '') =>
     `<tr class="${className}"><th scope="row">${label}${note ? `<small>${note}</small>` : ''}</th>${cells('td', render)}</tr>`;
-  const suites = [...new Set(entries.flatMap(({run}) => Object.keys(run.quality)))];
-  const qualityRows = suites.map(suite => row(examples[suite] || suite, ({run}) => {
-    const score = run.quality[suite];
-    if (!score) return missing;
-    const [passed, total] = score.split(' ')[0].split('/');
-    return `<strong class="number">${passed} <small>of ${total}</small></strong>`;
-  })).join('');
+  const hasIndex = entries.some(({run}) => run.qualityV1);
+  const qualityRow = row(hasIndex ? 'Answer quality' : 'Tests passed', entry =>
+    hasIndex && !entry.run.qualityV1 ? '<span class="pending">No score yet</span>' : testScore(entry, setup),
+    hasIndex ? 'Out of 100. Select a score for the four skills and their test results.' :
+      'Select a result to see what we tested. An overall score needs all four quality tests.');
+  const checks = ['GSM8K', 'HumanEval'].filter(suite => entries.some(e => e.run.testSummary?.suites[suite]))
+    .map(suite => row(examples[suite], ({run}) => {
+      const counts = run.testSummary?.suites[suite];
+      return counts ? `<strong class="number">${counts[0]} <small>of ${counts[1]}</small></strong>` :
+        '<span class="pending">No result yet</span>';
+    })).join('');
   const columns = cells('th', ({model, run}) => {
     return `${statusBadge()}
       <span class="status-note">Speed and quality tested</span>
@@ -199,6 +203,7 @@ function comparison(entries, setup) {
     <thead><tr><th scope="col"><span class="setup-label">Your setup</span><span class="setup">${setup}</span></th>${columns}</tr></thead>
     <tbody>
       ${row('Best for', ({pick}) => `<strong class="purpose">${pick.rank}</strong><p>${pick.best}</p>`, '', 'use')}
+      ${qualityRow}
       ${row('Time to first text', ({run}) => run.firstTokenMs == null ?
         '<span class="pending">No timing yet</span>' :
         `<strong class="number">${run.firstTokenMs.toLocaleString('en-US', {maximumFractionDigits: 1})} <small>ms</small></strong>`,
@@ -209,7 +214,7 @@ function comparison(entries, setup) {
         'How fast the model writes code once it starts. A token is a small piece of text.', 'timing')}
       ${row('How much fits in one chat', ({capacity}) => `<strong class="number">${(Math.round(capacity * .75 / 1000) * 1000).toLocaleString('en-US')} <small>words</small></strong>`,
         'Approximate limit for files, messages and replies in English.')}
-      ${qualityRows || row('Answer quality', () => missing, 'We publish results after testing this setup.')}
+      ${hasIndex ? '' : checks}
       ${row('Installation', ({pick, model}) => `<button class="primary" data-model="${pick.model}" aria-controls="install" aria-expanded="false">Set up ${model.short} ${icon('arrow')}</button>`, '', 'setup-actions')}
     </tbody>
   </table>
@@ -280,18 +285,20 @@ function bindPlayback(entries) {
 
 function recipes(data, tier, pick, topo) {
   const r = data.install;
+  const index = data.benchmarks[resultKey(pick, topo)].qualityV1;
   const m = data.models[pick.model];
   const count = tier.count, group = pick.group;
   const nodes = r.addresses.slice(0, count);
   const network = data.topologies[topo];
   const values = {
-    ...m, revision: data.engineReport || "HEAD", group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
+    ...m, revision: index?.engineRevision || data.engineReport || "HEAD", group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
     first: count === 1 ? '127.0.0.1' : nodes[0],
     network: count === 1 ? 'Bind to loopback.' : networkName(network, count) + '. ' +
       network[group === 2 ? 'pair' : 'group']
   };
   const fill = line => line.replace(/(?<!\$)\{(\w+)\}/g, (_, key) => values[key]);
   values.prerequisites = fill(r.prerequisites);
+  if (index) values.prerequisites += ` Use the tested ${index.quantization} weights at revision ${index.weightsRevision}.`;
   const launch = r[pick.launch];
   values.commands = [...r.build, ...(group > 1 ? r.mapping : []), ...launch, ')'].map(fill).join('\n');
   values.verify = r.verify.map(fill).join('\n');
@@ -321,7 +328,7 @@ function installPanel(data, tier, pick, topo) {
       <details><summary>Requirements and model files</summary>
       <p class="caption">${recipe.note}</p>
       <div class="weights">${weights.map((link, index) =>
-        `<a href="${link.url}">${index ? 'Draft weights' : 'Model weights'} ${icon('out')}</a>`).join('')}</div></details>
+        `<a href="${!index && run.qualityV1 ? link.url + '/tree/' + run.qualityV1.weightsRevision : link.url}">${index ? 'Draft weights' : 'Model weights'} ${icon('out')}</a>`).join('')}</div></details>
       <div class="recipe">
         <div class="tabs"><div role="tablist" aria-label="Installation method for ${model.name}">${tabs.map(tab).join('')}</div>
           <button class="copy">${icon('copy')}Copy</button></div>
@@ -431,7 +438,7 @@ function modelBrowser(container, entries, onChoose) {
       return `<li class="${run.status}">
         <div><h3>${model.title}</h3>${byline(model, run)}</div>
         <div><strong>${pick.rank}</strong><p>${pick.best}</p></div>
-        ${statusBadge()}
+        <div class="match-metrics">${testScore(entry, entry.setup)}<small>${run.decode} tokens/sec</small></div>
         <div class="list-actions" role="group" aria-label="${model.title}">
           <button data-view="${index}">View results</button><button data-choose="${index}"></button>
         </div></li>`;
@@ -460,7 +467,7 @@ function modelBrowser(container, entries, onChoose) {
   find('.next').onclick = () => navigate(page + 1);
   list.onclick = event => {
     const button = event.target.closest('button');
-    if (!button) return;
+    if (!button || button.hasAttribute('data-score')) return;
     if (button.hasAttribute('data-view')) return onChoose([entries[button.dataset.view]]);
     const entry = entries[button.dataset.choose];
     if (selected.has(entry)) selected.delete(entry);
@@ -478,25 +485,56 @@ function modelBrowser(container, entries, onChoose) {
   refresh();
 }
 
-function testScore(row) {
-  const score = row.run.testSummary;
-  if (!score) return '<span class="no-score">No score yet</span>';
+function testScore(row, setup = row.setup) {
+  const {testSummary, qualityV1} = row.run;
+  if (!testSummary) return '<span class="no-score">No results yet</span>';
+  const value = qualityV1 ? qualityV1.score.toFixed(1) + ' / 100' :
+    testSummary.passed + ' of ' + testSummary.total;
+  const label = qualityV1 ? 'Answer quality' : 'Tests passed';
   return `<button class="score-button" data-score="${row.key}" aria-haspopup="dialog" aria-controls="score-dialog"
-    aria-label="${score.percent}% of tests passed by ${row.model.title} on ${row.setup}. View breakdown">
-    ${score.percent}%<span class="score-suffix"> passed</span>${icon('arrow')}</button>`;
+    aria-label="${label}, ${value} for ${row.model.title} on ${setup}. View breakdown">
+    ${value}${icon('arrow')}</button>`;
 }
 
-function showTests(row) {
+function showTests({model, setup, run}) {
   const dialog = get('#score-dialog');
-  const {percent, passed, total, suites} = row.run.testSummary;
-  get('#score-name').textContent = row.model.title;
-  get('#score-setup').textContent = row.setup;
-  get('#score-total').innerHTML = `<strong>${percent}%</strong> ${passed} of ${total} tests passed`;
-  get('#score-tests').innerHTML = Object.entries(suites).map(([name, [correct, count]]) =>
-    `<li><div>${examples[name] || name}<small>${name}</small></div>
-      <div>${correct} of ${count}<small>${(100 * correct / count).toFixed(1)}%</small></div></li>`
-  ).join('');
+  const {passed, total, suites} = run.testSummary;
+  const index = run.qualityV1;
+  get('#score-name').textContent = model.title;
+  get('#score-setup').textContent = [setup, index?.quantization || model.quantization].filter(Boolean).join(' · ');
+  get('#score-dialog .kicker').textContent = index ? 'Answer quality · v1' : 'Test results';
+  get('#score-total').innerHTML = index ?
+    `<strong>${index.score.toFixed(1)} / 100</strong>Estimated range ${index.range.join(' to ')}` :
+    `<strong>${passed} of ${total}</strong> problems solved`;
+  get('#score-tests').innerHTML = Object.keys(index?.categories || suites).map(name => {
+    const [correct, count] = suites[name];
+    const percent = 100 * correct / count;
+    const suite = index && name === 'GPQA' ? 'GPQA Diamond' : name;
+    const label = index ? index.categories[name] : '';
+    return `<li><div>${examples[name] || name}<small>${[label, suite].filter(Boolean).join(' · ')}</small></div>
+      <div>${correct} of ${count}<small>${percent.toFixed(1)}%</small></div>
+      <progress aria-label="${suite} pass rate" value="${correct}" max="${count}"></progress></li>`;
+  }).join('');
+  get('#score-note').textContent = index ?
+    'Each skill contributes 25%. The range reflects uncertainty from the questions tested. Small differences may be inconclusive.' :
+    'These counts cover only the problems tested here. We publish an answer quality score once all four skills have been tested under the same rules.';
+  get('#score-details').open = false;
+  get('#score-details div').innerHTML = `<p>${escapeHTML(model.name)} · ${escapeHTML(model.engine)}</p>
+    ${index ? `<p>Weights <code>${index.weightsRevision}</code></p><p>Fuego <code>${index.engineRevision}</code></p>
+    <p>We average the four pass rates before rounding. The approximate 95% range averages Wilson bounds adjusted for four tests.</p>` : ''}
+    ${references(run)}`;
   dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function orderBy(metric) {
+  const value = ({run}) => metric === 'quality' ? run.qualityV1?.score :
+    metric === 'firstTokenMs' ? run.firstTokenMs : Number(run.decode);
+  return (a, b) => {
+    const x = value(a), y = value(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return metric === 'firstTokenMs' ? x - y : y - x;
+  };
 }
 
 function showProgress(data) {
@@ -522,12 +560,36 @@ function showProgress(data) {
       <span>${escapeHTML(data.models[id].work || 'Testing')} on ${escapeHTML(describe(setups))}</span></li>`).join('');
 }
 
+// Numbered points share the same order and buttons as the accessible list below.
+function scatter(rows, step) {
+  if (rows.length < 2) return '<p class="caption">This view needs two setups with complete quality scores.</p>';
+  const axis = Array.from({length: 5}, (_, i) => `<span>${i * step}</span>`).join('');
+  const points = rows.map(({key, run, model, setup, tone}, i) => {
+    const {score, range} = run.qualityV1;
+    const x = 100 * Number(run.decode) / (4 * step);
+    return `<g data-score="${key}" class="tone-${tone}">
+      <title>${escapeHTML(model.title)} · ${setup} · ${score}/100 · ${run.decode} tokens/sec</title>
+      <line x1="${x}%" x2="${x}%" y1="${100-range[1]}%" y2="${100-range[0]}%"/>
+      <circle cx="${x}%" cy="${100-score}%" r="13"/>
+      <text x="${x}%" y="${100-score}%" dy=".35em">${i+1}</text></g>`;
+  }).join('');
+  return `<div class="quality-chart" aria-hidden="true">
+    <div class="quality-axis">Answer quality / 100</div>
+    <div class="quality-plane">
+      <div class="quality-y">${[100,75,50,25,0].map(n => `<span>${n}</span>`).join('')}</div>
+      <svg>${points}</svg><div class="quality-x">${axis}</div>
+    </div>
+    <div class="quality-axis">Writing speed (tokens/sec)</div>
+  </div>`;
+}
+
 // Rank only released configurations with their own measurements.
 function speedChart(data) {
   const plot = get('#speed-plot');
   const search = get('#speed-search');
   const connection = {switch: 'Switch', ring: 'Ring', unspecified: 'Link unknown'};
-  const profiles = Object.entries(data.models).flatMap(([id, model], index) => {
+  const families = [...new Set(Object.values(data.models).map(m => m.family))];
+  const profiles = Object.entries(data.models).flatMap(([id, model]) => {
     if (model.type !== 'language') return [];
     const rows = [];
     for (const tier of data.tiers) {
@@ -539,70 +601,94 @@ function speedChart(data) {
         if (run?.status !== 'ready') continue;
         const topology = tier.count === 2 && run.topology === 'ring' ? 'Direct link' : connection[run.topology];
         const setup = countLabel(tier.count) + (topology ? ' · ' + topology : '');
-        rows.push({key, model, tone: index % 3, setup, run});
+        rows.push({key, model, count: tier.count, tone: families.indexOf(model.family) % 3, setup, run});
       }
     }
     return rows;
   });
   get('#speeds').hidden = !profiles.length;
   get('nav a[href="#speeds"]').hidden = !profiles.length;
-  get('.speed-toggle').hidden = !profiles.some(({run}) => run.firstTokenMs != null);
+  get('[name=metric][value=firstTokenMs]').parentElement.hidden = !profiles.some(({run}) => run.firstTokenMs != null);
+  get('[name=metric][value=quality]').parentElement.hidden = profiles.filter(r => r.run.qualityV1).length < 2;
+  get('.speed-toggle').hidden = all('.speed-toggle label:not([hidden])').length < 2;
+  get('#scope-label').hidden = profiles.length < 2;
+  let count, topology;
   search.hidden = new Set(profiles.map(row => row.model)).size < 5;
   const dialog = get('#score-dialog');
   get('#score-close').onclick = () => dialog.close();
   dialog.onclick = event => {
     if (event.target === dialog) dialog.close();
   };
-  plot.onclick = event => {
+  get('#configurator').addEventListener('click', event => {
     const button = event.target.closest('[data-score]');
-    if (button) showTests(profiles.find(row => row.key === button.dataset.score));
-  };
+    if (!button) return;
+    const row = profiles.find(item => item.key === button.dataset.score);
+    if (row) showTests(row);
+  });
 
   function draw() {
     const metric = get('.speed-toggle input:checked').value;
     const writing = metric === 'decode';
+    const quality = metric === 'quality';
     const units = writing ? 'tokens/sec' : 'ms';
     get('#speed-guide').textContent = profiles.length === 1 ? 'One setup is ready. More results will appear as testing finishes.' :
+      quality ? 'Higher means better test results. Farther right means faster writing. Vertical lines show uncertainty. Select a result for details.' :
       writing ? 'Fastest writing first. Coding prompts can vary by setup.' :
       'Shortest wait first. Times are averages for one user.';
     // Keep the same zero-based scale across models, even when searching.
-    const values = profiles.map(({run}) => Number(run[metric]) || 0);
+    const values = profiles.map(({run}) => Number(quality ? run.decode : run[metric]) || 0);
     const max = Math.max(1, ...values);
     const magnitude = 10 ** Math.floor(Math.log10(max / 4));
     const step = [1, 2, 2.5, 5, 7.5, 10].map(n => n * magnitude).find(n => n * 4 >= max);
     const ticks = Array.from({length: 5}, (_, i) => `<span>${(step * i).toLocaleString('en-US')}</span>`).join('');
     const query = search.value.trim().toLowerCase();
-    const matches = profiles.filter(({model}) =>
-      [model.title, model.maker, model.family, model.name].join(' ').toLowerCase().includes(query));
-    const measured = matches.filter(({run}) => run[metric] != null);
-    measured.sort((a, b) => writing ? b.run.decode - a.run.decode : a.run.firstTokenMs - b.run.firstTokenMs);
-    const pending = matches.filter(({run}) => run[metric] == null);
+    const matches = profiles.filter(row => {
+      const {model, run} = row;
+      if (get('#my-setup').checked && (row.count !== count || (count > 1 && run.topology !== topology))) return false;
+      return [model.title, model.maker, model.family, model.name].join(' ').toLowerCase().includes(query);
+    });
+    if (!matches.length) {
+      plot.innerHTML = '<p class="caption">No matching results. Try another search or show all setups.</p>';
+      return;
+    }
+    const hasMetric = ({run}) => quality ? !!run.qualityV1 : run[metric] != null;
+    const measured = matches.filter(hasMetric).sort(orderBy(metric));
+    const pending = matches.filter(row => !hasMetric(row));
+    const hasIndex = matches.some(row => row.run.qualityV1);
 
-    function label({model, setup}) {
-      return `<span class="speed-label">${escapeHTML(model.title)}<span>${setup}</span></span>`;
+    function label({model, setup, run}) {
+      const variant = run.qualityV1?.quantization || model.quantization;
+      return `<span class="speed-label">${escapeHTML(model.title)}<span>${setup}${variant ? ' · ' + escapeHTML(variant) : ''}</span></span>`;
+    }
+    if (quality) {
+      plot.innerHTML = scatter(measured, step) + `<ol class="speed-results quality-list">${measured.map((row,i) =>
+        `<li class="tone-${row.tone}"><span class="dot-number">${i+1}</span>${label(row)}
+          <span>${row.run.decode} tokens/sec</span>${testScore(row)}</li>`).join('')}</ol>` +
+        (pending.length ? '<p class="caption">Setups without a full score appear in the speed views.</p>' : '');
+      return;
     }
     const bars = measured.map(row => {
       const value = Number(row.run[metric]);
       return `<li class="speed-row tone-${row.tone}">${label(row)}
         <svg class="speed-track" aria-hidden="true"><rect width="${100 * value / (step * 4)}%" height="100%" rx="3"/></svg>
-        <strong>${value.toFixed(1)} <small>${units}</small></strong>${testScore(row)}</li>`;
+        <strong>${value.toFixed(1)} <small>${units}</small></strong>${hasIndex && !row.run.qualityV1 ? '<span class="no-score">No score yet</span>' : testScore(row)}</li>`;
     }).join('');
     const chart = bars ? `<div class="speed-axis" aria-hidden="true"><div>${ticks}</div>
-        <b>${writing ? 'Writing speed' : 'Wait time'}</b><b>Tests passed</b></div>
+        <b>${writing ? 'Writing speed' : 'Wait time'}</b><b>${hasIndex ? 'Answer quality' : 'Tests passed'}</b></div>
       <ol class="speed-results" aria-label="${writing ? 'Fastest writing first' : 'Shortest wait first'}">${bars}</ol>` : '';
     const missing = pending.length ? `<details class="speed-missing">
       <summary>No timing yet (${pending.length})</summary>
       <ul>${pending.map(row => `<li>${label(row)}${testScore(row)}</li>`).join('')}</ul></details>` : '';
-    plot.innerHTML = matches.length ? chart + missing :
-      '<p class="caption">No matches. Try another model or maker.</p>';
+    plot.innerHTML = chart + missing;
   }
   get('.speed-toggle').onchange = draw;
+  get('#my-setup').onchange = draw;
   search.oninput = draw;
-  draw();
+  return (sparks, link) => { count = sparks; topology = link; draw(); };
 }
 
 function configure(data) {
-  speedChart(data);
+  const syncChart = speedChart(data);
   showProgress(data);
   const install = get('#install');
   const models = get('#comparison');
@@ -632,6 +718,7 @@ function configure(data) {
     `<button data-family="${key}" aria-pressed="false">${item.label}${item.status ? `<small>${item.status}</small>` : ''}</button>`).join('');
 
   function render(preview = []) {
+    syncChart(tier.count, topo);
     browser.hidden = back.hidden = true;
     back.onclick = null;
     browser.replaceChildren();
@@ -657,8 +744,15 @@ function configure(data) {
       const run = data.benchmarks[resultKey(pick, topo)];
       if (!released(pick, topo) || model.type !== modelType) return [];
       const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
-      return [{pick, model, run, capacity}];
+      return [{key: resultKey(pick, topo), pick, model, run, capacity, setup}];
     });
+    const sort = get('#model-sort');
+    get('#sort-label').hidden = entries.length < 2;
+    sort.querySelector('[value="quality"]').hidden = entries.filter(e => e.run.qualityV1).length < 2;
+    sort.querySelector('[value="firstTokenMs"]').hidden = entries.filter(e => e.run.firstTokenMs != null).length < 2;
+    if (sort.selectedOptions[0].hidden) sort.value = 'default';
+    if (sort.value !== 'default') entries.sort(orderBy(sort.value));
+    sort.onchange = () => { syncLink(); render(); };
     heading.textContent = !tier.picks.length ? countLabel(tier.count) : 'Models for your setup';
     if (!entries.length) {
       const pending = tier.picks.filter(p => data.models[p.model].type === modelType &&

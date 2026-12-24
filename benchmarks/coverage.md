@@ -26,13 +26,13 @@ Record engine revision, exact model and draft weight revisions, quantization, re
 
 ## Before reporting broader capability
 
-The site reports the fraction of attempted problems passed on each setup. To compare models, use identical item sets and publish coverage and uncertainty. The current short tests are a starting point. Run full suites or preselected representative samples.
+The v1 answer quality score equally weights MMLU-Pro, GPQA Diamond, LiveCodeBench and IFEval. Keep GSM8K and HumanEval separate. Only publish an index for a ready setup with complete results from the pinned protocol, recorded weights and matching engine revisions.
 
-The following additional suites are recognized by v1. Extend the evaluation harness and artifact reader together before importing new suites.
+Scored setups: none.
 
 - Collect MMLU-Pro results for muse1, muse2, muse4, deep4-switch, deep4-ring.
 - Collect IFEval results for muse1, muse2, muse4, deep4-switch, deep4-ring.
 - Collect GPQA results for muse1, muse2, muse4, deep4-switch, deep4-ring.
 - Collect LiveCodeBench results for muse1, muse2, muse4, deep4-switch, deep4-ring.
 
-For a broader index, agree on domains, fixed weights and minimum coverage before seeing results. Publish a versioned method, keep speed and parity separate, and withhold the index when a required suite is missing. Use separate task-specific measures for decision models.
+Keep speed and parity separate. Use task-specific measures for decision models.
