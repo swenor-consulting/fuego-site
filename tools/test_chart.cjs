@@ -13,7 +13,7 @@ function fixture(topology, replyMs) {
   const inputSizes = Object.fromEntries([1024, 8192, 32768].map(promptTokens =>
     [promptTokens, {fresh: {...timing, promptTokens}}]));
   return {...timing, inputSizes, topology, status: 'ready', workload: 'Test fixture',
-    qualityV1: {score: 60}, testSummary: {suites: {}}};
+    qualityV1: {score: 60}, testSummary: {suites: {}}, references: []};
 }
 data.benchmarks = {muse1: fixture('local', 10000), muse4: fixture('switch', 5000)};
 const setups = Object.values(data.benchmarks);
@@ -23,6 +23,7 @@ async function test() {
   try {
     const page = await browser.newPage({reducedMotion: 'reduce'});
     const errors = [];
+    page.setDefaultTimeout(3000);
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
     await page.route('**/*', route => {
@@ -59,6 +60,21 @@ async function test() {
       assert.equal(await page.locator('.plot-mark[data-result=muse4]').count(), 1);
       record[field] = original;
     }
+    data.benchmarks = {};
+    data.benchmarks.muse2 = fixture('switch', 7100);
+    data.benchmarks['muse2-ring'] = fixture('ring', 7100);
+    await load();
+    await page.locator('.plot-mark[data-result="muse2-ring"]').press('Enter');
+    assert.equal(await page.locator('#neighbors-list button').count(), 2);
+    await page.locator('#neighbors-list [data-result="muse2-ring"]').click();
+    assert.match(page.url(), /topo=ring/);
+    const cli = await page.locator('#install-panel-0').innerText();
+    assert.doesNotMatch(cli, /--topo/);
+    assert.match(cli, /--port 29500/);
+    assert.match(await page.locator('#install-panel-0').innerText(), /Direct 200G link/);
+    await page.locator('.open-model[data-result=muse2]').click();
+    assert.match(page.url(), /topo=switch/);
+    assert.match(await page.locator('#install-panel-0').innerText(), /200G RoCEv2 Switch/);
     assert.deepEqual(errors, []);
     console.log('Verified marker positions and incomplete results with the production CSP.');
   } finally {

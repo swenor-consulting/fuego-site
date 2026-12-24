@@ -135,14 +135,14 @@
   "topologies": {
     "switch": {
       "label": "200G RoCEv2 Switch",
-      "pair": "Attach both Sparks to the 200G switch. Verify both RDMA rails and their GID indices.",
+      "pair": "Plug both Sparks into the same 200G switch. Use the IPv4 addresses on the switch network and the corresponding RoCE devices and GID indices.",
       "group": "Connect each four-node group to a 200G RoCEv2 switch for one-hop transfers. Check the RDMA device names and GID indices on every node.",
       "title": "Through a switch",
       "explain": "Each Spark plugs into the same network switch."
     },
     "ring": {
       "label": "Switchless 200G Ring",
-      "pair": "Connect the pair directly at 200G. Check both RDMA rails and GID indices.",
+      "pair": "Connect the two Sparks directly at 200G. Use the IPv4 addresses on the direct cable and the corresponding RoCE devices and GID indices.",
       "group": "Cable each group in rank order, 0 to 1 to 2 to 3 and back to 0. Check both 200G links per Spark and match RoCE device names and GID indices.",
       "pairLabel": "Direct 200G link",
       "title": "In a ring",
@@ -156,7 +156,7 @@
       "name": "Muse-Glimmer-1.5-30B-NVFP4",
       "engine": "DFlash-2",
       "paths": "Muse-Glimmer NVFP4 and its matching DFlash-2 draft weights",
-      "args": "--model-dir /models/muse-glimmer-1.5-nvfp4 --draft-dir /models/muse-glimmer-1.5-dflash2 --max-seq 131072",
+      "args": "--model-dir /models/muse-glimmer-1.5-nvfp4 --draft-dir /models/muse-glimmer-1.5-dflash2 --max-seq 36864",
       "title": "Muse Glimmer 1.5",
       "short": "Muse",
       "family": "Muse Glimmer",
@@ -205,7 +205,8 @@
           "best": "Get suggestions as you type, review a change or ask follow-up questions without sending your code away.",
           "tradeoff": "Both Sparks work together on one model. Simultaneous requests share its speed.",
           "result": {
-            "switch": "muse2"
+            "switch": "muse2",
+            "ring": "muse2-ring"
           },
           "group": 2,
           "launch": "peer"
@@ -291,11 +292,17 @@
       "./target/release/fuego serve --tp 1 --http-bind \"$leader:8080\" {args}"
     ],
     "peer": [
-      "# Muse uses --addr for the actual peer connection on either topology.",
+      "# Set the two local RoCE device names and GID indices on each Spark.",
+      "dev0=REPLACE_DEVICE_0",
+      "dev1=REPLACE_DEVICE_1",
+      "gid0=REPLACE_GID_0",
+      "gid1=REPLACE_GID_1",
+      "if [[ \"$dev0 $dev1 $gid0 $gid1\" == *REPLACE_* ]]; then echo \"Set the RoCE devices and GID indices first\" >&2; exit 1; fi",
+      "peer=(--addr \"$leader\" --port 29500 --dev0 \"$dev0\" --gid0 \"$gid0\" --dev1 \"$dev1\" --gid1 \"$gid1\")",
       "if [[ $rank == 0 ]]; then",
-      "  ./target/release/fuego serve --tp 2 --addr \"$leader\" --topo {topo} --http-bind \"$leader:8080\" {args}",
+      "  ./target/release/fuego serve --tp 2 \"${peer[@]}\" --http-bind \"$leader:8080\" {args}",
       "else",
-      "  ./target/release/fuego tp2 --rank 1 --addr \"$leader\" --topo {topo} {args}",
+      "  ./target/release/fuego tp2 --rank 1 \"${peer[@]}\" {args}",
       "fi"
     ],
     "cluster": [

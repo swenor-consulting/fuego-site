@@ -517,11 +517,14 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
 .no-score {font-weight:450;color:var(--muted)}
 .score-button {min-height:38px;padding:0 10px;gap:5px;color:var(--fire);background:var(--selected);border-color:var(--selected-border);font-weight:650}
 .score-button .icon {width:15px;height:15px;transform:rotate(-45deg)}
-body:has(#score-dialog[open]) {overflow:hidden}
-#score-dialog {width:min(480px,92%);max-height:90dvh;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:0}
-#score-dialog::backdrop {background:#090707a8}
+body:has(dialog[open]) {overflow:hidden}
+#score-dialog,#neighbors {width:min(480px,92%);max-height:90dvh;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:0}
+#score-dialog::backdrop,#neighbors::backdrop {background:#090707a8}
+#neighbors-list {display:grid;gap:10px;margin-top:22px}
+#neighbors-list button {display:grid;text-align:left;justify-content:start;padding-block:12px}
+#neighbors-list span {font:14px var(--mono);color:var(--fire)}
 .score-panel {padding:clamp(18px,4vw,30px)}
-#score-close {float:right;width:38px;min-height:38px;padding:0;margin-left:10px}
+#score-close,#neighbors-close {float:right;width:38px;min-height:38px;padding:0;margin-left:10px}
 #score-name {font-size:26px;overflow-wrap:anywhere}
 #score-setup,#score-tests small {font-size:14px;color:var(--muted)}
 #score-total {display:flex;align-items:baseline;flex-wrap:wrap;gap:0 12px;margin:20px 0 14px}

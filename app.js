@@ -658,7 +658,8 @@ function scatter(rows, maximum, selected, matchesSetup) {
     const value = replyLabel(run.replyMs);
     const label = escapeHTML(`${model.title} · ${setup} · ${value} · ${detail} · ${limit}`);
     const x = percent(row);
-    const name = countLabel(row.tier.count);
+    const name = rows.some(other => other.tier === row.tier && other.run.topology !== run.topology) ?
+      escapeHTML(setup) : countLabel(row.tier.count);
     const title = escapeHTML(model.short || model.title);
     return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 53 ? 'to-left' : ''} ${index?.score > 75 ? 'below' : ''}"
       data-result="${key}" data-x="${x}" data-y="${100-index.score}" aria-label="${label}. View model details"
@@ -750,6 +751,9 @@ function speedChart(data, choose, compare, changeInput) {
   };
   get('.filters').hidden = new Set(profiles.map(p => p.model)).size < 5;
   const facets = modelFilters(get('#speeds .filters'), profiles, draw);
+  const neighbors = get('#neighbors');
+  get('#neighbors-close').onclick = () => neighbors.close();
+  neighbors.onclick = event => { if (event.target === neighbors) neighbors.close(); };
   const dialog = get('#score-dialog');
   get('#score-close').onclick = () => dialog.close();
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
@@ -758,6 +762,24 @@ function speedChart(data, choose, compare, changeInput) {
     if (!target) return;
     const row = profiles.find(p => p.key === (target.dataset.score || target.dataset.result));
     if (!row) return;
+    // Offer a choice if more than one real point falls within a single tap target.
+    if (target.matches('.plot-mark')) {
+      const box = target.getBoundingClientRect();
+      const nearby = all('#fire-chart .plot-mark').filter(point => {
+        const other = point.getBoundingClientRect();
+        return Math.hypot(other.x - box.x, other.y - box.y) < box.width;
+      });
+      if (nearby.length > 1) {
+        get('#neighbors-list').innerHTML = nearby.map(point => {
+          const item = profiles.find(p => p.key === point.dataset.result);
+          return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
+            <span>FIRE ${item.run.qualityV1.score} · ${replyLabel(item.run.replyMs)}</span></button>`;
+        }).join('');
+        neighbors.showModal();
+        return;
+      }
+    }
+    if (neighbors.open) neighbors.close();
     if (target.hasAttribute('data-score')) showTests(row);
     else choose(row);
   });
@@ -776,7 +798,7 @@ function speedChart(data, choose, compare, changeInput) {
     const inputs = new Set(profiles.map(row => row.run.promptTokens));
     const sample = size === 'short' ? (inputs.size === 1 && profiles[0]?.run.promptTokens ?
       `Short coding prompt (${profiles[0].run.promptTokens} tokens).` : 'Short coding prompt.') :
-      `About ${(Number(size) * .75).toLocaleString('en-US')} English words of input.`;
+      `About ${(Math.round(Number(size) * .75 / 100) * 100).toLocaleString('en-US')} English words of input.`;
     get('#input-note').textContent = sample + ' Speed Score measures the seconds to read the prompt and finish a 256-token reply.';
     const matches = (scope.checked ? available : profiles).filter(({model, pick}) => {
       const text = [model.title, model.name, model.maker, model.family, model.quantization, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();

@@ -17,7 +17,7 @@ COVERAGE = ROOT / "benchmarks/coverage.md"
 CATALOG = ROOT / "data/catalog.json"
 ENGINE = "repos/swenor-consulting/fuego"
 RUNS = {"muse1": ("muse", 1, "local"), "muse2": ("muse", 2, "switch"),
-        "muse4": ("muse", 4, "switch"), "deep4-switch": ("deep", 4, "switch"),
+        "muse2-ring": ("muse", 2, "ring"), "muse4": ("muse", 4, "switch"), "deep4-switch": ("deep", 4, "switch"),
         "deep4-ring": ("deep", 4, "ring")}
 WORKLOADS = {"code_rust": "Rust code", "code_python": "Python code", "chat_tech": "Technical chat",
              "json_struct": "JSON", "agentic_edit": "Agent edits"}
@@ -73,6 +73,12 @@ def validate_evidence(source, kinds):
 def profile(key):
     model, sparks, topology = RUNS[key]
     return {"model": model, "sparks": sparks, "topology": topology}
+
+
+def muse_profile(count, topology):
+    key = "muse2-ring" if count == "2" and topology == "ring" else "muse" + count
+    require(RUNS[key][2] == topology, "Missing or mismatched Muse connection")
+    return key
 
 
 def legacy_profile(key):
@@ -149,8 +155,7 @@ def speed_json(raw, revision=None):
     if data["model"] == "muse-glimmer-1.5-30b-nvfp4":
         match = re.fullmatch(r"tp([124])-dflash2", mode)
         require(match, "Expected Muse DFlash-2")
-        key = "muse" + match[1]
-        require(data.get("topology") == RUNS[key][2], "Missing or mismatched Muse connection")
+        key = muse_profile(match[1], data.get("topology"))
     else:
         require(data["model"] == "deepseek-v4.1-flash", "Unexpected server model")
         match = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", mode)
@@ -211,7 +216,7 @@ def eval_log(raw, revision=None):
     muse = re.fullmatch(r"tp([124])-(?:dflash2|specsched(?:-batch)?)", mode)
     deep = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", mode)
     require(muse or deep, "Unknown evaluation mode")
-    key = "muse" + muse[1] if muse else "deep4-" + deep[1]
+    key = muse_profile(muse[1], data.get("topology")) if muse else "deep4-" + deep[1]
     scores = data.get("scores", {})
     validate_counts(scores)
     for suite, field in (("gsm8k", "gsm8k_correct"), ("humaneval", "humaneval_pass")):
@@ -312,6 +317,8 @@ def validate(report):
         validate_references(ref)
     require(set(status) <= set(RUNS) and set(report["speed"]) <= set(RUNS), "Unknown profile")
     for key, (model, _, _) in RUNS.items():
+        if key == "muse2-ring" and not any(key in report.get(field, {}) for field in ("speed", "quality", "status")):
+            continue  # Compatible with registries published before the direct-link tests.
         state = status.get(key, "tuning")
         require(state in ("ready", "tuning", "planned"), "Unknown profile status")
         require(state == "planned" or key in report["speed"], "Missing speed results")
@@ -548,6 +555,8 @@ def compile_catalog(report, catalog, revision=None):
                     links.append(link)
         note = {"engine-report": "Published Fuego CLI results.", "cli": "Fuego CLI run.",
                 "sse": "Fuego SSE run on the " + run["topology"] + " topology."}[run["source"]["kind"]]
+        if key == "muse2-ring":
+            note = "Fuego SSE run on two directly connected Sparks."
         if run["topology"] == "unspecified":
             note += " The test did not specify the interconnect."
         if "measured_at" in run["source"]:

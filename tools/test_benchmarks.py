@@ -149,7 +149,7 @@ class OfficialResults(unittest.TestCase):
             self.assertEqual(set(report[section]), set(catalog["benchmarks"]))
 
     def test_no_releases(self):
-        self.report["status"] = dict.fromkeys(b.RUNS, "tuning")
+        self.report["status"] = dict.fromkeys(self.report["speed"], "tuning")
         catalog = b.compile_catalog(self.report, self.catalog)
         self.assertFalse(catalog["benchmarks"])
         public = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
@@ -158,7 +158,7 @@ class OfficialResults(unittest.TestCase):
 
     def test_muse_streaming_and_eval_identity(self):
         # Exercise the parser with a test fixture only, never write it to the registry.
-        for count, connection in [(1, "local"), (2, "switch"), (4, "switch")]:
+        for count, connection in [(1, "local"), (2, "switch"), (2, "ring"), (4, "switch")]:
             mode = f"tp{count}-dflash2"
             sample = {"timings": {"mode": mode}, "completion_tokens": 1, "decode_tps": 1}
             speed = {"model": "muse-glimmer-1.5-30b-nvfp4", "topology": connection,
@@ -169,13 +169,13 @@ class OfficialResults(unittest.TestCase):
                      "prefix_cache": {"turn2_cached_tokens": 1, "turn2_ttft_ms": 1, "speedup_x": 1}}
             quality = {"mode": mode, "topology": connection, "gsm8k_correct": 1, "gsm8k_total": 1,
                        "humaneval_pass": 1, "humaneval_total": 1, "exact_match_ar": True}
-            key = f"muse{count}"
+            key = "muse2-ring" if connection == "ring" else f"muse{count}"
             report = deepcopy(self.report)
             for parser, raw, section in [(b.speed_json, speed, "speed"), (b.eval_log, quality, "quality")]:
                 parsed, run = parser(json.dumps(raw).encode())
                 self.assertEqual(parsed, key)
                 report[section][key] = run
-                for wrong in ("ring", None):
+                for wrong in (("local" if count == 2 else "ring"), None):
                     with self.assertRaises(ValueError):
                         parser(json.dumps({**raw, "topology": wrong}).encode())
             report["status"][key] = "ready"
@@ -183,6 +183,17 @@ class OfficialResults(unittest.TestCase):
             self.assertEqual((result["topology"], result["firstTokenMs"], result["workload"]),
                              (connection, None, "Rust code"))
             self.assertTrue(result["exact"])
+
+    def test_direct_link_cannot_borrow_switch_results(self):
+        for section in ("speed", "quality"):
+            self.report[section]["muse2-ring"] = deepcopy(self.report[section]["muse2"])
+        self.report["status"]["muse2-ring"] = "tuning"
+        with self.assertRaisesRegex(ValueError, "Mismatched hardware"):
+            b.validate(self.report)
+        for section in ("speed", "quality"):
+            self.report[section]["muse2-ring"]["topology"] = "ring"
+        with self.assertRaisesRegex(ValueError, "Wrong profile artifact"):
+            b.validate(self.report)
 
     def test_index_protocol_and_weights(self):
         meta = {"protocol_sha256": "a"*64, "weights_revision": "b"*40, "quantization": "NVFP4"}

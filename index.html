@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=16">
-  <script src="app.js?v=16" defer></script>
+  <link rel="stylesheet" href="styles.css?v=17">
+  <script src="app.js?v=17" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -130,6 +130,13 @@
           <p id="input-note" role="status"></p>
           <div id="fire-chart" hidden></div>
           <div id="speed-plot"></div>
+          <dialog id="neighbors" aria-labelledby="neighbors-title">
+            <div class="score-panel">
+              <button id="neighbors-close" aria-label="Close model choices"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+              <h3 id="neighbors-title">Choose a setup</h3>
+              <div id="neighbors-list"></div>
+            </div>
+          </dialog>
           <dialog id="score-dialog" aria-labelledby="score-name" aria-describedby="score-setup score-total">
             <div class="score-panel">
               <button type="button" id="score-close" aria-label="Close test results" autofocus>
