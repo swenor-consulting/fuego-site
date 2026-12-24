@@ -17,8 +17,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=6">
-  <script src="app.js?v=6" defer></script>
+  <link rel="stylesheet" href="styles.css?v=7">
+  <script src="app.js?v=7" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -54,6 +54,7 @@
       <nav id="links" aria-label="Main">
         <a href="#configurator">Your Sparks</a>
         <a href="#models">Models</a>
+        <a href="#speeds">Speed chart</a>
         <a href="#method">How we test</a>
         <a href="#architecture">Inside Fuego</a>
       </nav>
@@ -106,6 +107,20 @@
           <div id="browser" hidden></div>
           <button id="back-list" hidden>Back to all models</button>
           <div id="comparison"></div>
+        </section>
+        <section id="speeds" aria-labelledby="speeds-title">
+          <div class="speed-heading">
+            <h2 id="speeds-title">Speed by Spark count</h2>
+            <fieldset class="speed-toggle">
+              <legend class="sr">Measurement to compare</legend>
+              <label><input type="radio" name="metric" value="decode" checked>Writing speed</label>
+              <label><input type="radio" name="metric" value="firstTokenMs">Time to first text</label>
+            </fieldset>
+          </div>
+          <p id="speed-guide" role="status"></p>
+          <input id="speed-search" type="search" placeholder="Find a model or maker" aria-label="Filter chart by model or maker" hidden>
+          <div id="speed-plot"></div>
+          <p class="speed-footnote">All tested language models appear here, regardless of your selection above. <a href="#method">How we test</a></p>
         </section>
         <section id="install" aria-labelledby="install-title" hidden></section>
       </section>

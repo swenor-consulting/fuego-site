@@ -22,6 +22,15 @@ class OfficialResults(unittest.TestCase):
             if key not in self.report["quality"]:
                 self.assertFalse(item["quality"])
 
+    def test_chart_covers_published_profiles_once(self):
+        profiles = []
+        for tier in self.catalog["tiers"]:
+            for pick in tier["picks"]:
+                result = pick["result"]
+                keys = [result] if isinstance(result, str) else result.values()
+                profiles.extend(key for key in keys if key in self.catalog["benchmarks"])
+        self.assertCountEqual(profiles, self.catalog["benchmarks"].keys())
+
     def test_model_card_and_first_reply(self):
         compiled = b.compile_catalog(self.report, self.catalog)["benchmarks"]
         for key, result in compiled.items():

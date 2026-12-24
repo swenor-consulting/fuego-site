@@ -8,6 +8,8 @@ Run `python3 -m http.server 8080 --bind 127.0.0.1` from the root and open <http:
 
 The comparison links to each publisher's model card. The first reply time uses only the mean time to first token with one active request. Missing timings stay unreported. Writing speed uses measured coding rates to estimate playback time for a common local code sample. The original test prompts differ. Word counts are rough English equivalents of each recipe's context limit. Quality counts come directly from published evaluations. A missing score never counts as a failure.
 
+The [speed chart](https://enfuego.dev/#speeds) uses the same measured values as the model comparison. It includes all published language model profiles across Spark counts. A test without a recorded connection appears once. The chart keeps the same scale across models when filtering and adds search once five models are available.
+
 ## Adding models
 
 Keep a stable model ID in `data/catalog.json`. Use `type` for language or decision, `maker` for the publisher and `family` for related versions. Optional `tags` add search terms. Each tier pick names the launch template, use case, tradeoff and benchmark profile for each supported connection. Match profiles to the engine registry in `tools/benchmarks.py` and add a verified artifact reader for any new test format. The importer rejects cross-model or cross-connection results.

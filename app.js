@@ -485,7 +485,69 @@ function modelBrowser(container, entries, onChoose) {
   refresh();
 }
 
+// Each published profile appears once, including tests without a recorded connection.
+function speedChart(data) {
+  const plot = get('#speed-plot');
+  const search = get('#speed-search');
+  const groups = Object.entries(data.models).flatMap(([id, model]) => {
+    if (model.type !== 'language') return [];
+    const rows = [];
+    for (const tier of data.tiers) {
+      const pick = tier.picks.find(p => p.model === id);
+      if (!pick) continue;
+      const keys = typeof pick.result === 'string' ? [pick.result] : Object.values(pick.result);
+      for (const key of new Set(keys)) {
+        const run = data.benchmarks[key];
+        if (run) rows.push({count: tier.count, run});
+      }
+    }
+    return rows.length ? [{model, rows}] : [];
+  });
+  get('#speeds').hidden = !groups.length;
+  search.hidden = groups.length < 5;
+  const connection = {switch: 'Switch', ring: 'Ring', unspecified: 'Link unknown'};
+
+  function draw() {
+    const metric = get('.speed-toggle input:checked').value;
+    const writing = metric === 'decode';
+    const units = writing ? 'tokens/sec' : 'ms';
+    get('#speed-guide').textContent = writing ?
+      'Longer bars mean faster writing. The models wrote code using different prompts.' :
+      'Shorter bars mean less waiting. We measured the average time for a reply to start with one user.';
+    // Keep the same zero-based scale across models, even when searching.
+    const values = groups.flatMap(group => group.rows.map(({run}) => Number(run[metric]) || 0));
+    const max = Math.max(1, ...values);
+    const magnitude = 10 ** Math.floor(Math.log10(max / 4));
+    const step = [1, 2, 2.5, 5, 7.5, 10].map(n => n * magnitude).find(n => n * 4 >= max);
+    const ticks = Array.from({length: 5}, (_, i) => `<span>${(step * i).toLocaleString('en-US')}</span>`).join('');
+    const query = search.value.trim().toLowerCase();
+    const sections = groups.map(({model, rows}, index) => {
+      if (![model.title, model.maker, model.family, model.name].join(' ').toLowerCase().includes(query)) return '';
+      const bars = rows.map(({count, run}) => {
+        const value = run[metric];
+        const topology = count === 2 && run.topology === 'ring' ? 'Direct link' : connection[run.topology];
+        const label = countLabel(count) + (topology ? ` <span>· ${topology}</span>` : '');
+        const bar = value == null ? '' : `<rect width="${100 * value / (step * 4)}%" height="100%" rx="3"/>`;
+        const result = value == null ? '<span class="pending">No timing yet</span>' :
+          `<strong>${Number(value).toFixed(1)} <small>${units}</small></strong>`;
+        return `<li class="speed-row"><span>${label}</span>
+          <svg class="speed-track" aria-hidden="true">${bar}</svg>${result}</li>`;
+      }).join('');
+      return `<section class="speed-group tone-${index % 3}">
+        <h3>${escapeHTML(model.title)} <span>${escapeHTML(model.maker)}</span></h3>
+        <ul>${bars}</ul></section>`;
+    }).join('');
+    plot.innerHTML = sections ?
+      `<div class="speed-axis" aria-hidden="true"><div>${ticks}</div></div>${sections}` :
+      '<p class="caption">No matches. Try another model or maker.</p>';
+  }
+  get('.speed-toggle').onchange = draw;
+  search.oninput = draw;
+  draw();
+}
+
 function configure(data) {
+  speedChart(data);
   const install = get('#install');
   const models = get('#comparison');
   const browser = get('#browser');
