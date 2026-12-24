@@ -274,8 +274,29 @@ def verify_artifacts(report, revision):
                     require(run.get(field) == value, f"Artifact mismatch in {key} {field}")
 
 
+def validate_catalog(catalog):
+    """Guard against a recipe accidentally showing another model's measurements."""
+    for key, model in catalog["models"].items():
+        require(re.fullmatch(r"[a-z0-9_-]+", key) and model["type"] in catalog["types"], "Invalid model ID or type")
+        for field in ("title", "short", "maker", "family"):
+            require(isinstance(model[field], str) and model[field].strip(), f"Missing {key} {field}")
+        require(re.search(r"--max-seq [1-9][0-9]*\b", model["args"]), f"Missing context limit for {key}")
+    for tier in catalog["tiers"]:
+        seen = set()
+        for pick in tier["picks"]:
+            key = pick["model"]
+            require(key in catalog["models"] and key not in seen, "Unknown or duplicate model in tier")
+            seen.add(key)
+            require(isinstance(catalog["install"].get(pick["launch"]), list), "Missing launch recipe")
+            result = pick["result"]
+            mappings = {"local" if tier["count"] == 1 else "unspecified": result} if isinstance(result, str) else result
+            for topology, run in mappings.items():
+                require(RUNS.get(run) == (key, tier["count"], topology), f"Wrong benchmark profile for {key}")
+
+
 def compile_catalog(report, catalog, revision=None):
     validate(report)
+    validate_catalog(catalog)
     results = {}
     for key, run in report["speed"].items():
         workload = "code_rust" if run["model"] == "deep" else "coding"
@@ -320,7 +341,8 @@ def compile_catalog(report, catalog, revision=None):
         if "measured_at" in run["source"]:
             note += " Measured " + run["source"]["measured_at"][:10] + " UTC."
         exact = (quality or {}).get("exact_match_ar", run.get("exact"))
-        results[key] = {"status": state, "references": links, "note": note, "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
+        results[key] = {"status": state, "references": links, "note": note, "topology": run["topology"],
+                        "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
                         "metrics": metrics, "exact": exact, "quality": scores}
     require(results, "No usable profiles")
     catalog["benchmarks"] = results

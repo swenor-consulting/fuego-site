@@ -32,43 +32,6 @@ function references(run) {
     <small>Engine files require GitHub repository access. Test records are public.</small></div>`;
 }
 
-function measurements(data) {
-  const select = get('#profile');
-  const samples = [];
-  for (const tier of data.tiers) {
-    for (const pick of tier.picks) {
-      const variants = typeof pick.result === 'string' ? [[null, pick.result]] : Object.entries(pick.result);
-      for (const [topo, key] of variants) {
-        if (!data.benchmarks[key]) continue;
-        const label = data.models[pick.model].name + ' / ' + countLabel(tier.count)
-          + (topo ? ' / ' + (topo === 'ring' ? 'Ring' : 'Switch') : '');
-        select.add(new Option(label, key));
-        const link = '#sparks=' + tier.count + (topo ? '&topo=' + topo : '') + '&model=' + pick.model;
-        samples.push({label, key, link});
-      }
-    }
-  }
-
-  function show(key) {
-    const run = data.benchmarks[key];
-    select.value = key;
-    let link = samples.find(item => item.key === key).link;
-    if (key === 'muse2' && get('input[name="topology"]:checked')?.value === 'ring') link += '&topo=ring';
-    const quality = Object.keys(run.quality).length ? metricList(run.quality) :
-      '<p class="caption">No quality scores reported for this configuration yet.</p>';
-    get('#runs').innerHTML = `<div class="report">
-      <article><h3>Speed</h3>${metricList({[run.workload]: run.decode + ' tok/s', ...run.metrics})}</article>
-      <article><h3>Quality</h3>${quality}
-        ${run.exact ? `<p class="parity">${icon('check')} Exact greedy parity</p>` : ''}
-      </article></div>
-      <p class="caption">${run.note}</p>${references(run)}
-      <a class="text-link" href="${link}">Get this recipe ${icon('arrow')}</a>`;
-  }
-  select.onchange = () => show(select.value);
-  show(select.value);
-  return {samples, show};
-}
-
 // The sample is local. Token boundaries are approximate and no model runs in the browser.
 const rust = `use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -124,75 +87,138 @@ function highlight(s) {
     .replace(/\b([A-Z]\w*|usize|f64)\b/g, '<i>$1</i>');
 }
 
-function playback({benchmarks}, samples) {
-  const select = get('#sample');
-  const toggle = get('#toggle');
-  const output = get('.lane pre');
-  const bar = get('.lane progress');
-  let speed;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let running = !reduced.matches, visible = false, complete = false;
-  let elapsed = 0, previous = 0, frame;
-  samples.forEach(({label, key}) => select.add(new Option(label, key)));
-  bar.max = tokens.length;
-  function paint() {
-    const end = Math.min(tokens.length, Math.floor(elapsed * speed));
-    complete = end === tokens.length;
-    if (bar.value === end && end > 0) return;
-    bar.value = end;
-    output.innerHTML = highlight(tokens.slice(0, end).join(''));
-    output.scrollTop = output.scrollHeight;
-  }
-  function tick(now) {
+// Name the task in the comparison. Keep suite identifiers in the technical results.
+const examples = {
+  GSM8K: 'Math problems solved',
+  HumanEval: 'Coding exercises passed',
+  'MMLU-Pro': 'Knowledge questions answered correctly',
+  IFEval: 'Instructions followed',
+  GPQA: 'Science questions answered correctly',
+  LiveCodeBench: 'Programming challenges passed'
+};
+
+function statusBadge(run) {
+  const ready = run.status === 'ready';
+  return `<span class="state">${icon(ready ? 'verified' : 'adjust')}${ready ? 'Ready' : 'In testing'}</span>`;
+}
+
+function byline(model) {
+  return `<span class="byline">By ${escapeHTML(model.maker)}<span> · ${escapeHTML(model.family)} family</span></span>`;
+}
+
+function comparison(entries, setup) {
+  const missing = '<span class="pending">No score yet</span>';
+  const speedNote = entries.length > 1 ? 'The models were tested with different coding prompts. Sample times are estimates.' :
+    'The sample time is an estimate based on a coding test. Actual replies vary by task.';
+  const cells = (tag, render) => entries.map(entry =>
+    `<${tag} class="${entry.run.status}"${tag === 'th' ? ' scope="col"' : ''}>${render(entry)}</${tag}>`
+  ).join('');
+  const row = (label, render, note = '', className = '') =>
+    `<tr class="${className}"><th scope="row">${label}${note ? `<small>${note}</small>` : ''}</th>${cells('td', render)}</tr>`;
+  const suites = [...new Set(entries.flatMap(({run}) => Object.keys(run.quality)))];
+  const qualityRows = suites.map(suite => row(examples[suite] || suite, ({run}) => {
+    const score = run.quality[suite];
+    if (!score) return missing;
+    const [passed, total] = score.split(' ')[0].split('/');
+    return `<strong class="number">${passed} <small>of ${total}</small></strong>`;
+  })).join('');
+  const columns = cells('th', ({model, run}) => {
+    const ready = run.status === 'ready';
+    const reason = ready ? 'Speed and quality tested' :
+      Object.keys(run.quality).length ? 'Still being optimized' : 'Quality tests pending';
+    return `${statusBadge(run)}
+      <span class="status-note">${reason}</span>
+      <span class="model-title">${model.title}</span>${byline(model)}`;
+  });
+  const details = entries.map(({model, run, pick, capacity}) => {
+    const metrics = {[run.workload]: run.decode + ' tok/s', ...run.metrics, ...run.quality};
+    return `<article>
+      <h3>${model.title}</h3>
+      ${byline(model)}<code>${model.name} · ${model.engine}</code>
+      <p>${pick.tradeoff} The recipe sets a ${capacity.toLocaleString('en-US')}-token context.</p>
+      ${metricList(metrics)}
+      ${run.exact ? `<p class="parity">${icon('check')} Exact greedy parity on the tested prompts</p>` : ''}
+      <p>${run.note}</p>${references(run)}
+    </article>`;
+  }).join('');
+  return `<table class="comparison ${entries.length === 1 ? 'solo' : 'multiple'}">
+    <caption class="sr">Models for ${setup}</caption>
+    <thead><tr><th scope="col"><span class="setup-label">Your setup</span><span class="setup">${setup}</span></th>${columns}</tr></thead>
+    <tbody>
+      ${row('Best for', ({pick}) => `<strong class="purpose">${pick.rank}</strong><p>${pick.best}</p>`, '', 'use')}
+      ${row('Time to write code', ({run}) => `<strong class="number">${(tokens.length / Number(run.decode)).toFixed(1)} <small>seconds</small></strong>
+        <span class="rate">${run.decode} tokens/sec</span>
+        ${run.topology === 'unspecified' ? '<span class="rate-note">The test did not record the connection type.</span>' : ''}`,
+        'Estimated time for the sample after the first text appears.', 'timing')}
+      ${row('How much fits in one chat', ({capacity}) => `<strong class="number">${(Math.round(capacity * .75 / 1000) * 1000).toLocaleString('en-US')} <small>words</small></strong>`,
+        'Approximate limit for files, messages and replies in English.')}
+      ${qualityRows || row('Answer quality', () => missing, 'We publish results after testing this setup.')}
+      ${row('Installation', ({pick, model}) => `<button class="primary" data-model="${pick.model}" aria-controls="install" aria-expanded="false">Set up ${model.short} ${icon('arrow')}</button>`, '', 'setup-actions')}
+    </tbody>
+  </table>
+  <p class="comparison-note">${speedNote} <a href="#method">How we test</a></p>
+  <details id="technical">
+    <summary>Technical details, benchmarks and sources</summary>
+    <div class="test-data">${details}</div>
+  </details>`;
+}
+
+function bindPlayback(entries) {
+  const target = get('.timing th');
+  target.insertAdjacentHTML('beforeend', `<button class="watch" aria-expanded="false" aria-controls="streams">${icon('play')}Watch sample</button>`);
+  get('.timing').insertAdjacentHTML('afterend', `<tr id="streams" hidden>
+    <th scope="row">Code sample<div class="controls">
+      <button class="pause" aria-label="Pause">${icon('pause')}</button>
+      <button class="restart" aria-label="Replay">${icon('replay')}</button></div></th>
+    ${entries.map(({model}) => `<td><div class="lane"><progress aria-label="${model.title} playback"></progress><pre aria-hidden="true"></pre></div></td>`).join('')}
+  </tr>`);
+  const streams = get('#streams');
+  const watch = get('.watch');
+  const pause = get('.pause');
+  const lanes = all('.lane').map((element, i) => ({
+    output: element.querySelector('pre'), bar: element.querySelector('progress'),
+    speed: Number(entries[i].run.decode)
+  }));
+  let elapsed = 0, previous = 0, frame = 0, finished = false;
+  function paint(now) {
+    if (!streams.isConnected || streams.hidden) return;
     if (previous) elapsed += (now - previous) / 1000;
     previous = now;
-    paint();
-    if (complete) {
-      running = false;
-      get('#play-state').textContent = 'Playback complete.';
-      sync();
-    } else frame = requestAnimationFrame(tick);
+    finished = true;
+    for (const {output, bar, speed} of lanes) {
+      const end = Math.min(tokens.length, Math.floor(elapsed * speed));
+      if (end !== tokens.length) finished = false;
+      if (end && end === bar.value) continue;
+      bar.max = tokens.length;
+      bar.value = end;
+      output.innerHTML = highlight(tokens.slice(0, end).join(''));
+      output.scrollTop = output.scrollHeight;
+    }
+    if (finished) stop();
+    else frame = requestAnimationFrame(paint);
   }
-  function sync() {
+  function stop() {
     cancelAnimationFrame(frame);
-    previous = 0;
-    toggle.innerHTML = icon(running ? 'pause' : 'play');
-    toggle.title = running ? 'Pause' : complete ? 'Play again' : 'Play';
-    toggle.setAttribute('aria-label', toggle.title);
-    if (running && visible && !document.hidden) frame = requestAnimationFrame(tick);
+    frame = previous = 0;
+    pause.innerHTML = icon('play');
+    pause.setAttribute('aria-label', finished ? 'Play again' : 'Resume');
   }
-  function reset(start) {
-    const run = benchmarks[select.value];
-    speed = Number(run.decode);
-    get('.lane h3 span').textContent = run.decode + ' tok/s';
-    get('#play-note').textContent = 'Simulated Rust output at the measured ' + run.workload +
-      ' decode rate. Token boundaries are approximate.';
-    get('#play-state').textContent = start ? 'Playing sample.' : 'Playback complete.';
-    running = start;
-    elapsed = start ? 0 : Infinity;
-    paint();
-    sync();
+  function play(restart) {
+    stop();
+    if (restart || finished) elapsed = 0;
+    pause.innerHTML = icon('pause');
+    pause.setAttribute('aria-label', 'Pause');
+    frame = requestAnimationFrame(paint);
   }
-  toggle.onclick = () => {
-    if (complete) return reset(true);
-    running = !running;
-    get('#play-state').textContent = running ? 'Playing.' : 'Paused.';
-    sync();
+  watch.onclick = () => {
+    streams.hidden = !streams.hidden;
+    watch.setAttribute('aria-expanded', !streams.hidden);
+    watch.innerHTML = streams.hidden ? icon('play') + 'Watch sample' : 'Hide sample';
+    if (streams.hidden) stop();
+    else play(true);
   };
-  get('#restart').onclick = () => reset(true);
-  select.onchange = () => reset(!reduced.matches);
-  reduced.onchange = () => reset(!reduced.matches);
-  document.addEventListener('visibilitychange', sync);
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    sync();
-  }, {threshold: 0.15}).observe(get('.stream'));
-  reset(running);
-  return key => {
-    if (select.value === key) return;
-    select.value = key;
-    reset(!reduced.matches);
-  };
+  pause.onclick = () => frame ? stop() : play(false);
+  get('.restart').onclick = () => play(true);
 }
 
 function recipes(data, tier, pick, topo) {
@@ -209,7 +235,7 @@ function recipes(data, tier, pick, topo) {
   };
   const fill = line => line.replace(/(?<!\$)\{(\w+)\}/g, (_, key) => values[key]);
   values.prerequisites = fill(r.prerequisites);
-  const launch = group === 1 ? r.local : group === 2 ? r.peer : pick.model === 'muse' ? r.muse4 : r.cluster;
+  const launch = r[pick.launch];
   values.commands = [...r.build, ...(group > 1 ? r.mapping : []), ...launch, ')'].map(fill).join('\n');
   values.verify = r.verify.map(fill).join('\n');
   return {
@@ -221,39 +247,24 @@ function recipes(data, tier, pick, topo) {
   };
 }
 
-function modelCard(data, pick, topo) {
-  const model = data.models[pick.model];
-  const run = data.benchmarks[resultKey(pick, topo)];
-  return `<article class="model">
-    <div class="rank">${pick.rank}<span class="${run.status}">${run.status}</span></div><h3>${model.name}</h3>
-    <p>${pick.best}</p><p class="caption">${pick.tradeoff}</p>
-    <div class="pick-actions">
-      <button class="primary" data-model="${pick.model}" aria-controls="install" aria-expanded="false">Get recipe ${icon('arrow')}</button>
-      <a href="#benchmarks" data-report="${pick.model}">Speed and quality ${icon('arrow')}</a>
-    </div>
-    <div class="rate">${run.workload} · ${run.decode} tok/s</div>
-    ${Object.keys(run.quality).length ? `<div class="scores">${Object.entries(run.quality).map(([name, score]) =>
-      `<span>${name} ${score}</span>`).join('')}</div>` : ''}
-  </article>`;
-}
-
 function installPanel(data, tier, pick, topo) {
   const model = data.models[pick.model];
   const recipe = recipes(data, tier, pick, topo);
   const run = data.benchmarks[resultKey(pick, topo)];
   const id = 'install';
-  const tabs = ['Agent install prompt', 'Manual CLI recipe'];
+  const tabs = ['Ask an AI assistant', 'Terminal commands'];
   const tab = (label, n) => `<button role="tab" id="${id}-tab-${n}" aria-controls="${id}-panel-${n}" aria-selected="${n === 0}" tabindex="${n ? -1 : 0}">${label}</button>`;
   const panel = (value, n) => `<pre id="${id}-panel-${n}" tabindex="0" role="tabpanel" aria-labelledby="${id}-tab-${n}" ${n ? 'hidden' : ''}><code>${escapeHTML(value)}</code></pre>`;
   const connection = tier.count === 1 ? 'Local' : networkName(data.topologies[topo], tier.count);
   const weights = run.references.filter(link => link.url.startsWith('https://huggingface.co/'));
   return `<div class="kicker">03 / Installation</div>
-      <h2 id="install-title" tabindex="-1">Copy your recipe</h2>
-      <p class="context">${model.name} · ${model.engine} · ${countLabel(tier.count)} · ${connection}</p>
-      <p class="caption">${run.status === 'ready' ? 'Ready.' : 'Tuning. This recipe is still under evaluation.'} Paste the prompt into Claude Code, Codex or OpenCode, or use the Bash recipe.</p>
+      <h2 id="install-title" tabindex="-1">Set up ${model.title}</h2>
+      <p class="context">${countLabel(tier.count)} · ${connection} · ${run.status === 'ready' ? 'Ready' : 'In testing'}</p>
+      <p class="intro-help">You’ll need access to the Fuego repository and the model files. Copy the instructions into Claude Code, Codex or OpenCode on your Spark, or use the terminal commands.</p>
+      <details><summary>Requirements and model files</summary>
       <p class="caption">${recipe.note}</p>
       <div class="weights">${weights.map((link, index) =>
-        `<a href="${link.url}">${index ? 'Draft weights' : 'Model weights'} ${icon('out')}</a>`).join('')}</div>
+        `<a href="${link.url}">${index ? 'Draft weights' : 'Model weights'} ${icon('out')}</a>`).join('')}</div></details>
       <div class="recipe">
         <div class="tabs"><div role="tablist" aria-label="Installation method for ${model.name}">${tabs.map(tab).join('')}</div>
           <button class="copy">${icon('copy')}Copy</button></div>
@@ -269,7 +280,7 @@ function installPanel(data, tier, pick, topo) {
         </div>
         <span role="status" class="notice"></span>
       </div>
-      ${references(run)}`;
+      <a class="text-link" href="#models">Back to models ${icon('arrow')}</a>`;
 }
 
 function activateTab(active) {
@@ -306,55 +317,216 @@ async function copy(button) {
   }, 3000);
 }
 
-function configure(data, selectResult) {
+// For larger catalogs, keep the shortlist independent of filtering and pagination.
+function modelBrowser(container, entries, onChoose) {
+  const pageSize = 6;
+  const selected = new Set();
+  let page = 0;
+  const facet = (key, label, plural) => {
+    const values = [...new Set(entries.map(({model}) => model[key]).filter(Boolean))].sort();
+    if (values.length < 2) return '';
+    return `<select aria-label="Filter by ${label}" data-facet="${key}"><option value="">All ${plural}</option>
+      ${values.map(value => `<option>${escapeHTML(value)}</option>`).join('')}</select>`;
+  };
+  container.innerHTML = `<div class="filters">
+      <input type="search" aria-label="Search models" placeholder="Search models or tasks">
+      ${facet('maker', 'maker', 'makers')}${facet('family', 'model family', 'families')}
+      <select aria-label="Filter by status" data-facet="status">
+        <option value="">All statuses</option><option value="ready">Ready</option><option value="tuning">In testing</option>
+      </select>
+    </div>
+    <div class="list-bar"><p tabindex="-1" role="status"></p><button class="reset">Clear filters</button></div>
+    <ul class="matches"></ul>
+    <div class="pages"><button class="previous">Previous</button><span></span><button class="next">Next</button></div>
+    <div class="shortlist" hidden><div></div><button class="primary"></button></div>`;
+  const find = selector => container.querySelector(selector);
+  const search = find('input');
+  const facets = [...container.querySelectorAll('select')];
+  const summary = find('[role=status]');
+  const list = find('.matches');
+  const tray = find('.shortlist');
+  function syncSelection() {
+    for (const button of list.querySelectorAll('[data-choose]')) {
+      const checked = selected.has(entries[button.dataset.choose]);
+      button.setAttribute('aria-pressed', checked);
+      button.disabled = !checked && selected.size === 2;
+      button.innerHTML = checked ? icon('check') + 'Selected' : 'Compare';
+    }
+    tray.hidden = !selected.size;
+    tray.firstElementChild.innerHTML = [...selected].map(({model}, index) =>
+      `<button data-remove="${index}"><span class="sr">Remove </span>${model.title} <span aria-hidden="true">×</span></button>`).join('');
+    tray.lastElementChild.textContent = selected.size === 2 ? 'Compare 2 models' : 'View results';
+  }
+  function refresh() {
+    const words = search.value.toLowerCase().trim().split(/\s+/);
+    const matches = entries.filter(({model, pick, run}) => {
+      const text = [model.title, model.name, model.maker, model.family, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();
+      return words.every(word => text.includes(word)) && facets.every(item => {
+        const key = item.dataset.facet;
+        return !item.value || item.value === (key === 'status' ? run.status : model[key]);
+      });
+    });
+    const start = page * pageSize;
+    const pages = Math.ceil(matches.length / pageSize);
+    summary.textContent = matches.length ? `${matches.length} ${matches.length === 1 ? 'model' : 'models'} for your setup` :
+      'No matches. Try a different search or clear the filters.';
+    find('.reset').hidden = !search.value && !facets.some(item => item.value);
+    list.innerHTML = matches.slice(start, start + pageSize).map(entry => {
+      const {model, pick, run} = entry;
+      const index = entries.indexOf(entry);
+      return `<li class="${run.status}">
+        <div><h3>${model.title}</h3>${byline(model)}</div>
+        <div><strong>${pick.rank}</strong><p>${pick.best}</p></div>
+        ${statusBadge(run)}
+        <div class="list-actions" role="group" aria-label="${model.title}">
+          <button data-view="${index}">View results</button><button data-choose="${index}"></button>
+        </div></li>`;
+    }).join('');
+    find('.pages').hidden = pages < 2;
+    find('.pages span').textContent = `Page ${page + 1} of ${pages}`;
+    find('.previous').disabled = !page;
+    find('.next').disabled = page + 1 >= pages;
+    syncSelection();
+  }
+  function navigate(next) {
+    page = next;
+    refresh();
+    summary.focus({preventScroll:true});
+    summary.scrollIntoView();
+  }
+  search.oninput = () => { page = 0; refresh(); };
+  facets.forEach(item => item.onchange = search.oninput);
+  find('.reset').onclick = () => {
+    search.value = '';
+    facets.forEach(item => item.value = '');
+    search.oninput();
+    search.focus();
+  };
+  find('.previous').onclick = () => navigate(page - 1);
+  find('.next').onclick = () => navigate(page + 1);
+  list.onclick = event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.hasAttribute('data-view')) return onChoose([entries[button.dataset.view]]);
+    const entry = entries[button.dataset.choose];
+    if (selected.has(entry)) selected.delete(entry);
+    else if (selected.size < 2) selected.add(entry);
+    syncSelection();
+  };
+  tray.firstElementChild.onclick = event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    selected.delete([...selected][button.dataset.remove]);
+    syncSelection();
+    (tray.hidden ? search : tray.firstElementChild.firstElementChild).focus();
+  };
+  tray.lastElementChild.onclick = () => onChoose([...selected]);
+  refresh();
+}
+
+function configure(data) {
   const install = get('#install');
-  const models = get('#models');
-  const tiers = get('#tiers');
+  const models = get('#comparison');
+  const browser = get('#browser');
+  const back = get('#back-list');
+  const heading = get('#models-title');
   const network = get('#topologies');
+  const types = get('#families');
   const parameters = () => new URLSearchParams(location.hash.slice(1));
   const hashTier = () => data.tiers.find(t => parameters().get('sparks') === String(t.count));
-  let tier = data.tiers[0], topo = 'switch';
-  function syncLink(pick) {
+  let tier = data.tiers[0], topo = 'switch', modelType = 'language';
+  function syncLink(pick, compare = []) {
     const next = new URLSearchParams({sparks: tier.count});
     if (tier.count > 1 && tier.picks.length && (topo === 'ring' || pick)) next.set('topo', topo);
+    if (modelType !== 'language' && tier.picks.length) next.set('type', modelType);
     if (pick) next.set('model', pick.model);
+    else if (compare.length) next.set('compare', compare.map(entry => entry.pick.model).join(','));
     history.replaceState(null, '', '#' + next);
   }
 
-  tiers.innerHTML = data.tiers.map(t => `<label><input type="radio" name="sparks" value="${t.count}">
+  get('#tiers').innerHTML = data.tiers.map(t => `<label><input type="radio" name="sparks" value="${t.count}">
     ${icon('spark')}<strong>${countLabel(t.count)}</strong><span>${t.status || t.memory}</span></label>`).join('');
-  function render() {
+  types.innerHTML = Object.entries(data.types).map(([key, item]) =>
+    `<button data-family="${key}" aria-pressed="false">${item.label}${item.status ? `<small>${item.status}</small>` : ''}</button>`).join('');
+
+  function render(preview = []) {
+    browser.hidden = back.hidden = true;
+    back.onclick = null;
+    browser.replaceChildren();
+    models.hidden = false;
     install.hidden = true;
     install.replaceChildren();
+    const pair = tier.count === 2;
     if (network.dataset.count !== String(tier.count)) {
       network.dataset.count = tier.count;
       network.innerHTML = Object.entries(data.topologies).map(([key, t]) => `<label>
-      <input type="radio" name="topology" value="${key}">${icon('link')}${networkName(t, tier.count)}</label>`).join('');
+        <input type="radio" name="topology" value="${key}">${icon('link')}${pair && t.pairTitle || t.title}</label>`).join('');
     }
     get(`input[name="sparks"][value="${tier.count}"]`).checked = true;
     get(`input[name="topology"][value="${topo}"]`).checked = true;
+    const connection = data.topologies[topo];
     get('#network').hidden = tier.count === 1 || !tier.picks.length;
-    if (!tier.picks.length) {
-      get('#hardware').textContent = '';
-      models.innerHTML = `<article class="model planned"><h3>${countLabel(tier.count)} · ${tier.status}</h3></article>`;
-      get('#selection').textContent = countLabel(tier.count) + '. ' + tier.status + '.';
+    get('#hardware').textContent = pair && connection.pairExplain || connection.explain;
+    const setup = countLabel(tier.count) + (get('#network').hidden ? '' : ' · ' + (pair && connection.pairTitle || connection.title));
+    types.hidden = !tier.picks.length;
+    all('[data-family]').forEach(button => button.setAttribute('aria-pressed', button.dataset.family === modelType));
+    const entries = tier.picks.flatMap(pick => {
+      const model = data.models[pick.model];
+      const run = data.benchmarks[resultKey(pick, topo)];
+      if (!run || model.type !== modelType) return [];
+      const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
+      return [{pick, model, run, capacity}];
+    }).sort((a,b) => Number(b.run.status === 'ready') - Number(a.run.status === 'ready'));
+    heading.textContent = !tier.picks.length ? countLabel(tier.count) : 'Models for your setup';
+    if (!entries.length) {
+      const title = !tier.picks.length ? tier.status :
+        data.types[modelType].status ? data.types[modelType].label + ' · ' + data.types[modelType].status :
+        'No published results for this setup yet.';
+      models.innerHTML = `<p class="planned">${title}</p>`;
+      get('#selection').textContent = setup + '. ' + title;
       return;
     }
-    get('#hardware').textContent = data.topologies[topo][tier.count === 2 ? 'pair' : 'group'];
-    const available = tier.picks.filter(pick => data.benchmarks[resultKey(pick, topo)]);
-    if (!available.length) {
-      models.innerHTML = '<h3>Coming soon</h3>';
-      get('#selection').textContent = 'No tested model for this configuration yet.';
-      return;
+    const browse = entries.length > 2;
+    const show = chosen => {
+      heading.textContent = chosen.length > 1 ? 'Compare models' : 'Models for your setup';
+      browser.hidden = true;
+      back.hidden = !browse;
+      models.hidden = false;
+      models.innerHTML = comparison(chosen, setup);
+      bindPlayback(chosen);
+      get('#selection').textContent = setup + '. ' + chosen.map(e => e.model.title).join(', ') + '.';
+    };
+    if (!browse) return show(entries);
+    function showList() {
+      heading.textContent = 'Models for your setup';
+      get('#selection').textContent = setup + '. ' + entries.length + ' models available.';
+      browser.hidden = false;
+      back.hidden = models.hidden = install.hidden = true;
+      models.replaceChildren();
+      install.replaceChildren();
     }
-    models.innerHTML = `<div class="kicker">02 / Models</div><h2>Choose your model</h2>
-      <div class="options">${available.map(pick => modelCard(data, pick, topo)).join('')}</div>`;
-    get('#selection').textContent = countLabel(tier.count) + ' selected. Available models: ' +
-      available.map(pick => data.models[pick.model].name).join(', ') + '.';
-    selectResult(resultKey(available[0], topo));
+    function focusModels() {
+      heading.focus({preventScroll:true});
+      get('#models').scrollIntoView();
+    }
+    modelBrowser(browser, entries, chosen => {
+      show(chosen);
+      syncLink(null, chosen);
+      focusModels();
+    });
+    back.onclick = () => {
+      showList();
+      syncLink();
+      focusModels();
+    };
+    const requested = [...new Set(preview)].slice(0, 2).map(id => entries.find(e => e.pick.model === id)).filter(Boolean);
+    if (requested.length) show(requested);
+    else showList();
   }
-  tiers.onchange = e => {
+
+  get('#tiers').onchange = e => {
     tier = data.tiers.find(t => t.count === Number(e.target.value));
+    if (!tier.picks.length) modelType = 'language';
     syncLink();
     render();
   };
@@ -363,28 +535,46 @@ function configure(data, selectResult) {
     syncLink();
     render();
   };
+  types.onclick = e => {
+    const button = e.target.closest('[data-family]');
+    if (!button || button.dataset.family === modelType) return;
+    modelType = button.dataset.family;
+    syncLink();
+    render();
+  };
   function restore() {
     if (hashTier()) {
       tier = hashTier();
       topo = parameters().get('topo') === 'ring' ? 'ring' : 'switch';
-      render();
-      const pick = tier.picks.find(p => p.model === parameters().get('model') && data.benchmarks[resultKey(p, topo)]);
+      const requested = parameters().get('type');
+      modelType = tier.picks.length && Object.hasOwn(data.types, requested) ? requested : 'language';
+      const preview = parameters().get('model') || parameters().get('compare');
+      render(preview ? preview.split(',') : []);
+      const pick = tier.picks.find(p => p.model === parameters().get('model') &&
+        data.models[p.model].type === modelType && data.benchmarks[resultKey(p, topo)]);
       if (pick) return openRecipe(pick);
-      get('#config-title').focus({preventScroll: true});
+      if (preview) {
+        heading.focus({preventScroll:true});
+        get('#models').scrollIntoView();
+        return;
+      }
+      get('#config-title').focus({preventScroll:true});
       get('#configurator').scrollIntoView();
+      return;
     }
+    if (['#method', '#architecture'].includes(location.hash)) {
+      get(location.hash).open = true;
+      get(location.hash).scrollIntoView();
+    }
+    if (['#benchmarks', '#playback'].includes(location.hash)) get('#models').scrollIntoView();
   }
   window.addEventListener('hashchange', restore);
   models.onclick = event => {
-    const target = event.target.closest('[data-model],[data-report]');
-    if (!target) return;
-    const pick = tier.picks.find(p => p.model === (target.dataset.model || target.dataset.report));
-    if (target.dataset.report) return selectResult(resultKey(pick, topo));
-    openRecipe(pick);
+    const button = event.target.closest('[data-model]');
+    if (button) openRecipe(tier.picks.find(p => p.model === button.dataset.model));
   };
   function openRecipe(pick) {
     syncLink(pick);
-    selectResult(resultKey(pick, topo));
     all('[data-model]').forEach(button => button.setAttribute('aria-expanded', button.dataset.model === pick.model));
     install.innerHTML = installPanel(data, tier, pick, topo);
     install.hidden = false;
@@ -407,23 +597,16 @@ function configure(data, selectResult) {
       activateTab(tabs[index]);
     }
   };
-  if (hashTier()) restore();
-  else {
-    render();
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  }
+  if (!hashTier()) render();
+  restore();
+  if (!hashTier() && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
 
 fetch('data/catalog.json', {cache:'no-cache'}).then(response => {
   if (!response.ok) throw new Error('Catalog HTTP ' + response.status);
   return response.json();
 }).then(data => {
-  const report = measurements(data);
-  const sample = playback(data, report.samples);
-  configure(data, key => {
-    report.show(key);
-    sample(key);
-  });
+  configure(data);
 }).catch(error => {
   console.error(error);
   get('#error').hidden = false;

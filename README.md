@@ -1,10 +1,18 @@
 # Fuego
 
-Static DGX Spark model guide for [enfuego.dev](https://enfuego.dev). The setup flow starts with hardware and topology, shows compatible models and opens a copyable agent prompt or Bash recipe for the chosen model. Eight Sparks is reserved for future tests. A header toggle saves a light or dark theme, following the system until a choice is made.
+Static DGX Spark model guide for [enfuego.dev](https://enfuego.dev). Choose the Spark count and connection, then compare compatible models side by side. Each model has a use case, test status, results and a copyable agent prompt or Bash recipe. Open technical details for the raw rates, test suites and sources. The selected recipe has a shareable URL, for example [four Sparks with a switch](https://enfuego.dev/#sparks=4&topo=switch&model=muse). Eight Sparks and decision models are marked coming soon. A header toggle saves a light or dark theme, following the system until a choice is made.
 
 ## Preview
 
 Run `python3 -m http.server 8080 --bind 127.0.0.1` from the root and open <http://127.0.0.1:8080/#sparks=4>. HTTP is required for JSON loading. Clipboard access works on localhost or HTTPS. No build step is required for viewing the site.
+
+The comparison uses measured coding rates to estimate playback time for a common local code sample. The original test prompts differ. Word counts are rough English equivalents of each recipe's context limit. Quality counts come directly from published evaluations. A missing score never counts as a failure.
+
+## Adding models
+
+Keep a stable model ID in `data/catalog.json`. Use `type` for language or decision, `maker` for the publisher and `family` for related versions. Optional `tags` add search terms. Each tier pick names the launch template, use case, tradeoff and benchmark profile for each supported connection. Match profiles to the engine registry in `tools/benchmarks.py` and add a verified artifact reader for any new test format. The importer rejects cross-model or cross-connection results.
+
+One or two compatible models open directly. Larger sets show a searchable list with maker, family and readiness filters. Visitors can keep two selections across pages and share the comparison URL. Decision models still need their own measured tasks and recipe format before publication.
 
 ## Official results
 

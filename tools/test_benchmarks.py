@@ -18,6 +18,7 @@ class OfficialResults(unittest.TestCase):
         self.assertFalse(next(t for t in compiled["tiers"] if t["count"] == 8)["picks"])
         for key, item in compiled["benchmarks"].items():
             self.assertNotIn("baseline", item)
+            self.assertEqual(item["topology"], self.report["speed"][key]["topology"])
             if key not in self.report["quality"]:
                 self.assertFalse(item["quality"])
 
@@ -48,6 +49,21 @@ class OfficialResults(unittest.TestCase):
     def test_planned_profile_has_no_results(self):
         self.report["status"]["muse4"] = "planned"
         self.assertNotIn("muse4", b.compile_catalog(self.report, self.catalog)["benchmarks"])
+
+    def test_misassigned_measurement(self):
+        tier = next(t for t in self.catalog["tiers"] if t["count"] == 4)
+        pick = next(p for p in tier["picks"] if p["model"] == "deep")
+        for mismatch in ("muse4", "deep4-ring", "muse1"):
+            pick["result"]["switch"] = mismatch
+            with self.assertRaisesRegex(ValueError, "Wrong benchmark profile"):
+                b.compile_catalog(self.report, self.catalog)
+
+    def test_missing_model_metadata(self):
+        for key in ("maker", "family", "title"):
+            catalog = deepcopy(self.catalog)
+            catalog["models"]["muse"][key] = ""
+            with self.assertRaises(ValueError):
+                b.validate_catalog(catalog)
 
     def test_bad_checksum(self):
         with patch.object(b, "engine_file", return_value=b"unexpected content"):

@@ -25,6 +25,7 @@
         }
       ],
       "note": "Published Fuego CLI results. Measured 2026-12-23 UTC.",
+      "topology": "local",
       "decode": "122.0",
       "workload": "CLI coding",
       "metrics": {
@@ -58,6 +59,7 @@
         }
       ],
       "note": "Published Fuego CLI results. The test did not specify the interconnect. Measured 2026-12-23 UTC.",
+      "topology": "unspecified",
       "decode": "171.2",
       "workload": "CLI coding",
       "metrics": {
@@ -91,6 +93,7 @@
         }
       ],
       "note": "Published Fuego CLI results. Measured 2026-12-23 UTC.",
+      "topology": "switch",
       "decode": "252.7",
       "workload": "CLI coding",
       "metrics": {
@@ -123,6 +126,7 @@
         }
       ],
       "note": "Fuego SSE run on the switch topology. Measured 2026-12-24 UTC.",
+      "topology": "switch",
       "decode": "118.8",
       "workload": "Rust code",
       "metrics": {
@@ -171,6 +175,7 @@
         }
       ],
       "note": "Fuego SSE run on the ring topology. Measured 2026-12-24 UTC.",
+      "topology": "ring",
       "decode": "83.9",
       "workload": "Rust code",
       "metrics": {
@@ -203,13 +208,19 @@
     "switch": {
       "label": "200G RoCEv2 Switch",
       "pair": "Attach both Sparks to the 200G switch. Verify both RDMA rails and their GID indices.",
-      "group": "Connect each four-node group to a 200G RoCEv2 switch for one-hop transfers. Check the RDMA device names and GID indices on every node."
+      "group": "Connect each four-node group to a 200G RoCEv2 switch for one-hop transfers. Check the RDMA device names and GID indices on every node.",
+      "title": "Through a switch",
+      "explain": "Each Spark plugs into the same network switch."
     },
     "ring": {
       "label": "Switchless 200G Ring",
       "pair": "Connect the pair directly at 200G. Check both RDMA rails and GID indices.",
       "group": "Cable each group in rank order, 0 to 1 to 2 to 3 and back to 0. Check both 200G links per Spark and match RoCE device names and GID indices.",
-      "pairLabel": "Direct 200G link"
+      "pairLabel": "Direct 200G link",
+      "title": "In a ring",
+      "pairTitle": "Directly connected",
+      "explain": "Each Spark connects to two neighbors to form a loop, with no switch.",
+      "pairExplain": "A cable connects the two Sparks without a network switch."
     }
   },
   "models": {
@@ -217,13 +228,23 @@
       "name": "Muse-Glimmer-1.5-30B-NVFP4",
       "engine": "DFlash-2",
       "paths": "Muse-Glimmer NVFP4 and its matching DFlash-2 draft weights",
-      "args": "--model-dir /models/muse-glimmer-1.5-nvfp4 --draft-dir /models/muse-glimmer-1.5-dflash2 --max-seq 131072"
+      "args": "--model-dir /models/muse-glimmer-1.5-nvfp4 --draft-dir /models/muse-glimmer-1.5-dflash2 --max-seq 131072",
+      "title": "Muse Glimmer 1.5",
+      "short": "Muse",
+      "family": "Muse Glimmer",
+      "type": "language",
+      "maker": "Meta"
     },
     "deep": {
       "name": "DeepSeek-V4.1-Flash-1214",
       "engine": "MXFP4/FP8 + DSpark",
       "paths": "DeepSeek MXFP4/FP8 weights with DSpark layers and tokenizer.json in the same directory",
-      "args": "--model-dir /models/deepseek-v4.1-flash-1214 --max-seq 16384"
+      "args": "--model-dir /models/deepseek-v4.1-flash-1214 --max-seq 16384",
+      "title": "DeepSeek V4.1 Flash",
+      "short": "DeepSeek",
+      "family": "DeepSeek V4",
+      "type": "language",
+      "maker": "DeepSeek"
     }
   },
   "tiers": [
@@ -233,11 +254,12 @@
       "picks": [
         {
           "model": "muse",
-          "rank": "Private assistant",
-          "best": "Fast local coding, private daily chat and low-latency tool calls.",
-          "tradeoff": "The model and its KV cache share the same 128 GB of memory.",
+          "rank": "An everyday private assistant",
+          "best": "Ask questions about a document, draft an email or get help with a small coding task.",
+          "tradeoff": "Your chat and the model share the memory on one Spark.",
           "result": "muse1",
-          "group": 1
+          "group": 1,
+          "launch": "local"
         }
       ]
     },
@@ -247,11 +269,12 @@
       "picks": [
         {
           "model": "muse",
-          "rank": "Developer tools",
-          "best": "Responsive IDE autocomplete, quick code reviews and repeated tool calls in a single developer's agent loop.",
-          "tradeoff": "Both Sparks serve one model. Batched throughput is shared across requests.",
+          "rank": "Help while you work",
+          "best": "Get suggestions as you type, review a change or ask follow-up questions without sending your code away.",
+          "tradeoff": "Both Sparks work together on one model. Simultaneous requests share its speed.",
           "result": "muse2",
-          "group": 2
+          "group": 2,
+          "launch": "peer"
         }
       ]
     },
@@ -261,24 +284,26 @@
       "picks": [
         {
           "model": "deep",
-          "rank": "Coding agents",
-          "best": "Autonomous coding agents, large multi-file refactors and private team inference with OpenAI-compatible SSE and tool calling.",
-          "tradeoff": "All four Sparks serve one model. This recipe sets a 16K context.",
+          "rank": "Multi-file code changes",
+          "best": "Ask a coding assistant to trace a bug across files, make a fix and run the tests.",
+          "tradeoff": "All four Sparks work together. Share just the files relevant to the task.",
           "result": {
             "switch": "deep4-switch",
             "ring": "deep4-ring"
           },
-          "group": 4
+          "group": 4,
+          "launch": "cluster"
         },
         {
           "model": "muse",
-          "rank": "Interactive coding",
-          "best": "IDE autocomplete, private chat and long coding sessions with DFlash-2.",
-          "tradeoff": "Requires a 200G switch for four-way tensor parallelism. This recipe sets a 128K context.",
+          "rank": "Writing and reviewing",
+          "best": "Draft text, ask questions about long documents or get code suggestions as you type.",
+          "tradeoff": "This four-Spark setup needs a network switch.",
           "group": 4,
           "result": {
             "switch": "muse4"
-          }
+          },
+          "launch": "muse4"
         }
       ]
     },
@@ -361,5 +386,14 @@
       "fi"
     ]
   },
-  "engineReport": "b1f85c71d31d579870f5b277dd369d094eabc717"
+  "engineReport": "b1f85c71d31d579870f5b277dd369d094eabc717",
+  "types": {
+    "language": {
+      "label": "Language models"
+    },
+    "decision": {
+      "label": "Decision models",
+      "status": "Coming soon"
+    }
+  }
 }
