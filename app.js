@@ -485,11 +485,33 @@ function modelBrowser(container, entries, onChoose) {
   refresh();
 }
 
+function testScore(row) {
+  const score = row.run.testSummary;
+  if (!score) return '<span class="no-score">No score yet</span>';
+  return `<button class="score-button" data-score="${row.key}" aria-haspopup="dialog" aria-controls="score-dialog"
+    aria-label="${score.percent}% of tests passed by ${row.model.title} on ${row.setup}. View breakdown">
+    ${score.percent}%<span class="score-suffix"> passed</span>${icon('arrow')}</button>`;
+}
+
+function showTests(row) {
+  const dialog = get('#score-dialog');
+  const {percent, passed, total, suites} = row.run.testSummary;
+  get('#score-name').textContent = row.model.title;
+  get('#score-setup').textContent = row.setup;
+  get('#score-total').innerHTML = `<strong>${percent}%</strong> ${passed} of ${total} tests passed`;
+  get('#score-tests').innerHTML = Object.entries(suites).map(([name, [correct, count]]) =>
+    `<li><div>${examples[name] || name}<small>${name}</small></div>
+      <div>${correct} of ${count}<small>${(100 * correct / count).toFixed(1)}%</small></div></li>`
+  ).join('');
+  dialog.showModal();
+}
+
 // Each published profile appears once, including tests without a recorded connection.
 function speedChart(data) {
   const plot = get('#speed-plot');
   const search = get('#speed-search');
-  const groups = Object.entries(data.models).flatMap(([id, model]) => {
+  const connection = {switch: 'Switch', ring: 'Ring', unspecified: 'Link unknown'};
+  const profiles = Object.entries(data.models).flatMap(([id, model], index) => {
     if (model.type !== 'language') return [];
     const rows = [];
     for (const tier of data.tiers) {
@@ -498,47 +520,62 @@ function speedChart(data) {
       const keys = typeof pick.result === 'string' ? [pick.result] : Object.values(pick.result);
       for (const key of new Set(keys)) {
         const run = data.benchmarks[key];
-        if (run) rows.push({count: tier.count, run});
+        if (!run) continue;
+        const topology = tier.count === 2 && run.topology === 'ring' ? 'Direct link' : connection[run.topology];
+        const setup = countLabel(tier.count) + (topology ? ' · ' + topology : '');
+        rows.push({key, model, tone: index % 3, setup, run});
       }
     }
-    return rows.length ? [{model, rows}] : [];
+    return rows;
   });
-  get('#speeds').hidden = !groups.length;
-  search.hidden = groups.length < 5;
-  const connection = {switch: 'Switch', ring: 'Ring', unspecified: 'Link unknown'};
+  get('#speeds').hidden = !profiles.length;
+  search.hidden = new Set(profiles.map(row => row.model)).size < 5;
+  const dialog = get('#score-dialog');
+  get('#score-close').onclick = () => dialog.close();
+  dialog.onclick = event => {
+    if (event.target === dialog) dialog.close();
+  };
+  plot.onclick = event => {
+    const button = event.target.closest('[data-score]');
+    if (button) showTests(profiles.find(row => row.key === button.dataset.score));
+  };
 
   function draw() {
     const metric = get('.speed-toggle input:checked').value;
     const writing = metric === 'decode';
     const units = writing ? 'tokens/sec' : 'ms';
     get('#speed-guide').textContent = writing ?
-      'Longer bars mean faster writing. The models wrote code using different prompts.' :
-      'Shorter bars mean less waiting. We measured the average time for a reply to start with one user.';
+      'Fastest writing first. The models wrote code using different prompts.' :
+      'Shortest wait first. Times are averages for one user.';
     // Keep the same zero-based scale across models, even when searching.
-    const values = groups.flatMap(group => group.rows.map(({run}) => Number(run[metric]) || 0));
+    const values = profiles.map(({run}) => Number(run[metric]) || 0);
     const max = Math.max(1, ...values);
     const magnitude = 10 ** Math.floor(Math.log10(max / 4));
     const step = [1, 2, 2.5, 5, 7.5, 10].map(n => n * magnitude).find(n => n * 4 >= max);
     const ticks = Array.from({length: 5}, (_, i) => `<span>${(step * i).toLocaleString('en-US')}</span>`).join('');
     const query = search.value.trim().toLowerCase();
-    const sections = groups.map(({model, rows}, index) => {
-      if (![model.title, model.maker, model.family, model.name].join(' ').toLowerCase().includes(query)) return '';
-      const bars = rows.map(({count, run}) => {
-        const value = run[metric];
-        const topology = count === 2 && run.topology === 'ring' ? 'Direct link' : connection[run.topology];
-        const label = countLabel(count) + (topology ? ` <span>· ${topology}</span>` : '');
-        const bar = value == null ? '' : `<rect width="${100 * value / (step * 4)}%" height="100%" rx="3"/>`;
-        const result = value == null ? '<span class="pending">No timing yet</span>' :
-          `<strong>${Number(value).toFixed(1)} <small>${units}</small></strong>`;
-        return `<li class="speed-row"><span>${label}</span>
-          <svg class="speed-track" aria-hidden="true">${bar}</svg>${result}</li>`;
-      }).join('');
-      return `<section class="speed-group tone-${index % 3}">
-        <h3>${escapeHTML(model.title)} <span>${escapeHTML(model.maker)}</span></h3>
-        <ul>${bars}</ul></section>`;
+    const matches = profiles.filter(({model}) =>
+      [model.title, model.maker, model.family, model.name].join(' ').toLowerCase().includes(query));
+    const measured = matches.filter(({run}) => run[metric] != null);
+    measured.sort((a, b) => writing ? b.run.decode - a.run.decode : a.run.firstTokenMs - b.run.firstTokenMs);
+    const pending = matches.filter(({run}) => run[metric] == null);
+
+    function label({model, setup}) {
+      return `<span class="speed-label">${escapeHTML(model.title)}<span>${setup}</span></span>`;
+    }
+    const bars = measured.map(row => {
+      const value = Number(row.run[metric]);
+      return `<li class="speed-row tone-${row.tone}">${label(row)}
+        <svg class="speed-track" aria-hidden="true"><rect width="${100 * value / (step * 4)}%" height="100%" rx="3"/></svg>
+        <strong>${value.toFixed(1)} <small>${units}</small></strong>${testScore(row)}</li>`;
     }).join('');
-    plot.innerHTML = sections ?
-      `<div class="speed-axis" aria-hidden="true"><div>${ticks}</div></div>${sections}` :
+    const chart = bars ? `<div class="speed-axis" aria-hidden="true"><div>${ticks}</div>
+        <b>${writing ? 'Writing speed' : 'Wait time'}</b><b>Tests passed</b></div>
+      <ol class="speed-results" aria-label="${writing ? 'Fastest writing first' : 'Shortest wait first'}">${bars}</ol>` : '';
+    const missing = pending.length ? `<details class="speed-missing">
+      <summary>No timing yet (${pending.length})</summary>
+      <ul>${pending.map(row => `<li>${label(row)}${testScore(row)}</li>`).join('')}</ul></details>` : '';
+    plot.innerHTML = matches.length ? chart + missing :
       '<p class="caption">No matches. Try another model or maker.</p>';
   }
   get('.speed-toggle').onchange = draw;

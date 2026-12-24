@@ -17,8 +17,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=7">
-  <script src="app.js?v=7" defer></script>
+  <link rel="stylesheet" href="styles.css?v=8">
+  <script src="app.js?v=8" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -110,7 +110,7 @@
         </section>
         <section id="speeds" aria-labelledby="speeds-title">
           <div class="speed-heading">
-            <h2 id="speeds-title">Speed by Spark count</h2>
+            <h2 id="speeds-title">Speed and test results</h2>
             <fieldset class="speed-toggle">
               <legend class="sr">Measurement to compare</legend>
               <label><input type="radio" name="metric" value="decode" checked>Writing speed</label>
@@ -120,7 +120,21 @@
           <p id="speed-guide" role="status"></p>
           <input id="speed-search" type="search" placeholder="Find a model or maker" aria-label="Filter chart by model or maker" hidden>
           <div id="speed-plot"></div>
-          <p class="speed-footnote">All tested language models appear here, regardless of your selection above. <a href="#method">How we test</a></p>
+          <dialog id="score-dialog" aria-labelledby="score-name" aria-describedby="score-setup score-total">
+            <div class="score-panel">
+              <button type="button" id="score-close" aria-label="Close test results" autofocus>
+                <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+              <div class="kicker">Test results</div>
+              <h3 id="score-name"></h3>
+              <p id="score-setup"></p>
+              <p id="score-total"></p>
+              <ul id="score-tests"></ul>
+              <p class="caption">Each problem counts once. Larger tests contribute more to the total. This percentage describes only the problems tested on this setup.</p>
+              <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
+            </div>
+          </dialog>
+          <p class="speed-footnote">Select a percentage to see the tests behind it. Compare scores only when the tests match. <a href="#method">How we test</a></p>
         </section>
         <section id="install" aria-labelledby="install-title" hidden></section>
       </section>
@@ -131,7 +145,7 @@
             <div><h3>When a reply starts</h3><p>We measure the average wait from sending a request to receiving the first piece of text, called a token. This single-user test measures time to first token. Your app may take longer to display it.</p>
               <h3>How fast it writes</h3><p>We measure how many tokens the model writes per second on a coding task. Playback estimates how long the same sample would take at that rate, excluding the initial wait. The original prompts differ.</p></div>
             <div><h3>How much fits</h3><p>Each recipe limits how much text the model can use at once. This includes your messages, files and the reply. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
-            <div><h3>How often it gets things right</h3><p>We count correct answers to math problems and working solutions to programming exercises. The counts cover only the problems we tested. We mark a setup ready once we publish speed, quality and sources and verify that accelerated decoding reproduces the original output on our test prompts.</p></div>
+            <div><h3>How often it gets things right</h3><p>We count correct answers to math problems and working solutions to programming exercises. The percentage divides all passed problems by all attempted problems on that setup. It covers only the published tests. We mark a setup ready once we publish speed, quality and sources and verify that accelerated decoding reproduces the original output on our test prompts.</p></div>
           </div>
           <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
         </details>

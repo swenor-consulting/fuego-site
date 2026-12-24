@@ -22,6 +22,19 @@ class OfficialResults(unittest.TestCase):
             if key not in self.report["quality"]:
                 self.assertFalse(item["quality"])
 
+    def test_score_counts_problems_and_excludes_reference_scores(self):
+        quality = {"scores": {"gsm8k": [39, 40], "humaneval": [20, 20]},
+                   "reference_scores": {"gsm8k": [40, 40]}, "exact_match_ar": True}
+        summary = b.test_summary(quality)
+        self.assertEqual((summary["passed"], summary["total"], summary["percent"]), (59, 60, "98.3"))
+        self.assertEqual(summary["suites"], {"GSM8K": [39, 40], "HumanEval": [20, 20]})
+        self.assertEqual(b.test_summary({"scores": {"gpqa": [0, 10]}})["percent"], "0.0")
+        self.assertIsNone(b.test_summary(None))
+
+    def test_summary_stays_with_measured_setup(self):
+        for key, result in self.catalog["benchmarks"].items():
+            self.assertEqual(result["testSummary"], b.test_summary(self.report["quality"].get(key)))
+
     def test_chart_covers_published_profiles_once(self):
         profiles = []
         for tier in self.catalog["tiers"]:

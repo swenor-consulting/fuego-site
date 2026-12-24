@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from benchmarks import CATALOG, ENGINE, REPORT, ROOT
+from benchmarks import CATALOG, COVERAGE, ENGINE, REPORT, ROOT
 
 PUBLIC = ["index.html", "styles.css", "app.js", "theme.js", "_headers", "data/catalog.json", "benchmarks/v1.json"]
 PUBLIC += sorted("assets/" + p.name for p in (ROOT / "assets").iterdir()
@@ -77,8 +77,8 @@ def release(force):
     if current() != revision:
         raise SystemExit("Registry changed while validating")
     if changed:
-        run("git", "add", str(REPORT), str(CATALOG))
-        run("git", "commit", "-m", "Hestia: sync official Fuego results " + revision[:10], "--", str(REPORT), str(CATALOG))
+        run("git", "add", str(REPORT), str(CATALOG), str(COVERAGE))
+        run("git", "commit", "-m", "Hestia: sync official Fuego results " + revision[:10], "--", str(REPORT), str(CATALOG), str(COVERAGE))
         run("git", "push", "origin", "main")
     head = command("git", "rev-parse", "HEAD")
     if command("git", "status", "--porcelain") or head != command("git", "ls-remote", "origin", "refs/heads/main").split()[0]:

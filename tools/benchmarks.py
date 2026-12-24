@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "benchmarks/v1.json"
+COVERAGE = ROOT / "benchmarks/coverage.md"
 CATALOG = ROOT / "data/catalog.json"
 ENGINE = "repos/swenor-consulting/fuego"
 RUNS = {"muse1": ("muse", 1, "local"), "muse2": ("muse", 2, "unspecified"),
@@ -294,6 +295,16 @@ def validate_catalog(catalog):
                 require(RUNS.get(run) == (key, tier["count"], topology), f"Wrong benchmark profile for {key}")
 
 
+def test_summary(quality):
+    """Each evaluated problem counts once. Only include the current profile's results."""
+    if not quality:
+        return None
+    suites = {SUITES[k]: pair for k, pair in quality["scores"].items()}
+    passed = sum(pair[0] for pair in suites.values())
+    total = sum(pair[1] for pair in suites.values())
+    return {"passed": passed, "total": total, "percent": f"{100 * passed / total:.1f}", "suites": suites}
+
+
 def compile_catalog(report, catalog, revision=None):
     validate(report)
     validate_catalog(catalog)
@@ -345,10 +356,71 @@ def compile_catalog(report, catalog, revision=None):
                         "modelCard": refs["model_card"]["url"] if refs else None,
                         "firstTokenMs": run.get("concurrency", {}).get("1", {}).get("ttft_ms"),
                         "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
-                        "metrics": metrics, "exact": exact, "quality": scores}
+                        "metrics": metrics, "exact": exact, "quality": scores,
+                        "testSummary": test_summary(quality)}
     require(results, "No usable profiles")
     catalog["benchmarks"] = results
     return catalog
+
+
+def coverage_report(report, catalog):
+    """Generate the internal run checklist alongside each validated registry snapshot."""
+    lines = [
+        "# Fuego benchmark checklist", "",
+        "Generated from engine registry `" + catalog.get("engineReport", "local") + "`. "
+        "A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.", "",
+        "## Collect next", "",
+        "Run the same GSM8K and HumanEval items on the setups missing them. "
+        "Start with the four-Spark switch so both models can be compared on the same hardware. "
+        "Check for existing artifacts before scheduling fresh runs.", "",
+        "| Profile | Connection | Math | Coding | Greedy parity | Mean first token, one user |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for key, item in catalog["benchmarks"].items():
+        counts = report["quality"].get(key, {}).get("scores", {})
+        def score(suite):
+            return "%s/%s" % tuple(counts[suite]) if suite in counts else "Missing"
+        parity = {True: "Pass", False: "Failed", None: "Missing"}[item["exact"]]
+        latency = item["firstTokenMs"]
+        timing = "Missing" if latency is None else f"{latency:.1f} ms"
+        lines.append(f"| `{key}` | {item['topology']} | {score('gsm8k')} | {score('humaneval')} | {parity} | {timing} |")
+    lines += ["", "## Evidence to collect", ""]
+    for key, item in catalog["benchmarks"].items():
+        if item["topology"] == "unspecified":
+            lines.append(f"- Confirm the connection for `{key}` or rerun the switch and direct link separately.")
+    for section in ("speed", "quality"):
+        missing = [key for key in catalog["benchmarks"]
+                   if not report[section].get(key, {}).get("source", {}).get("artifact")]
+        if missing:
+            lines.append(f"- Archive sanitized {section} artifacts for " + ", ".join(missing) + ".")
+    lines += [
+        "", "Repeat the same coding prompts over streaming HTTP for every setup. Pin input and output lengths, "
+        "tokenizer, sampling, concurrency, warmup, cache and thermal conditions. Record per-run timings, "
+        "repeat counts, mean and tail latency. Keep terminal and streaming results distinct. "
+        "A median cannot substitute for the mean.", "",
+        "Record engine revision, exact model and draft weight revisions, quantization, reasoning mode, "
+        "dataset and harness revisions, item IDs, prompts or their hashes, scoring rules, failures and timeouts. "
+        "Store sanitized evidence with SHA-256 hashes and explicit parity results. "
+        "Never reuse a quality score across unverified configurations.", "",
+        "## Before reporting broader capability", "",
+        "The site reports the fraction of attempted problems passed on each setup. "
+        "To compare models, use identical item sets and publish coverage and uncertainty. "
+        "The current short tests are a starting point. Run full suites or preselected representative samples.", "",
+        "The following additional suites are recognized by v1. Extend the evaluation harness and artifact "
+        "reader together before importing new suites.", "",
+    ]
+    for suite, label in SUITES.items():
+        if suite in ("gsm8k", "humaneval"):
+            continue
+        missing = [key for key in catalog["benchmarks"] if suite not in report["quality"].get(key, {}).get("scores", {})]
+        if missing:
+            lines.append(f"- Collect {label} results for " + ", ".join(missing) + ".")
+    lines += [
+        "", "For a broader index, agree on domains, fixed weights and minimum coverage before seeing results. "
+        "Publish a versioned method, keep speed and parity separate, and withhold the index when a required "
+        "suite is missing. Use separate task-specific measures for decision models.", "",
+    ]
+    return "\n".join(lines)
 
 
 def main():
@@ -391,8 +463,11 @@ def main():
     elif args.engine_report or args.speed or args.quality:
         catalog.pop("engineReport", None)
     catalog = compile_catalog(report, catalog, catalog.get("engineReport"))
-    for path, data in ((REPORT, report), (CATALOG, catalog)):
-        content = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    def formatted(data):
+        return json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+
+    for path, content in ((REPORT, formatted(report)), (CATALOG, formatted(catalog)),
+                          (COVERAGE, coverage_report(report, catalog))):
         if args.check:
             require(path.read_text() == content, f"Stale data in {path.name}")
         else:

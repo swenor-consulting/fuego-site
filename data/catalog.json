@@ -34,7 +34,8 @@
         "Prefill, 4,096 tokens": "1,526.0 tok/s"
       },
       "exact": true,
-      "quality": {}
+      "quality": {},
+      "testSummary": null
     },
     "muse2": {
       "status": "tuning",
@@ -70,7 +71,8 @@
         "Prefill, 4,096 tokens": "1,944.0 tok/s"
       },
       "exact": true,
-      "quality": {}
+      "quality": {},
+      "testSummary": null
     },
     "muse4": {
       "status": "ready",
@@ -109,6 +111,21 @@
       "quality": {
         "GSM8K": "39/40 (97.5%)",
         "HumanEval": "20/20 (100.0%)"
+      },
+      "testSummary": {
+        "passed": 59,
+        "total": 60,
+        "percent": "98.3",
+        "suites": {
+          "GSM8K": [
+            39,
+            40
+          ],
+          "HumanEval": [
+            20,
+            20
+          ]
+        }
       }
     },
     "deep4-switch": {
@@ -160,7 +177,8 @@
         "Prefix reuse": "2.83x"
       },
       "exact": null,
-      "quality": {}
+      "quality": {},
+      "testSummary": null
     },
     "deep4-ring": {
       "status": "tuning",
@@ -211,7 +229,8 @@
         "Prefix reuse": "3.75x"
       },
       "exact": null,
-      "quality": {}
+      "quality": {},
+      "testSummary": null
     }
   },
   "topologies": {
