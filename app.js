@@ -577,13 +577,16 @@ function showTests({model, setup, run}) {
   const dialog = get('#score-dialog');
   const {passed, total, suites} = run.testSummary;
   const index = run.qualityV1;
+  const skills = Object.keys(index?.categories || suites);
+  const solved = skills.reduce((sum, name) => sum + suites[name][0], 0);
+  const questions = skills.reduce((sum, name) => sum + suites[name][1], 0);
   get('#score-name').textContent = model.title;
   get('#score-setup').textContent = [setup, index?.quantization || model.quantization].filter(Boolean).join(' · ');
   get('#score-dialog .kicker').textContent = index ? 'FIRE Score · v1' : 'Test results';
   get('#score-total').innerHTML = index ?
-    `<strong>${index.score.toFixed(1)} / 100</strong>Estimated range ${index.range.join(' to ')}` :
+    `<strong>${index.score.toFixed(1)} / 100</strong>${solved} of ${questions} correct` :
     `<strong>${passed} of ${total}</strong> problems solved`;
-  get('#score-tests').innerHTML = Object.keys(index?.categories || suites).map(name => {
+  get('#score-tests').innerHTML = skills.map(name => {
     const [correct, count] = suites[name];
     const percent = 100 * correct / count;
     const suite = index && name === 'GPQA' ? 'GPQA Diamond' : name;
@@ -593,12 +596,12 @@ function showTests({model, setup, run}) {
       <progress aria-label="${suite} pass rate" value="${correct}" max="${count}"></progress></li>`;
   }).join('');
   get('#score-note').textContent = index ?
-    'Each skill contributes 25%. The range reflects uncertainty from the questions tested. Small differences may be inconclusive.' :
+    `Each skill counts equally. One question changes the score by about ${(100 / questions).toFixed(1)} points. Small differences can be inconclusive.` :
     'These counts cover only the problems tested here. We publish a FIRE Score once all four skills have been tested under the same rules.';
   get('#score-details').open = false;
   get('#score-details div').innerHTML = `<p>${escapeHTML(model.name)} · ${escapeHTML(model.engine)}</p>
     ${index ? `<p>Weights <code>${index.weightsRevision}</code></p><p>Fuego <code>${index.engineRevision}</code></p>
-    <p>We average the four pass rates before rounding. The approximate 95% range averages Wilson bounds adjusted for four tests.</p>` : ''}
+    <p>We average the four pass rates before rounding. The approximate 95% range (${index.range.join(' to ')}) averages Wilson bounds adjusted for four tests.</p>` : ''}
     ${references(run)}`;
   dialog.showModal();
   dialog.scrollTop = 0;
@@ -684,10 +687,37 @@ function scatter(rows, maximum, selected, matchesSetup) {
   </figure>`;
 }
 
+// Keep labels clear of all measured points, even when scores are almost identical.
+function arrangeLabels(chart) {
+  const field = chart.querySelector('.fire-graph:not(.dense) .plot-field');
+  if (!field) return;
+  const bounds = field.getBoundingClientRect();
+  const marks = [...field.querySelectorAll('.plot-mark')];
+  const occupied = marks.map(mark => mark.getBoundingClientRect());
+  for (const mark of marks) {
+    const label = mark.querySelector('.mark-label');
+    label.hidden = false;
+    const {width, height} = label.getBoundingClientRect();
+    if (!width) continue;
+    const {left, right, top, bottom} = mark.getBoundingClientRect();
+    const y = (top + bottom - height) / 2;
+    const choices = [right + 4, left - 4 - width];
+    if (mark.classList.contains('to-left')) choices.reverse();
+    const x = choices.find(x => x >= bounds.left && x + width <= bounds.right &&
+      occupied.every(r => x + width <= r.left || x >= r.right || y + height <= r.top || y >= r.bottom));
+    label.hidden = x === undefined;
+    if (label.hidden) continue;
+    label.classList.toggle('label-left', x < left);
+    occupied.push({left:x - 6, right:x + width + 6, top:y - 6, bottom:y + height + 6});
+  }
+}
+
 // Rank only released configurations with their own measurements.
 function speedChart(data, choose, compare, changeInput) {
   const plot = get('#speed-plot');
   const chart = get('#fire-chart');
+  new ResizeObserver(() => arrangeLabels(chart)).observe(chart);
+  document.fonts.ready.then(() => arrangeLabels(chart));
   const search = get('#speed-search');
   const scope = get('#my-setup');
 
@@ -805,6 +835,7 @@ function speedChart(data, choose, compare, changeInput) {
       return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.key]);
     });
     const complete = matches.filter(chartReady).sort(orderBy('replyMs'));
+    get('#build-note').hidden = new Set(complete.map(row => row.run.qualityV1.engineRevision)).size < 2;
     chart.hidden = !complete.length;
     chart.replaceChildren();
     get('#speeds-title').innerHTML = chart.hidden ? '<span>Models</span> and setup' :
@@ -856,6 +887,7 @@ function speedChart(data, choose, compare, changeInput) {
         point.style.left = point.dataset.x + '%';
         point.style.top = point.dataset.y + '%';
       }
+      arrangeLabels(chart);
     }
     const list = rows.map(row => {
       const first = row.run.firstTokenMs;

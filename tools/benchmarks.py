@@ -119,12 +119,19 @@ def context_sweep(data, key):
     raw = data["context_sweep"]
     fields = {"setup", "topology", "engine_revision", "output_budget", "reasoning_effort"}
     require(raw["setup"] == key and raw["topology"] == RUNS[key][2]
-            and raw["output_budget"] == 256 and raw["reasoning_effort"] == "none"
-            and set(raw) - fields <= CONTEXT_SIZES, "Wrong sweep settings")
+            and raw["output_budget"] == 256 and raw["reasoning_effort"] == "none", "Wrong sweep settings")
+    if "sizes" in raw:
+        require(set(raw) == fields | {"model", "sizes"} and raw["model"] == data["model"],
+                "Mismatched context test model or fields")
+        sizes = raw["sizes"]
+    else:
+        # Initial registry snapshots stored each length directly on the sweep.
+        sizes = {name: raw[name] for name in set(raw) - fields}
+    require(isinstance(sizes, dict) and set(sizes) <= CONTEXT_SIZES, "Invalid input sizes")
     groups = {}
-    for size in sorted(set(raw) - fields, key=int):
+    for size in sorted(sizes, key=int):
         groups[size] = {}
-        for turn, trials in raw[size].items():
+        for turn, trials in sizes[size].items():
             require(len({trial["prompt_id"] for trial in trials}) == len(trials), "Duplicate trial")
             groups[size][turn] = [{"tokens": t["prompt_tokens"], "cached": t["cached_prefix_tokens"],
                                    "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
@@ -321,10 +328,10 @@ def validate(report):
             continue  # Compatible with registries published before the direct-link tests.
         state = status.get(key, "tuning")
         require(state in ("ready", "tuning", "planned"), "Unknown profile status")
-        require(state == "planned" or key in report["speed"], "Missing speed results")
+        require(state == "planned" or key in report["speed"], f"{key}: missing speed results")
         if state == "ready":
-            require(key in report["quality"] and model in refs, "Ready profiles need quality and references")
-            require(report["quality"][key].get("exact_match_ar") is True, "Failed greedy parity")
+            require(key in report["quality"] and model in refs, f"{key}: ready profiles need quality and references")
+            require(report["quality"][key].get("exact_match_ar") is True, f"{key}: failed greedy parity")
     for section in ("quality", "speed"):
         for key, run in report[section].items():
             legacy = section == "speed" and run["source"]["kind"] in ("engine-report", "cli")
@@ -400,6 +407,69 @@ def verify_fire_inputs(protocol, artifact, harness):
                 "Unexpected FIRE scoring rules")
 
 
+# This archived sweep named the grader checkout. Only the grader and its manifest
+# changed between these commits. Never extend the exception to another artifact.
+LEGACY_MUSE1 = ("1e8642ed676014f6bdcb553d3cd62987291b22d974bb9aaeefa5ee8f1ab350a1",
+                "84e1536f7ac36b5fcf2739fa78116143b8d37e3e",
+                "65de0e11f3e45d6d1406004877955b3894d763e6")
+
+
+def check_ready(key, speed, quality, model):
+    """Apply the publication template to normalized results before any files change."""
+    def check(condition, reason):
+        require(condition, f"{key}: {reason}")
+
+    revision = speed["source"].get("revision")
+    check(speed["source"]["kind"] == "sse" and quality["source"]["kind"] == "eval",
+          "need streaming speed.json and eval.json")
+    for record, name in ((speed, "speed"), (quality, "eval")):
+        path = f"bench/results/runs/{key}/{name}.json"
+        check(record["source"].get("artifact") == path, f"expected {path}")
+    check(revision and revision == quality["source"].get("revision"), "speed and quality builds differ")
+    index = quality.get("index_v1", {})
+    check(index.get("protocol_sha256") == PROTOCOL_SHA256, "missing or unreviewed FIRE v1 protocol")
+    check(index.get("quantization") == model["quantization"], "recipe and evaluated precision differ")
+    for name, total in {**PROTOCOL_TOTALS, "gsm8k": 40, "humaneval": 20}.items():
+        check(name in quality["scores"] and quality["scores"][name][1] == total, f"need {total} {name} results")
+    check(quality.get("exact_match_ar") is True, "failed greedy parity")
+    request = speed.get("rust_request", {})
+    check(request.get("output") == 256 and request.get("total_ms"), "need a complete 256-token Rust request")
+    sweep = speed.get("context_sweep", {})
+    legacy = (speed["source"]["sha256"], revision, sweep.get("revision"))
+    check(sweep.get("revision") == revision or (key == "muse1" and legacy == LEGACY_MUSE1),
+          "missing context sweep or mismatched engine build")
+    capacity = int(re.search(r"--max-seq (\d+)", model["args"])[1])
+    for size in sorted(CONTEXT_SIZES, key=int):
+        turns = sweep["sizes"].get(size, {})
+        for turn in ("fresh", "followup"):
+            check(turn in turns, f"missing {size} {turn} trials")
+            for i, trial in enumerate(turns[turn], 1):
+                name = f"{size} {turn} trial {i}"
+                check(trial["output"] == 256, name + " needs exactly 256 output tokens")
+                check(trial["tokens"] + 256 <= capacity, name + " exceeds recipe context")
+                check_timing(trial, trial["decode_tps"], f"{key}: {name}")
+    check_timing(request, speed["decode"]["code_rust"], f"{key}: short Rust request")
+
+
+def check_timing(trial, rate, label):
+    # The first token is already included in TTFT. Allow rates rounded to 0.01 tok/s
+    # and two timestamps rounded to 0.01 ms.
+    ms = trial["total_ms"] - trial["ttft_ms"]
+    tokens = trial["output"] - 1
+    require(abs(ms * rate - 1000 * tokens) <= ms * .005 + rate * .011,
+            f"{label} writing speed disagrees with elapsed time")
+
+
+def check_eval_identity(key, data):
+    model, sparks, topology = RUNS[key]
+    expected = "muse-glimmer-1.5-30b-nvfp4" if model == "muse" else "deepseek-v4.1-flash"
+    mode = f"tp{sparks}-dflash2" if model == "muse" else f"ds1214-tp4-{topology}-dspark"
+    require(data.get("model") == expected and data.get("mode") == mode and data.get("topology") == topology,
+            f"{key}: evaluation model, mode or connection differs from speed run")
+    require(data.get("exact_match_ar") is True and all(type(data.get(k)) is int and data[k] == 5
+            for k in ("parity_matched", "parity_total")), f"{key}: need all 5 parity prompts matched")
+
+
 def verify_artifacts(report, revision):
     files = {}
 
@@ -420,7 +490,7 @@ def verify_artifacts(report, revision):
                 raw = read("README.md", source["revision"])
             else:
                 raise ValueError("Missing benchmark artifact for " + key)
-            require(hashlib.sha256(raw).hexdigest() == source["sha256"], "Artifact checksum mismatch")
+            require(hashlib.sha256(raw).hexdigest() == source["sha256"], f"{key}: {section} artifact checksum mismatch")
             if source["kind"] == "engine-report":
                 speed, quality = readme_records(raw, source["revision"])
                 expected = (speed if section == "speed" else quality)[key]
@@ -436,6 +506,8 @@ def verify_artifacts(report, revision):
                         else:
                             require(field not in run, "Unverified request data")
                 if section == "quality":
+                    if report.get("status", {}).get(key) == "ready":
+                        check_eval_identity(key, eval_payload(raw))
                     require(run.get("exact_match_ar") == expected.get("exact_match_ar"), "Unverified parity")
                     require(run.get("index_v1") == expected.get("index_v1"), "Unverified variant metadata")
                     if "index_v1" in run:
@@ -521,6 +593,7 @@ def compile_catalog(report, catalog, revision=None):
     for key, run in report["speed"].items():
         if report.get("status", {}).get(key) != "ready":
             continue
+        check_ready(key, run, report["quality"][key], catalog["models"][run["model"]])
         workload = "code_rust" if run["source"]["kind"] == "sse" else "coding"
         metrics = {name: f"{run['decode'][k]:,.1f} tok/s" for k, name in WORKLOADS.items()
                    if k in run["decode"] and k != workload}
@@ -650,6 +723,32 @@ def coverage_report(report, catalog):
     return "\n".join(lines)
 
 
+def candidate(key, revision, speed_raw, eval_raw):
+    """Generate a registry fragment from two real artifacts. Never edit the snapshot."""
+    require(revision and re.fullmatch("[0-9a-f]{40}", revision), "Supply the tested binary commit")
+    report = json.loads(REPORT.read_text())
+    catalog = json.loads(CATALOG.read_text())
+    for section, name, reader, raw in (("speed", "speed", speed_json, speed_raw),
+                                       ("quality", "eval", eval_log, eval_raw)):
+        actual, record = reader(raw, revision)
+        require(actual == key, f"{key}: {name}.json belongs to {actual}")
+        record["source"]["artifact"] = f"bench/results/runs/{key}/{name}.json"
+        report[section][key] = record
+    report["status"][key] = "ready"
+    artifact = eval_payload(eval_raw)
+    check_eval_identity(key, artifact)
+    compile_catalog(report, catalog, revision)
+    protocol = engine_file(PROTOCOL_PATH, GRADER_REVISION)
+    require(hashlib.sha256(protocol).hexdigest() == PROTOCOL_SHA256, "Incorrect pinned protocol")
+    verify_fire_inputs(json.loads(protocol), artifact, engine_file("scripts/eval_broad.py", GRADER_REVISION))
+    # The registry stores only summary measurements. Reconstruct timings from the artifacts on pull.
+    speed = report["speed"][key]
+    for field in ("rust_request", "context_sweep"):
+        del speed[field]
+    return {"version": 1, "references": {speed["model"]: report["references"][speed["model"]]},
+            **{part: {key: report[part][key]} for part in ("status", "speed", "quality")}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--speed", type=Path, action="append", default=[], help="Fuego SSE JSON or DFlash-2 CLI output")
@@ -658,7 +757,18 @@ def main():
     parser.add_argument("--engine-report", metavar="SHA", help="Import Muse tables from a pinned engine README")
     parser.add_argument("--pull", metavar="SHA", help="Use the engine's complete bench/results/v1.json at a commit")
     parser.add_argument("--check", action="store_true", help="Verify generated data without writing")
+    parser.add_argument("--candidate", choices=RUNS, help="Validate one speed and evaluation pair and print a v1 fragment")
+    parser.add_argument("--preflight", metavar="SHA", help="Verify a registry commit without writing or deploying")
     args = parser.parse_args()
+    if args.candidate:
+        require(not (args.preflight or args.pull or args.engine_report or args.check)
+                and len(args.speed) == len(args.quality) == 1, "Supply one speed file and one evaluation file")
+        print(json.dumps(candidate(args.candidate, args.revision, args.speed[0].read_bytes(),
+                                   args.quality[0].read_bytes()), indent=2, allow_nan=False))
+        return
+    if args.preflight:
+        require(not (args.pull or args.check or args.revision), "Use --preflight alone")
+        args.pull = args.preflight
     require(not args.pull or not (args.speed or args.quality or args.engine_report), "Supply one source of truth")
     report = json.loads(engine_file("bench/results/v1.json", args.pull)) if args.pull else (
         json.loads(REPORT.read_text()) if REPORT.exists() else {"version": 1, "speed": {}, "quality": {}})
@@ -690,6 +800,9 @@ def main():
     elif args.engine_report or args.speed or args.quality:
         catalog.pop("engineReport", None)
     catalog = compile_catalog(report, catalog, catalog.get("engineReport"))
+    if args.preflight:
+        print("Validated", args.pull, "ready profiles:", ", ".join(catalog["benchmarks"]) or "none")
+        return
     def formatted(data):
         return json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
 
@@ -708,5 +821,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, KeyError, IndexError, TypeError, OSError, OverflowError) as error:
+    except (ValueError, KeyError, IndexError, TypeError, OSError, OverflowError, AttributeError) as error:
         raise SystemExit(f"Benchmark import stopped: {error}") from error

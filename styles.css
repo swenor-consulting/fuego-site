@@ -723,7 +723,7 @@ body:has(dialog[open]) {overflow:hidden}
 .mark-label,.mark-tip {pointer-events:none;position:absolute;text-align:left;white-space:nowrap}
 .mark-label {left:calc(100% + 4px);top:50%;transform:translateY(-50%);font-size:13px;font-weight:550;color:var(--text);line-height:1.4}
 .mark-label b {display:block;color:var(--point);font:500 15px var(--mono)}
-.to-left .mark-label {left:auto;right:calc(100% + 4px);text-align:right}
+.mark-label.label-left {left:auto;right:calc(100% + 4px);text-align:right}
 .plot-field .mark-label {background:var(--panel);border:1px solid var(--line);padding:5px 9px;border-radius:8px}
 .mark-tip {display:none;background:var(--text);color:var(--bg);font:500 13px/1.6 Inter,sans-serif;padding:8px 14px;bottom:calc(100% + 4px);left:0;border-radius:9px;box-shadow:0 5px 20px var(--nav-shadow);pointer-events:none}
 .to-left .mark-tip {left:auto;right:0}
@@ -783,7 +783,7 @@ body:has(dialog[open]) {overflow:hidden}
 }
 @media(max-width:620px){
   .mark-label {left:50%;top:calc(100% - 4px);transform:translateX(-50%);text-align:center}
-  .to-left .mark-label {left:50%;right:auto;text-align:center}
+  .mark-label.label-left {left:50%;right:auto;text-align:center}
   .mark-title {display:none}
   .mark-label b {font-size:11px;margin-top:1px}
   .plot-field .mark-label {display:none}

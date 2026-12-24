@@ -70,6 +70,15 @@ class OfficialResults(unittest.TestCase):
         self.assertEqual(b.sweep_summary(groups)["8192"]["fresh"],
                          {"firstTokenMs": 2, "replyMs": 50000, "decode": "8", "promptTokens": 8192, "cachedTokens": 0})
         self.assertNotIn("prompt_id", str(groups))
+        nested = deepcopy(data)
+        nested["model"] = "muse-glimmer-1.5-30b-nvfp4"
+        raw = nested["context_sweep"]
+        raw["model"] = nested["model"]
+        raw["sizes"] = {"8192": raw.pop("8192")}
+        self.assertEqual(b.context_sweep(nested, "muse1")["sizes"], groups)
+        for change in ({"model": "other"}, {"8192": trials}, {"sizes": {"123": {}}}):
+            with self.assertRaises(ValueError):
+                b.context_sweep({**nested, "context_sweep": {**raw, **change}}, "muse1")
         groups["8192"]["fresh"][0]["output"] = 240
         self.assertIsNone(b.sweep_summary(groups)["8192"]["fresh"]["replyMs"])
         for change in (dict(prompt_tokens=1024), dict(cached_prefix_tokens=1), dict(ttft_ms=0),
@@ -179,10 +188,45 @@ class OfficialResults(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         parser(json.dumps({**raw, "topology": wrong}).encode())
             report["status"][key] = "ready"
-            result = b.compile_catalog(report, deepcopy(self.catalog))["benchmarks"][key]
-            self.assertEqual((result["topology"], result["firstTokenMs"], result["workload"]),
-                             (connection, None, "Rust code"))
-            self.assertTrue(result["exact"])
+            with self.assertRaisesRegex(ValueError, "speed.json"):
+                b.compile_catalog(report, deepcopy(self.catalog))
+            report["status"][key] = "tuning"
+            self.assertNotIn(key, b.compile_catalog(report, deepcopy(self.catalog))["benchmarks"])
+
+    def test_publication_template(self):
+        for path, value, message in [
+            ("quality.index_v1.protocol_sha256", "a"*64, "protocol"),
+            ("quality.scores.gpqa", [10, 59], "60 gpqa"),
+            ("quality.scores.gsm8k", [1, 1], "40 gsm8k"),
+            ("quality.source.revision", "b"*40, "builds differ"),
+            ("speed.context_sweep.revision", "c"*40, "engine build"),
+            ("speed.rust_request.output", 255, "Rust request"),
+            ("speed.context_sweep.sizes.8192", None, "8192 fresh"),
+            ("speed.context_sweep.sizes.1024.followup", None, "1024 followup"),
+            ("speed.context_sweep.sizes.32768.followup.1.output", 255, "trial 2"),
+            ("speed.context_sweep.sizes.8192.fresh.0.decode_tps", 1, "elapsed time")
+        ]:
+            with self.subTest(field=path):
+                report = deepcopy(self.report)
+                section, *steps, field = path.split(".")
+                target = report[section]["muse2"]
+                for step in steps:
+                    target = target[int(step) if step.isdigit() and isinstance(target, list) else step]
+                if value is None:
+                    del target[field]
+                else:
+                    target[field] = value
+                with self.assertRaisesRegex(ValueError, "muse2: .*" + message):
+                    b.compile_catalog(report, deepcopy(self.catalog), self.catalog["engineReport"])
+
+    def test_parity_flag_alone_is_insufficient(self):
+        data = dict(model="muse-glimmer-1.5-30b-nvfp4", mode="tp2-dflash2", topology="switch",
+                    exact_match_ar=True, parity_matched=5, parity_total=5)
+        b.check_eval_identity("muse2", data)
+        for change in (dict(model="wrong"), dict(mode="tp1-dflash2"), dict(topology="ring"),
+                       dict(parity_matched=4), dict(parity_total=6), dict(parity_matched=None)):
+            with self.assertRaisesRegex(ValueError, "muse2:"):
+                b.check_eval_identity("muse2", {**data, **change})
 
     def test_direct_link_cannot_borrow_switch_results(self):
         for section in ("speed", "quality"):

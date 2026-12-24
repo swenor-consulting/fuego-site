@@ -15,7 +15,7 @@ function fixture(topology, replyMs) {
   return {...timing, inputSizes, topology, status: 'ready', workload: 'Test fixture',
     qualityV1: {score: 60}, testSummary: {suites: {}}, references: []};
 }
-data.benchmarks = {muse1: fixture('local', 10000), muse4: fixture('switch', 5000)};
+data.benchmarks = {muse1: fixture('local', 6850), muse4: fixture('switch', 4390)};
 const setups = Object.values(data.benchmarks);
 
 async function test() {
@@ -48,6 +48,15 @@ async function test() {
         assert.equal(boxes.length, 2);
         assert.equal(boxes[0].y, boxes[1].y);
         assert(boxes[0].x >= boxes[1].right, 'Markers overlap at ' + width + 'px, input ' + size);
+        const labels = await page.locator('.mark-label:visible').evaluateAll(nodes =>
+          nodes.map(node => node.getBoundingClientRect().toJSON()));
+        if (width >= 768) assert.equal(labels.length, 2);
+        for (const [i, label] of labels.entries()) {
+          for (const other of [...boxes, ...labels.slice(i + 1)]) {
+            assert(label.right <= other.left || other.right <= label.left ||
+              label.bottom <= other.top || other.bottom <= label.top, 'Label collision at ' + width);
+          }
+        }
         for (const mark of await marks.all()) await mark.click({trial: true});
       }
     }
