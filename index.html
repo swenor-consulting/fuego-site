@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuego | Open-source LLM inference for NVIDIA DGX Spark</title>
+  <meta name="description" content="Choose a model, compare measured speeds and get installation commands for one to eight NVIDIA DGX Sparks. Fuego runs LLMs on bare metal with Rust, CUDA and RoCEv2.">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fuego">
+  <meta property="og:title" content="Fuego | LLM inference for NVIDIA DGX Spark">
+  <meta property="og:description" content="Explore hardware benchmarks, model recommendations and setup recipes for DGX Spark clusters.">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="assets/flame.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.8-.24.8-.56v-2.16c-3.24.7-3.92-1.38-3.92-1.38-.53-1.35-1.29-1.71-1.29-1.71-1.06-.73.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.27.74-1.56-2.58-.29-5.3-1.29-5.3-5.74 0-1.27.45-2.31 1.2-3.12-.12-.3-.52-1.48.11-3.08 0 0 .98-.31 3.19 1.19a11.1 11.1 0 0 1 5.8 0c2.22-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.11 3.08.75.81 1.2 1.85 1.2 3.12 0 4.46-2.72 5.44-5.31 5.73.42.36.79 1.07.79 2.16v3.2c0 .32.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="replay" viewBox="0 0 24 24"><path d="M3 4v6h6M4 9a8.5 8.5 0 1 1 .7 8"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5v9l-9 5-9-5zm0 0 9 5 9-5m-9 5v9"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 3 14h8l-1 8 11-13h-8z"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m6 6-5 6 5 6m12-12 5 6-5 6M14.5 3l-5 18"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 9 4v5c0 5-4 9-9 11-5-2-9-6-9-11V6zM8 12l3 3 5-6"/></symbol>
+    <symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m5-9v14m5-17v20m5-15v10m5-7v4"/></symbol>
+    <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 19v3m6-3v3M9 9h6v6H9z"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="m12 5 7 13H5z"/><g fill="var(--panel)"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/></g></symbol>
+    <symbol id="cache" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/flame.svg" alt="" width="30" height="35">Fuego</a>
+      <button class="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
+      <nav id="links" aria-label="Main">
+        <a href="#playback">Speed playback</a>
+        <a href="#configurator">Configurator</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#benchmarks">Benchmarks</a>
+      </nav>
+      <a class="button small" href="https://github.com/swenor-consulting/fuego"><svg aria-hidden="true" class="icon"><use href="#github"/></svg>GitHub<svg aria-hidden="true" class="icon external"><use href="#out"/></svg></a>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap">
+      <section class="hero" aria-labelledby="title">
+        <div class="intro">
+          <div class="kicker">Open-source inference engine</div>
+          <h1 id="title">From Spark<br>to <span>Fuego.</span></h1>
+          <p>Built exclusively for NVIDIA DGX Spark, Fuego runs LLMs on bare metal with Rust, Blackwell SM121a MXFP4 Tensor Cores and raw RoCEv2.</p>
+          <div class="actions">
+            <a href="#configurator" class="button primary">Configure your Sparks<svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
+            <a href="#playback" class="button"><svg aria-hidden="true" class="icon"><use href="#play"/></svg>See it run</a>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <img src="assets/ember.webp" width="1360" height="1160" alt="" fetchpriority="high">
+          <i></i><i></i><i></i><i></i>
+        </div>
+      </section>
+      <section aria-label="Verified results" id="stats"></section>
+      <noscript>Enable JavaScript for speed playback and setup recipes, or <a href="data/catalog.json">read the full catalog</a>.</noscript>
+      <div id="error" role="alert" hidden>Could not load the <a href="data/catalog.json">benchmark and recipe catalog</a>. Reload the page to try again.</div>
+      <section id="playback" class="block interactive" aria-labelledby="speed-title">
+        <div class="section-head">
+          <div><div class="kicker">01 / Performance</div><h2 id="speed-title">Live speed playback</h2></div>
+          <div class="controls">
+            <select aria-label="Playback model and Spark count" id="sample"></select>
+            <button id="toggle" aria-label="Play"><svg aria-hidden="true" class="icon"><use href="#play"/></svg></button>
+            <button id="restart" aria-label="Replay" title="Replay"><svg aria-hidden="true" class="icon"><use href="#replay"/></svg></button>
+          </div>
+        </div>
+        <div class="race">
+          <article class="lane">
+            <h3><svg aria-hidden="true" class="icon"><use href="#wave"/></svg>Fuego <span></span></h3>
+            <progress aria-label="Fuego playback"></progress>
+            <pre aria-hidden="true"></pre>
+          </article>
+          <article class="lane">
+            <h3><span id="reference"></span><span></span></h3>
+            <progress aria-label="Reference playback"></progress>
+            <pre aria-hidden="true"></pre>
+          </article>
+        </div>
+        <p class="caption" id="play-note"></p>
+        <span class="sr" id="play-state" role="status"></span>
+      </section>
+      <section id="configurator" class="block interactive" aria-labelledby="config-title">
+        <div class="kicker">02 / Configurator</div>
+        <h2 id="config-title" tabindex="-1">Configure your Sparks</h2>
+        <p class="lede">Choose your hardware for Chris's model picks, verified speeds and install steps.</p>
+        <fieldset>
+          <legend>Number of DGX Sparks</legend>
+          <div id="tiers" class="choices"></div>
+        </fieldset>
+        <fieldset id="network">
+          <legend>Interconnect topology</legend>
+          <div id="topologies" class="choices"></div>
+          <p id="hardware" class="caption"></p>
+        </fieldset>
+        <p class="sr" id="selection" role="status"></p>
+        <div id="models"></div>
+      </section>
+      <section id="architecture" class="block" aria-labelledby="arch-title">
+        <div class="kicker">03 / Architecture</div>
+        <h2 id="arch-title">Inside the engine</h2>
+        <div class="features">
+          <article><svg aria-hidden="true" class="icon"><use href="#chip"/></svg><h3>Blackwell Tensor Cores</h3><p>CUDA kernels target GB10 directly. Native <code>sm_121a</code> MXFP4 matrix multiply-accumulate operations keep 4-bit weights on the Tensor Core path.</p></article>
+          <article><svg aria-hidden="true" class="icon"><use href="#wave"/></svg><h3>Zero-sync super-graphs</h3><p>Fuego captures repeated GPU work in CUDA graphs. NVLink-C2C connects the CPU and GPU so the decode loop can avoid extra host synchronization.</p></article>
+          <article><svg aria-hidden="true" class="icon"><use href="#link"/></svg><h3>Raw RoCEv2</h3><p>Ranks exchange tensors through RDMA verbs. A 200G switch gives each pair a one-hop path. A bidirectional ring sends data both ways between neighbors.</p></article>
+          <article><svg aria-hidden="true" class="icon"><use href="#bolt"/></svg><h3>Lossless speculation</h3><p>DSpark and DFlash-2 draft several tokens ahead. The target model checks the block in parallel and keeps the tokens that match greedy decoding.</p></article>
+          <article><svg aria-hidden="true" class="icon"><use href="#cache"/></svg><h3>Prefix KV cache</h3><p>Repeated system prompts and earlier turns share cached attention keys and values. Only the new part of the conversation needs prefill.</p></article>
+          <article><svg aria-hidden="true" class="icon"><use href="#code"/></svg><h3>Streaming and tools</h3><p>Connect an OpenAI-compatible client to <code>/v1/chat/completions</code>. Server-sent events stream output to the editor, and tool calls let agents act on it.</p></article>
+        </div>
+      </section>
+      <section id="benchmarks" class="block" aria-labelledby="bench-title">
+        <div class="kicker">04 / Benchmarks</div>
+        <h2 id="bench-title">How we measure</h2>
+        <div id="runs"></div>
+        <div class="method">
+          <div><h3>Same prompts and hardware</h3><p>We replay the same prompts over SSE with the thermal guard enabled. We report the full prompt set without picking the fastest runs. Code, JSON and batch results stay separate.</p></div>
+          <div><h3>Decode and first token</h3><p>Decode measures output tokens per second. Prefill measures input processing. Time to first token (TTFT) includes the wait before output starts. A warm prefix can shorten that wait.</p></div>
+          <div><h3>Exact greedy parity</h3><p>We compare every generated token with greedy autoregressive (AR) output on the tested prompts. A pass means the sequences match exactly. It measures consistency, not answer quality.</p></div>
+        </div>
+        <a class="text-link" href="data/catalog.json">View benchmark data <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/flame.svg" width="25" height="29" alt="">Fuego</a>
+      <a href="https://github.com/swenor-consulting/fuego">Built by Swenor Consulting</a>
+      <a href="#benchmarks">Methodology</a>
+      <a href="https://github.com/swenor-consulting/fuego"><svg aria-hidden="true" class="icon"><use href="#github"/></svg>GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>

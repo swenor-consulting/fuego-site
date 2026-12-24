@@ -1,0 +1,201 @@
+{
+  "benchmarks": {
+    "muse1": {
+      "decode": "122+",
+      "baseline": "~43",
+      "gain": "2.8x",
+      "metrics": {"4K prefill": "1,526 tok/s", "8 users, sustained": "97.2 tok/s", "KV at 128K": "624 MB"},
+      "note": "The 4K prefill, KV memory and GuideLLM concurrency figures come from the engine README. Warm-prefix TTFT is unreported.",
+      "exact": true
+    },
+    "muse2": {
+      "decode": "259.7",
+      "metrics": {"Batched aggregate": "663 tok/s", "4K prefill": "1,944 tok/s"},
+      "note": "The prefill figure comes from a separate run in the engine README. Warm-prefix TTFT is unreported.",
+      "exact": true
+    },
+    "deep4": {
+      "decode": "134.2",
+      "workload": "Rust code",
+      "baseline": "131.2",
+      "metrics": {
+        "JSON": "143.6 tok/s",
+        "One client (c=1)": "127.8 tok/s",
+        "First token (c=1)": "96.5 ms",
+        "First token (c=4)": "159 ms",
+        "Cached turn 2": "112.7 ms",
+        "Prefix speedup": "3.07x"
+      },
+      "note": "Measured on four Sparks with a 200G switch. Concurrent throughput and prefill are under active tuning in v10+. Ring performance can differ.",
+      "exact": true
+    },
+    "parity": "100%"
+  },
+  "headlines": [
+    {"icon": "bolt", "result": "muse2", "label": "Muse-Glimmer 30B", "detail": "2 Sparks"},
+    {"icon": "code", "result": "deep4", "label": "DeepSeek V4.1 Flash 1214", "detail": "4 Sparks · Rust"},
+    {"icon": "shield", "result": "parity", "label": "Exact AR greedy parity", "detail": "Token for token"}
+  ],
+  "playback": [
+    {"label": "Muse-Glimmer 30B / 2 Sparks", "result": "muse2", "reference": "muse1", "vs": "1-Spark baseline"},
+    {"label": "Muse-Glimmer 30B / 1 Spark", "result": "muse1", "reference": "muse1", "vs": "1-Spark baseline"},
+    {"label": "DeepSeek V4.1 Flash / 4 Sparks", "result": "deep4", "reference": "deep4", "vs": "dsv4-pico / 4 Sparks"}
+  ],
+  "topologies": {
+    "switch": {
+      "label": "200G RoCEv2 Switch",
+      "pair": "Attach both Sparks to the 200G switch. Verify both RDMA rails and their GID indices.",
+      "group": "Connect each four-node group to a 200G RoCEv2 switch for one-hop transfers. Check the RDMA device names and GID indices on every node."
+    },
+    "ring": {
+      "label": "Switchless 200G Ring",
+      "pair": "For each two-node group, cable the two Sparks directly at 200G. Check both RDMA rails and GID indices. Muse uses a peer link.",
+      "group": "Cable each group in rank order, 0 to 1 to 2 to 3 and back to 0. Check both 200G links per Spark and match RoCE device names and GID indices."
+    }
+  },
+  "models": {
+    "muse": {
+      "name": "Muse-Glimmer-1.5-30B-NVFP4",
+      "engine": "DFlash-2",
+      "paths": "Muse-Glimmer NVFP4 and its matching DFlash-2 draft weights",
+      "args": "--model-dir /models/muse-glimmer-1.5-nvfp4 --draft-dir /models/muse-glimmer-1.5-dflash2 --max-seq 131072"
+    },
+    "deep": {
+      "name": "DeepSeek-V4.1-Flash-1214",
+      "engine": "MXFP4/FP8 + DSpark",
+      "paths": "DeepSeek MXFP4/FP8 weights with DSpark layers and tokenizer.json in the same directory",
+      "args": "--model-dir /models/deepseek-v4.1-flash-1214 --max-seq 16384"
+    },
+    "planned": {"name": "GLM-5.4-Flash / Qwen"}
+  },
+  "tiers": [
+    {
+      "count": 1,
+      "memory": "128 GB",
+      "picks": [
+        {
+          "model": "muse",
+          "rank": "Top pick",
+          "best": "Fast local coding, private daily chat and low-latency tool calls.",
+          "tradeoff": "Fits comfortably in 128 GB with room for a large KV cache. Choose two Sparks for faster single-developer agent loops.",
+          "result": "muse1",
+          "group": 1
+        },
+        {
+          "model": "planned",
+          "rank": "On the roadmap",
+          "status": "Single-Spark evaluation is planned. Model fit, speeds and installation steps are still pending."
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "memory": "256 GB",
+      "picks": [
+        {
+          "model": "muse",
+          "rank": "Top pick",
+          "best": "Responsive IDE autocomplete, quick code reviews and repeated tool calls in a single developer's agent loop.",
+          "tradeoff": "The pair serves one model together. Batched throughput is shared across requests. Move to four Sparks for DeepSeek.",
+          "result": "muse2",
+          "group": 2
+        }
+      ]
+    },
+    {
+      "count": 4,
+      "memory": "512 GB",
+      "picks": [
+        {
+          "model": "deep",
+          "rank": "Top pick",
+          "best": "Autonomous coding agents, large multi-file refactors and private team inference with OpenAI-compatible SSE and tool calling.",
+          "tradeoff": "All four Sparks serve one model. This recipe sets a 16K context. For short IDE completions, a pair running Muse is faster.",
+          "result": "deep4",
+          "group": 4
+        },
+        {
+          "model": "muse",
+          "rank": "Fastest daily driver",
+          "best": "Two developers or agent teams running independent sessions on separate pairs.",
+          "tradeoff": "Two Sparks already saturate Muse. Use two independent pairs for capacity or choose DeepSeek to put all four on one request.",
+          "result": "muse2",
+          "suffix": "+",
+          "group": 2
+        }
+      ]
+    },
+    {
+      "count": 8,
+      "memory": "1 TB",
+      "picks": [
+        {
+          "model": "deep",
+          "rank": "Recommended fleet",
+          "best": "Private multi-agent teams. Route traffic across two independent four-Spark replicas for fault isolation.",
+          "tradeoff": "Two replicas can provide up to 2x aggregate capacity under balanced load. This is a projection. One request stays on four Sparks, and native TP8 is on the roadmap.",
+          "result": "deep4",
+          "group": 4
+        }
+      ]
+    }
+  ],
+  "install": {
+    "prerequisites": "Each Spark needs repository access, CUDA 13, Rust, GCC, libibverbs headers, Git, Bash, curl and Python 3. On every node, stage {paths}. Replace example IPs and weight paths before running.",
+    "agent": [
+      "Install Fuego for {name} with {engine} on {countLabel}. Use {layout}.",
+      "{prerequisites}",
+      "{network}",
+      "Confirm the node addresses, weight paths and available memory with me first. Check repository access and the current CLI parser. Preserve existing work and services. Build on each node and confirm the CUDA build targets sm_121a. Use the following Bash recipe, adapting the placeholders to the verified hardware. Run ranks in ascending order in separate terminals so all ranks stay online.",
+      "{commands}",
+      "Wait for each coordinator to become ready. Run these checks on each coordinator in another shell. Confirm health status ok and report the returned text, completion token count and measured speed. If a check fails, show the failing stage and logs.",
+      "{verify}",
+      "{fleet}"
+    ],
+    "addresses": ["10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14", "10.0.0.15", "10.0.0.16", "10.0.0.17", "10.0.0.18"],
+    "build": [
+      "# On each Spark, build for sm_121a (set by crates/kernels/build.rs).",
+      "(",
+      "set -eu",
+      "git clone https://github.com/swenor-consulting/fuego.git",
+      "cd fuego",
+      "cargo build --release"
+    ],
+    "mapping": [
+      "# Run once per node. Start rank 0 first, then the other ranks in order.",
+      "nodes=({ips})",
+      "size={group}",
+      "local_ips=$(ip -o -4 addr show | awk '{split($4,a,\"/\");print a[1]}')",
+      "index=",
+      "for n in \"${!nodes[@]}\"; do",
+      "  if grep -Fxq \"${nodes[n]}\" <<< \"$local_ips\"; then index=$n; break; fi",
+      "done",
+      "if [[ -z $index ]]; then echo 'Set the node IPs first' >&2; exit 1; fi",
+      "rank=$((index % size))",
+      "base=$((index - rank))",
+      "leader=${nodes[base]}"
+    ],
+    "local": ["leader=127.0.0.1", "./target/release/fuego serve --tp 1 --http-bind \"$leader:8080\" {args}"],
+    "peer": [
+      "# Muse uses --addr for the actual peer connection on either topology.",
+      "if [[ $rank == 0 ]]; then",
+      "  ./target/release/fuego serve --tp 2 --addr \"$leader\" --topo {topo} --http-bind \"$leader:8080\" {args}",
+      "else",
+      "  ./target/release/fuego tp2 --rank 1 --addr \"$leader\" --topo {topo} {args}",
+      "fi"
+    ],
+    "cluster": [
+      "export FUEGO_TP4_IPS=$(IFS=,; echo \"${nodes[*]:base:size}\")",
+      "./target/release/fuego serve-ds1214 --rank \"$rank\" --topo {topo} --http-bind \"$leader:8080\" {args}"
+    ],
+    "verify": [
+      "# In a new shell on each rank 0, choose its local address from {leaders}.",
+      "api=http://{first}:8080",
+      "curl -fsS \"$api/health\" && echo",
+      "curl -fsS \"$api/v1/chat/completions\" -H 'Content-Type: application/json' \\",
+      "  -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Write a Rust function that reverses a string.\"}],\"temperature\":0,\"max_tokens\":128,\"stream\":false}' | \\",
+      "  python3 -c 'import sys,json; r=json.load(sys.stdin); print(r[\"choices\"][0][\"message\"]); print(r[\"usage\"][\"completion_tokens\"], \"tokens,\", r[\"timings\"][\"tok_per_sec\"], \"tok/s\")'"
+    ],
+    "fleet": "Point a private load balancer at {leaders} on port 8080. Check /health on both backends, drain unhealthy replicas and keep each conversation on one replica to reuse its prefix cache."
+  }
+}
