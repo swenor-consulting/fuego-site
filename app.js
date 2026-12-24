@@ -436,20 +436,43 @@ async function copy(button) {
   }, 3000);
 }
 
+// Keep maker and family choices visible and independently keyboard accessible.
+function modelFilters(container, rows, refresh) {
+  const fields = [];
+  for (const [key, label] of [['maker','makers'], ['family','families']]) {
+    const options = [...new Set(rows.map(row => row.model[key]).filter(Boolean))].sort();
+    if (options.length < 2) continue;
+    const group = document.createElement('div');
+    group.className = 'facet';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Filter by ' + key);
+    const field = {key, value: ''};
+    function select(value) {
+      field.value = value;
+      for (const button of group.children) button.setAttribute('aria-pressed', button.value === value);
+    }
+    for (const value of ['', ...options]) {
+      const button = document.createElement('button');
+      button.value = value;
+      button.textContent = value || 'All ' + label;
+      button.onclick = () => { select(value); refresh(); };
+      group.append(button);
+    }
+    field.reset = () => select('');
+    field.reset();
+    fields.push(field);
+    container.append(group);
+  }
+  return fields;
+}
+
 // For larger catalogs, keep the shortlist independent of filtering and pagination.
 function modelBrowser(container, entries, onChoose) {
   const pageSize = 6;
   const selected = new Set();
   let page = 0;
-  const facet = (key, label, plural) => {
-    const values = [...new Set(entries.map(({model}) => model[key]).filter(Boolean))].sort();
-    if (values.length < 2) return '';
-    return `<select aria-label="Filter by ${label}" data-facet="${key}"><option value="">All ${plural}</option>
-      ${values.map(value => `<option>${escapeHTML(value)}</option>`).join('')}</select>`;
-  };
   container.innerHTML = `<div class="filters">
       <input type="search" aria-label="Search models" placeholder="Search models or tasks">
-      ${facet('maker', 'maker', 'makers')}${facet('family', 'model family', 'families')}
     </div>
     <div class="list-bar"><p tabindex="-1" role="status"></p><button class="reset">Clear filters</button></div>
     <ul class="matches"></ul>
@@ -457,7 +480,7 @@ function modelBrowser(container, entries, onChoose) {
     <div class="shortlist" hidden><div></div><button class="primary"></button></div>`;
   const find = selector => container.querySelector(selector);
   const search = find('input');
-  const facets = [...container.querySelectorAll('select')];
+  const facets = modelFilters(find('.filters'), entries, () => search.oninput());
   const summary = find('[role=status]');
   const list = find('.matches');
   const tray = find('.shortlist');
@@ -478,7 +501,7 @@ function modelBrowser(container, entries, onChoose) {
     const matches = entries.filter(({model, pick}) => {
       const text = [model.title, model.name, model.maker, model.family, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();
       return words.every(word => text.includes(word)) && facets.every(item => {
-        const key = item.dataset.facet;
+        const key = item.key;
         return !item.value || item.value === model[key];
       });
     });
@@ -511,10 +534,9 @@ function modelBrowser(container, entries, onChoose) {
     summary.scrollIntoView();
   }
   search.oninput = () => { page = 0; refresh(); };
-  facets.forEach(item => item.onchange = search.oninput);
   find('.reset').onclick = () => {
     search.value = '';
-    facets.forEach(item => item.value = '');
+    facets.forEach(item => item.reset());
     search.oninput();
     search.focus();
   };
@@ -623,24 +645,23 @@ function chartReady({run, capacity, missing}) {
     run.replyMs > run.firstTokenMs;
 }
 
-function scatter(rows, maximum, selected, matchesSetup, timed) {
-  const ticks = Array.from({length: 6}, (_, i) => (timed ? 5-i : i) * maximum / 5);
+function scatter(rows, maximum, selected, matchesSetup) {
+  const ticks = Array.from({length: 6}, (_, i) => (5-i) * maximum / 5);
   const tick = (n, unit = '') => `<span>${+n.toPrecision(5)}${unit}</span>`;
-  // Faster replies stay on the right in both views.
-  const percent = ({run}) => 100 * (timed ? 1 - run.replyMs / 1000 / maximum : Number(run.decode) / maximum);
+  // Shorter elapsed times appear farther right.
+  const percent = ({run}) => 100 * (1 - run.replyMs / 1000 / maximum);
   function mark(row) {
     const {run, model, key, setup, tone} = row;
     const index = run.qualityV1;
     const detail = `FIRE Score ${index.score} of 100`;
     const limit = contextLabel(row.capacity) + ' context limit';
-    const value = timed ? replyLabel(run.replyMs) : run.decode + ' tok/s';
+    const value = replyLabel(run.replyMs);
     const label = escapeHTML(`${model.title} · ${setup} · ${value} · ${detail} · ${limit}`);
     const x = percent(row);
-    const position = `top:${100-index.score}%;`;
     const name = countLabel(row.tier.count);
     const title = escapeHTML(model.short || model.title);
     return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 53 ? 'to-left' : ''} ${index?.score > 75 ? 'below' : ''}"
-      data-result="${key}" style="left:${x}%;${position}" aria-label="${label}. View model details"
+      data-result="${key}" data-x="${x}" data-y="${100-index.score}" aria-label="${label}. View model details"
       aria-expanded="${selected === key}" aria-controls="models install">
       <span class="plot-dot"></span>
       <span class="mark-label"><span class="mark-title">${title} · </span>${name}<b>${value}</b></span>
@@ -649,16 +670,16 @@ function scatter(rows, maximum, selected, matchesSetup, timed) {
   }
   const legend = [...new Map(rows.map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
-  return `<figure class="fire-graph ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus ${timed ? 'time for a reply' : 'writing speed'}">
+  return `<figure class="fire-graph ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus Speed Score">
     <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
         <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(n => tick(n)).join('')}</div>
         ${rows.map(mark).join('')}
       </div>
-      <div class="plot-x" aria-hidden="true">${ticks.map(n => tick(n, timed ? 's' : '')).join('')}</div>
+      <div class="plot-x" aria-hidden="true">${ticks.map(n => tick(n, 's')).join('')}</div>
     </div>
-    <figcaption>${timed ? 'Faster replies' : 'Writing speed <span>(tok/s)</span>'} →</figcaption>
+    <figcaption>Speed Score <span>· Faster replies</span> →</figcaption>
   </figure>`;
 }
 
@@ -686,32 +707,23 @@ function speedChart(data, choose, compare, changeInput) {
       }
     }
   }
-  const metric = get('#chart-metric');
   const sizes = get('#input-sizes');
-  const turn = get('#turn');
-  const availableSize = size => profiles.some(row => data.benchmarks[row.key].inputSizes?.[size]?.fresh);
   const defaultSize = profiles.some(row => row.run.inputSizes?.['8192']?.fresh.replyMs) ? '8192' : 'short';
-  const defaultMetric = profiles.some(row => row.run.replyMs) ? 'replyMs' : 'decode';
-  let size = defaultSize, sort = defaultMetric, question = 'fresh';
-  function setInput(length, mode, view) {
-    metric.value = ['decode','replyMs'].includes(view) ? view : defaultMetric;
+  let size = defaultSize, sort = 'replyMs';
+  function setInput(length) {
     size = ['short','1024','8192','32768'].includes(length) ? length : defaultSize;
     sizes.querySelector(`[value="${size}"]`).checked = true;
-    const hasFollowup = profiles.some(row => data.benchmarks[row.key].inputSizes?.[size]?.followup);
-    turn.hidden = !hasFollowup;
-    question = hasFollowup && mode === 'followup' ? mode : 'fresh';
-    turn.querySelector(`[value="${question}"]`).checked = true;
     for (const row of profiles) {
       const base = data.benchmarks[row.key];
-      const timing = base.inputSizes?.[size]?.[question];
+      const timing = base.inputSizes?.[size]?.fresh;
+      const followup = base.inputSizes?.[size]?.followup;
       const testLabel = timing ?
-        `${contextLabel(Number(size))} starting prompt · ${question === 'fresh' ? 'First question' : 'Follow-up'} · Median of three requests` :
+        `${contextLabel(Number(size))} starting prompt · First question · Median of three requests` :
         [base.workload, base.promptTokens && base.promptTokens + ' input tokens'].filter(Boolean).join(' · ');
       row.missing = size === 'short' || timing ? '' :
         row.capacity < Number(size) + 256 ? 'Too long' : 'Pending';
       row.run = {...base, ...timing, testLabel};
       if (row.missing) row.run.testLabel = 'Showing the short test instead · ' + testLabel;
-      if (!row.missing && metric.value === 'replyMs' && !row.run.replyMs) row.missing = 'No time';
       if (timing) {
         // A long-input result must never inherit missing timings from the short test.
         for (const field of ['replyMs', 'firstTokenMs', 'decode']) row.run[field] = timing[field] ?? null;
@@ -719,26 +731,25 @@ function speedChart(data, choose, compare, changeInput) {
         row.run.metrics = {
           'Input tokens': timing.promptTokens.toLocaleString('en-US'),
           'Reused tokens': timing.cachedTokens.toLocaleString('en-US'),
+          ...(followup?.replyMs ? {
+            'Follow-up reply time': replyLabel(followup.replyMs),
+            'Follow-up first text': waitLabel(followup.firstTokenMs),
+            'Follow-up writing speed': followup.decode + ' tok/s',
+            'Follow-up reused tokens': followup.cachedTokens.toLocaleString('en-US')
+          } : {}),
           'Short Rust test': base.decode + ' tok/s', ...base.metrics
         };
       }
+      if (!row.missing && !row.run.replyMs) row.missing = 'No time';
     }
   }
-  setInput(defaultSize, 'fresh');
-  sizes.onchange = turn.onchange = metric.onchange = () => {
-    setInput(sizes.querySelector(':checked').value, turn.querySelector(':checked').value, metric.value);
+  setInput(defaultSize);
+  sizes.onchange = () => {
+    setInput(sizes.querySelector(':checked').value);
     changeInput();
   };
   get('.filters').hidden = new Set(profiles.map(p => p.model)).size < 5;
-  const facets = ['maker', 'family'].map(key => {
-    const field = get('#' + key);
-    const values = [...new Set(profiles.map(p => p.model[key]))].sort();
-    field.add(new Option(key === 'maker' ? 'All makers' : 'All families', ''));
-    values.forEach(v => field.add(new Option(v, v)));
-    field.hidden = values.length < 2;
-    field.onchange = draw;
-    return field;
-  });
+  const facets = modelFilters(get('#speeds .filters'), profiles, draw);
   const dialog = get('#score-dialog');
   get('#score-close').onclick = () => dialog.close();
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
@@ -763,24 +774,19 @@ function speedChart(data, choose, compare, changeInput) {
     const query = search.value.toLowerCase().trim().split(/\s+/);
     const available = profiles.filter(matchesSetup);
     const inputs = new Set(profiles.map(row => row.run.promptTokens));
-    const timed = metric.value === 'replyMs';
-    const length = contextLabel(Number(size));
     const sample = size === 'short' ? (inputs.size === 1 && profiles[0]?.run.promptTokens ?
-      `The model reads a short coding prompt (${profiles[0].run.promptTokens} tokens).` : 'The model reads a short coding prompt.') :
-      question === 'fresh' ? `The model reads ${length} tokens of new text before answering.` :
-      `You ask another question about the same ${length} tokens. The model can reuse what it already read.`;
-    get('#input-note').textContent = sample + (timed ?
-      ' Reply time includes the wait and all 256 tokens (about 190 English words).' :
-      ' Writing speed starts with the first piece of the answer.');
+      `Short coding prompt (${profiles[0].run.promptTokens} tokens).` : 'Short coding prompt.') :
+      `About ${(Number(size) * .75).toLocaleString('en-US')} English words of input.`;
+    get('#input-note').textContent = sample + ' Speed Score measures the seconds to read the prompt and finish a 256-token reply.';
     const matches = (scope.checked ? available : profiles).filter(({model, pick}) => {
       const text = [model.title, model.name, model.maker, model.family, model.quantization, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();
-      return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.id]);
+      return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.key]);
     });
-    const complete = matches.filter(chartReady).sort(orderBy(metric.value));
+    const complete = matches.filter(chartReady).sort(orderBy('replyMs'));
     chart.hidden = !complete.length;
     chart.replaceChildren();
     get('#speeds-title').innerHTML = chart.hidden ? '<span>Models</span> and setup' :
-      '<span>FIRE Score</span> vs. ' + (timed ? 'reply time' : 'writing speed');
+      '<span>FIRE Score</span> vs. Speed Score';
     const compareButton = get('#compare-models');
     const comparable = matches.filter(row => !row.missing && matchesSetup(row)).sort(orderBy('quality'));
     compareButton.hidden = comparable.length < 2;
@@ -809,7 +815,7 @@ function speedChart(data, choose, compare, changeInput) {
       };
       return;
     }
-    if (sort === 'quality' && !matches.some(row => row.run.qualityV1)) sort = metric.value;
+    if (sort === 'quality' && !matches.some(row => row.run.qualityV1)) sort = 'replyMs';
     const measured = matches.filter(row => !row.missing).sort(orderBy(sort));
     const rows = measured.concat(matches.filter(row => row.missing));
     if (sort === 'capacity' || sort === 'quality') rows.sort(orderBy(sort));
@@ -818,26 +824,33 @@ function speedChart(data, choose, compare, changeInput) {
       return `<button data-sort="${metric}" aria-pressed="${active}">${name}${active ? (metric.endsWith('Ms') ? ' ↑' : ' ↓') : ''}</button>`;
     };
     const max = Math.max(1, ...profiles.filter(chartReady).map(({run}) =>
-      timed ? run.replyMs / 1000 : Number(run.decode)));
+      run.replyMs / 1000));
     const scale = 10 ** Math.floor(Math.log10(max / 5));
     const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15].map(n => n * scale).find(n => n * 5 >= max * 1.1);
-    if (complete.length) chart.innerHTML = scatter(complete, step * 5, selected, matchesSetup, timed);
+    if (complete.length) {
+      chart.innerHTML = scatter(complete, step * 5, selected, matchesSetup);
+      // The site CSP blocks style attributes in markup. Set individual properties via CSSOM.
+      for (const point of chart.querySelectorAll('.plot-mark')) {
+        point.style.left = point.dataset.x + '%';
+        point.style.top = point.dataset.y + '%';
+      }
+    }
     const list = rows.map(row => {
       const first = row.run.firstTokenMs;
       const details = `<span class="series-key"></span>${label(row)}
-        <span class="rate-value" data-name="${timed ? 'Reply time' : 'Speed'}">${row.missing || (timed ? replyLabel(row.run.replyMs) : row.run.decode + ' <small>tok/s</small>')}</span>
+        <span class="rate-value" data-name="Speed Score">${row.missing || replyLabel(row.run.replyMs)}</span>
         <span class="wait-value">${first != null && (!row.missing || row.missing === 'No time') ? waitLabel(first) : row.missing || 'Unmeasured'}</span>
         <span class="limit-value">${contextLabel(row.capacity)} <small>tokens</small></span>`;
       return `<li class="speed-row tone-${row.tone}${matchesSetup(row) ? ' on-setup' : ''}">${modelButton(row, details)}${fireResult(row)}</li>`;
     }).join('');
     const untested = rows.some(row => row.missing === 'Pending');
     const noTime = rows.some(row => row.missing === 'No time');
-    const explanation = noTime ? 'We need complete 256-token replies to compare total time. Try writing speed.' : untested ? 'We haven’t verified timings at this length yet.' :
+    const explanation = noTime ? 'We need complete 256-token replies to compare total time.' : untested ? 'We haven’t verified timings at this length yet.' :
       'This input leaves too little room for a reply.';
     plot.innerHTML = (measured.length ? '' :
       `<div class="no-timing"><strong>${size === 'short' ? 'Short' : contextLabel(Number(size))} input · ${noTime ? 'No timing' : untested ? 'Tests pending' : 'Too long'}</strong>
         <p>${explanation} You can still view model details and installation instructions.</p></div>`) +
-      `<div class="speed-axis"><b>Model &amp; setup</b>${header(metric.value, timed ? 'Reply time' : 'Speed')}${header('firstTokenMs','First text')}${header('capacity','Context limit')}
+      `<div class="speed-axis"><b>Model &amp; setup</b>${header('replyMs', 'Speed Score')}${header('firstTokenMs','First text')}${header('capacity','Context limit')}
          ${rows.some(row => row.run.qualityV1) ? header('quality','FIRE Score') : '<b>FIRE Score</b>'}</div>
         <ol class="speed-results" aria-label="Tested model setups">${list}</ol>`;
     for (const button of plot.querySelectorAll('[data-sort]')) {
@@ -850,23 +863,21 @@ function speedChart(data, choose, compare, changeInput) {
   }
   function resetFilters() {
     search.value = '';
-    facets.forEach(f => f.value = '');
+    facets.forEach(f => f.reset());
   }
   scope.onchange = draw;
   search.oninput = draw;
   return {
     profiles, setInput,
     addInput(params) {
-      if (size !== defaultSize || availableSize('8192') || params.has('model') || params.has('compare')) params.set('input', size);
-      if (metric.value !== defaultMetric) params.set('metric', metric.value);
-      if (question === 'followup') params.set('turn', question);
+      if (size !== defaultSize || params.has('model') || params.has('compare')) params.set('input', size);
     },
     update(next, link, key, reset) {
       tier = next;
       topology = link;
       selected = key;
       if (reset) {
-        sort = metric.value;
+        sort = 'replyMs';
         resetFilters();
       }
       draw();
@@ -964,7 +975,7 @@ function configure(data) {
   };
   function restore() {
     if (hashTier()) {
-      chart.setInput(parameters().get('input'), parameters().get('turn'), parameters().get('metric'));
+      chart.setInput(parameters().get('input'));
       tier = hashTier();
       topo = parameters().get('topo') === 'ring' ? 'ring' : 'switch';
       render();

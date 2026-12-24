@@ -80,17 +80,17 @@ body {background:var(--bg);color:var(--text);font:16px/1.58 Inter,Arial,sans-ser
 .skip:focus {position:fixed;z-index:10;padding:15px;background:#fff;color:#000}
 :focus-visible,.choices label:has(:focus-visible) {outline:3px solid var(--focus);outline-offset:4px}
 a {text-decoration:none;color:inherit}
-a,button,summary,select,label {touch-action:manipulation}
+a,button,summary,label {touch-action:manipulation}
 a:hover {color:var(--fire)}
-button,select,input {color:inherit;font:inherit}
-button,select,.button,summary,label,.choices input {cursor:pointer}
-button,select,.button {
+button,input {color:inherit;font:inherit}
+button,.button,summary,label,.choices input {cursor:pointer}
+button,.button {
   border:1px solid var(--border);background:var(--control);border-radius:8px;min-height:44px;
   display:inline-flex;align-items:center;justify-content:center;gap:10px;
   font-size:14px;line-height:1.35;font-weight:550;letter-spacing:-.015em;padding:0 15px;
   transition:background .16s,border-color .16s,color .16s;
 }
-button:hover,select:hover,.button:hover {color:var(--text);background:var(--hover);border-color:var(--strong-line)}
+button:hover,.button:hover {color:var(--text);background:var(--hover);border-color:var(--strong-line)}
 .icon {flex:none;width:1.25em;height:1.25em;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .wrap {width:min(1180px,88%);margin-inline:auto}
 header {border-bottom:1px solid var(--line);position:relative;z-index:2}
@@ -464,10 +464,13 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
 .rate-note {display:block;font-size:14px;color:var(--secondary);margin-top:4px}
 #back-list {margin-bottom:18px}
 .filters,.list-bar,.pages,.shortlist,.shortlist div,.list-actions {display:flex;align-items:center;gap:10px}
-.filters input,.filters select {min-width:0;font:500 15px/1.4 Inter,sans-serif;border:1px solid var(--choice-border);background:var(--control);border-radius:8px;padding:10px 12px;min-height:46px}
-.filters input {flex:1}
+.filters input {min-width:0;font:500 15px/1.4 Inter,sans-serif;border:1px solid var(--choice-border);background:var(--control);border-radius:8px;padding:10px 12px;min-height:46px}
+.filters input {flex:1 1 100%}
+.filters {flex-wrap:wrap}
+.facet {width:100%;display:flex;gap:6px;overflow-x:auto;grid-column:1/-1;padding:5px}
+.facet button {flex:none;border-radius:20px;min-height:36px;font-size:13px}
+.facet button[aria-pressed=true] {color:var(--selected-text);border-color:var(--selected-border);background:var(--selected)}
 .filters input::placeholder {color:var(--muted)}
-.filters select {max-width:24%}
 .list-bar {justify-content:space-between;min-height:60px;font-size:15px;color:var(--secondary)}
 .list-bar .reset {border:0;background:none;color:var(--fire);padding:0;text-decoration:underline;flex:none}
 .matches {list-style:none;margin:0;padding:0}
@@ -491,7 +494,6 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
   .list-actions {width:auto;flex-direction:row;flex-wrap:wrap}
   .filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .filters input {grid-column:1/-1}
-  .filters select {max-width:100%}
 }
 @media(max-width:800px) {
   .byline {font-size:13px}
@@ -503,8 +505,7 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
 }
 @media(max-width:530px) {
   .filters {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .filters select:last-child {grid-column:1/-1}
-  .filters input,.filters select {font-size:16px}
+  .filters input {font-size:16px}
   .matches h3 {font-size:19px}
   .matches .match-metrics {align-self:start}
   .matches li {gap:8px}
@@ -623,7 +624,6 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .fire-note strong {color:var(--text)}
 @media(max-width:960px){
   .answer-facts,.skills {grid-template-columns:1fr 1fr}
-  .filters select {max-width:100%}
   .fire-intro>img {width:56px;margin-right:2%}
 }
 @media(max-width:760px){
@@ -650,12 +650,10 @@ body:has(#score-dialog[open]) {overflow:hidden}
   .skills a {font-size:13px}
 }
 
-/* Speed is always known. Pending quality has a separate, nonnumeric row. */
 #speed-guide {color:var(--secondary);font-size:15px;margin:10px 0 20px}
 .input-bar,#input-sizes,.segments {display:flex;align-items:center;gap:12px}
 .input-bar {margin:0 0 16px;flex-wrap:wrap;gap:12px 18px;color:var(--secondary);font-size:13px}
-#input-sizes,#turn {margin:0}
-#turn label {padding-inline:13px}
+#input-sizes {margin:0}
 #input-sizes legend {float:left;margin:0;font:550 14px Inter,sans-serif;text-transform:none;letter-spacing:0}
 .segments {gap:2px;padding:3px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
 .segments label {position:relative;min-width:54px;line-height:34px;text-align:center;font-weight:550;border-radius:8px}
@@ -663,15 +661,12 @@ body:has(#score-dialog[open]) {overflow:hidden}
 .segments label:hover {background:var(--choice-hover)}
 .segments label:has(:checked) {background:var(--fire);color:var(--bg)}
 .segments label:has(:focus-visible) {outline:3px solid var(--focus);outline-offset:2px}
-#chart-metric {font-size:13px;min-height:40px}
-.metric-label {margin-left:auto}
 #input-note {font-size:14px;color:var(--secondary);margin:-4px 0 16px}
 .no-timing {text-align:center;padding:46px 24px;background:radial-gradient(ellipse at top,var(--glow),transparent 70%)}
 .no-timing strong {font:600 24px var(--display);letter-spacing:-.04em}
 .no-timing p,.test-caption {color:var(--secondary);font-size:14px;margin:8px auto 0;max-width:54ch}
 .model-answer .test-caption {margin:20px 0 -14px}
 @media(max-width:930px) {
-  .metric-label {margin-left:0}
   .rate-value,.wait-value,.limit-value {font-size:14px}
 }
 @media(max-width:420px) {
@@ -702,9 +697,7 @@ body:has(#score-dialog[open]) {overflow:hidden}
   background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to top,var(--line) 1px,transparent 1px),radial-gradient(var(--grid) 1px,transparent 1px);
   background-size:20% 20%,20% 20%,10px 10px}
 @media(max-width:620px){
-  #chart-metric {padding-inline:6px;font-size:12px}
   .input-bar {justify-content:space-between}
-  #turn label {padding-inline:8px;font-size:12px}
   #input-sizes {width:100%;justify-content:space-between}
   #input-sizes label {min-width:clamp(43px,15vw,58px)}
   .input-bar {gap:10px}
