@@ -27,8 +27,9 @@ SUITES = {"gsm8k": "GSM8K", "humaneval": "HumanEval",
 
 QUALITY_V1 = {"mmlu_pro": "Knowledge", "gpqa": "Reasoning",
               "livecodebench": "Coding", "ifeval": "Following instructions"}
-# Pin the reviewed engine manifest digest and exact suite sizes before scoring.
-PROTOCOL_SHA256 = None
+# The grading code is versioned independently of the engine binary being tested.
+GRADER_REVISION = "e7a40ad717fb554795c32cce61344e148b9d5bbe"
+PROTOCOL_SHA256 = "4348240469357cc5c931d14f881af06a4b3e6640c7cce7c7f09063c836c34ff0"
 PROTOCOL_TOTALS = dict.fromkeys(QUALITY_V1, 60)
 PROTOCOL_PATH = "bench/results/quality_v1_protocol.json"
 
@@ -197,11 +198,15 @@ def cli_log(raw, revision=None):
                  "decode": {"coding": positive(float(rate))}}
 
 
-def eval_log(raw, revision=None):
+def eval_payload(raw):
     lines = [line.removeprefix("SUMMARY_JSON:") for line in raw.decode().splitlines()
              if line.startswith("SUMMARY_JSON:")]
     require(len(lines) <= 1, "Ambiguous quality summary")
-    data = json.loads(lines[0] if lines else raw)
+    return json.loads(lines[0] if lines else raw)
+
+
+def eval_log(raw, revision=None):
+    data = eval_payload(raw)
     mode = data["mode"]
     muse = re.fullmatch(r"tp([124])-(?:dflash2|specsched(?:-batch)?)", mode)
     deep = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", mode)
@@ -377,6 +382,17 @@ def validate(report):
                 positive(sample["tps"])
 
 
+def verify_fire_inputs(protocol, artifact, harness):
+    """Confirm the exact questions and grader used for this publication."""
+    require(hashlib.sha256(harness).hexdigest() == protocol["harness_sha256"],
+            "Unexpected quality grader revision")
+    expected = {suite: protocol["suites"][suite]["task_ids_sha256"] for suite in QUALITY_V1}
+    require(artifact.get("task_ids_sha256") == expected, "Unexpected FIRE question set")
+    for name, total in PROTOCOL_TOTALS.items():
+        require(protocol["suites"][name]["total"] == total and protocol["scoring"]["weights"][name] == .25,
+                "Unexpected FIRE scoring rules")
+
+
 def verify_artifacts(report, revision):
     files = {}
 
@@ -421,9 +437,8 @@ def verify_artifacts(report, revision):
                         require(digest == run["index_v1"]["protocol_sha256"], "Incorrect quality protocol checksum")
                         if digest == PROTOCOL_SHA256:
                             protocol = json.loads(manifest)
-                            harness = read("scripts/eval_broad.py", source["revision"])
-                            require(hashlib.sha256(harness).hexdigest() == protocol["harness_sha256"],
-                                    "Unexpected quality grader revision")
+                            harness = read("scripts/eval_broad.py", GRADER_REVISION)
+                            verify_fire_inputs(protocol, eval_payload(raw), harness)
             for field, value in expected.items():
                 if field != "source":
                     require(run.get(field) == value, f"Artifact mismatch in {key} {field}")
@@ -556,7 +571,10 @@ def compile_catalog(report, catalog, revision=None):
                           + run["context_sweep"]["revision"]})
         index = quality_index(quality, run)
         if index and revision and catalog["models"][run["model"]]["type"] == "language":
+            require(index["quantization"] == catalog["models"][run["model"]]["quantization"],
+                    "Mismatched recipe and evaluated model quantization")
             results[key]["qualityV1"] = index
+            links.append({"label": "FIRE grader", "url": repo + GRADER_REVISION + "/scripts/eval_broad.py"})
             links.append({"label": "Quality protocol", "url": repo + revision + "/" + PROTOCOL_PATH})
     catalog["inProgress"] = {key: profile(key) for key in RUNS
                              if report.get("status", {}).get(key) == "tuning"}

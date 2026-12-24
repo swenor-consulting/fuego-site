@@ -1,5 +1,6 @@
 """Regression checks against the actual registry and the compiled website."""
 from copy import deepcopy
+import hashlib
 import json
 import unittest
 from unittest.mock import patch
@@ -214,6 +215,20 @@ class OfficialResults(unittest.TestCase):
         for scores in ({"gsm8k": [0, 1]}, {"gpqa": [1, 0]}, {"unknown": [1, 1]}, {"ifeval": [True, 1]}):
             with self.assertRaises(ValueError):
                 b.eval_log(json.dumps({**base, "scores": scores}).encode())
+
+    def test_fire_questions_and_grader_must_match(self):
+        harness = b"pinned grader"
+        ids = {suite: hashlib.sha256(suite.encode()).hexdigest() for suite in b.QUALITY_V1}
+        protocol = {"suites": {s: {"total": 60, "task_ids_sha256": ids[s]} for s in ids},
+                    "scoring": {"weights": dict.fromkeys(ids, .25)},
+                    "harness_sha256": hashlib.sha256(harness).hexdigest()}
+        artifact = {"task_ids_sha256": ids}
+        b.verify_fire_inputs(protocol, artifact, harness)
+        for invalid in ({}, {"task_ids_sha256": dict(ids, gpqa=ids["ifeval"])}):
+            with self.assertRaisesRegex(ValueError, "question set"):
+                b.verify_fire_inputs(protocol, invalid, harness)
+        with self.assertRaisesRegex(ValueError, "grader"):
+            b.verify_fire_inputs(protocol, artifact, b"other grader")
 
     def test_bad_checksum(self):
         with patch.object(b, "engine_file", return_value=b"unexpected content"):
