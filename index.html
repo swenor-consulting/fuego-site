@@ -223,7 +223,8 @@
           </div>
           <div class="quality-method">
             <h3>How many agents can work at once?</h3>
-            <p>We send requests together and check that people still get fast replies. For each prompt size, we first measure the usual wait for one agent. A group passes if at least 90% of replies start within twice that wait and writing averages over 10 tokens per second per agent.</p>
+            <p>We test 1, 2, 4 and 8 agents whenever capacity and safety limits allow. A slowdown at 2 or 4 can hide a gain at 8. From 8 onward, we keep doubling until a second test confirms that total output has stopped improving.</p>
+            <p>For each prompt size, we first measure the usual wait for one agent. A group passes if at least 90% of replies start within twice that wait and writing averages over 10 tokens per second per agent.</p>
             <p>We show the fastest total that meets both targets. The largest group that passes earns a separate capacity score. Each doubling earns 20 points up to 16 agents. After that, each doubling earns half the remaining points. That gives 16 agents 80 points, 32 agents 90 and 64 agents 95.</p>
             <p>Select a reply time to see the measured groups when a shared test is available. The chart shows the time for one reply. Agent capacity has no effect on FIRE.</p>
           </div>

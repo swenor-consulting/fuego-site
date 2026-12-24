@@ -52,9 +52,11 @@ A nonzero exit rejects the submission without writing site files. For example, `
 
 The optional top-level `concurrency_sweep` maps each profile to the artifact path, SHA-256, tested build and UTC measurement time. The importer checks the separate `concurrency_sweep.json` against the approved model, connection, build, context length and fresh single-user trials. Use the same task mix, input size and 256-token output budget at each load. The earlier 128-token mixed-task diagnostics cannot establish a peak.
 
-Start with one user and double the number of simultaneous requests. If total output drops or ties, repeat that level with three fresh batches. Keep the first pass in `recheck_initial_repeats`, the second in `repeats` and set `rechecked` to true. Use a distinct prompt ID for every request across both passes and all levels. For fresh Muse prompts, only zero or 68 cached tokens are allowed.
+Test 1, 2, 4 and 8 simultaneous requests when safe. Compare each doubling against the best earlier doubling. If total output drops or ties, repeat that level with three fresh batches. Keep the first pass in `recheck_initial_repeats`, the second in `repeats` and set `rechecked` to true. Use a distinct prompt ID for every request across both passes and all levels. For fresh Muse prompts, only zero or 68 cached tokens are allowed.
 
-Continue doubling if the second pass improves on the previous best. Otherwise stop doubling and test the midpoints on either side of the best doubling where possible. Record the reason for stopping. Omit unattempted counts. A safety stop cannot establish a maximum. Set `peak_confirmed` to false for a safety stop and true for a confirmed decline, tie or capacity limit.
+At 2 and 4 agents, continue after a confirmed dip or tie. Keep the best earlier result as the comparison point. From 8 agents onward, double again whenever the final pass beats the previous best. Stop doubling when the recheck confirms a dip or tie. Refine the gap between the best doubling and its nearest tested doubling on each side, including a rejected upper boundary. Test each midpoint where an integer fits.
+
+A confirmed capacity rejection or a safety limit may stop the sweep before 8 agents. Resume interrupted batches before publication. Record the reason for stopping and omit unattempted counts. A safety stop cannot establish a maximum. Set `peak_confirmed` to false for a safety stop and true for a confirmed decline, tie or capacity limit.
 
 Only two independent, explicit server capacity rejections qualify for `{"status":"capacity_exceeded","reason":"server_capacity","confirmed":true}`. A rejected level has no speed. Discard runs with network errors, invalid token counts or missing usage data. Never publish raw exceptions.
 

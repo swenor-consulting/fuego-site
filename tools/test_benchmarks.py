@@ -437,6 +437,62 @@ class SharedUse(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no confirmed"):
             self.measure()
 
+    def keep_through(self, agents):
+        for level in list(self.levels):
+            if int(level) > agents:
+                del self.levels[level]
+
+    def confirmed_dip(self, agents, wall_ms):
+        self.recheck(str(agents), wall_ms + 100)
+        for repeat in self.levels[str(agents)]["repeats"]:
+            repeat["wall_ms"] = wall_ms
+
+    def test_early_dips_cannot_end_a_sweep(self):
+        for agents in (2, 4):
+            with self.subTest(agents=agents), patch.dict(self.levels, deepcopy(self.levels)):
+                self.keep_through(agents)
+                self.confirmed_dip(agents, 20000)
+                self.sweep["peak_concurrency"] = agents // 2
+                with self.assertRaisesRegex(ValueError, "before 8 agents"):
+                    self.measure()
+
+    def test_early_dips_can_recover(self):
+        self.confirmed_dip(2, 20000)
+        self.confirmed_dip(4, 40000)
+        self.assertEqual(self.measure()["bestUsers"], 24)
+        del self.levels["2"]["recheck_initial_repeats"], self.levels["2"]["rechecked"]
+        with self.assertRaisesRegex(ValueError, "no confirmed"):
+            self.measure()
+
+    def test_keep_best_doubling_and_refine_nearest_gap(self):
+        self.keep_through(8)
+        self.confirmed_dip(4, 15000)
+        self.confirmed_dip(8, 25000)
+        self.sweep["peak_concurrency"] = 2
+        with self.assertRaisesRegex(ValueError, "midpoint between 2 and 4"):
+            self.measure()
+        middle = self.levels["3"] = deepcopy(self.levels["2"])
+        for repeat in middle["repeats"]:
+            repeat["wall_ms"] = 9000
+            requests = repeat["requests"]
+            requests.append(dict(requests[-1], slot=2))
+            for r in requests:
+                r["prompt_id"] = f"mid-{repeat['repeat']}-{r['slot']}"
+        self.assertEqual(self.measure()["bestUsers"], 2)
+
+    def test_early_capacity_or_safety_stop(self):
+        self.keep_through(2)
+        self.sweep.update(peak_concurrency=2, stop_reason="safety_limit", peak_confirmed=False)
+        self.assertIsNone(self.measure()["productiveV1"]["capacityScore"])
+        self.levels["2"] = dict(status="capacity_exceeded", reason="server_capacity", confirmed=True)
+        self.sweep.update(peak_concurrency=1, stop_reason="capacity_exceeded", peak_confirmed=True)
+        self.assertEqual(self.measure()["rejected"], [2])
+
+    def test_cannot_skip_a_confirmed_decline_at_eight(self):
+        self.confirmed_dip(8, 12000)
+        with self.assertRaisesRegex(ValueError, "continued after"):
+            self.measure()
+
     def test_no_missing_doubling_or_midpoint(self):
         for level in ("8", "12"):
             with patch.dict(self.levels), self.assertRaisesRegex(ValueError, "missing"):

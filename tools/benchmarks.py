@@ -87,6 +87,7 @@ def legacy_profile(key):
 
 
 CONTEXT_SIZES = {"1024", "8192", "32768"}
+MIN_DECLINE_AGENTS = 8
 
 
 def check_sweep(sweep):
@@ -598,23 +599,28 @@ def shared_measurements(key, raw, speed):
         last = max(map(int, levels))
         check(last & (last - 1) == 0, "last load must be a doubling")
         check(all(n & (n - 1) == 0 for n in initial), "unexpected recheck during refinement")
-        high = totals[1]
+        check(stop != "decline" or last >= MIN_DECLINE_AGENTS,
+              f"a decline cannot end the sweep before {MIN_DECLINE_AGENTS} agents")
+        center = 1
         for step in range(1, last.bit_length()):
             users = 1 << step
             if users == last and stop == "capacity_exceeded":
                 check(users in rejected, "capacity stop without a rejected level")
                 break
             check(users in totals, f"missing completed level at {users} users")
+            high = totals[center]
             if users in initial:
                 check(initial[users] <= high, "recheck without an initial drop or tie")
-            if users == last and stop == "decline":
-                check(users in initial and totals[users] <= high, "no confirmed decline or tie")
+            if totals[users] <= high:
+                check(users in initial, "no confirmed decline or tie")
+                # A local dip at two or four agents can hide a later throughput gain.
+                if users >= MIN_DECLINE_AGENTS:
+                    check(users == last and stop == "decline", "continued after a confirmed decline or tie")
             else:
-                check(totals[users] > high, "unconfirmed or premature decline or tie")
-            high = max(high, totals[users])
-        # Refine both sides of the best doubling where a midpoint exists.
-        center = last if stop == "safety_limit" else last // 2
-        for lo, hi in ((center // 2, center), (center, last)):
+                check(users != last or stop != "decline", "no confirmed decline or tie")
+                center = users
+        # Bracket the fastest doubling, even if several later levels were slower.
+        for lo, hi in ((center // 2, center), (center, min(center * 2, last))):
             if hi - lo >= 2:
                 check(str((lo + hi) // 2) in levels, f"missing midpoint between {lo} and {hi}")
         results[size] = {"points": points, "bestUsers": best["users"], "stop": stop, "rejected": rejected,
