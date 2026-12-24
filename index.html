@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=10">
-  <script src="app.js?v=10" defer></script>
+  <link rel="stylesheet" href="styles.css?v=11">
+  <script src="app.js?v=11" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -62,8 +62,8 @@
       <button class="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 6h20M2 12h20M2 18h20"/></svg></button>
       <nav id="links" aria-label="Main">
         <a href="#configurator">Your Sparks</a>
-        <a href="#models">Models</a>
-        <a href="#speeds">Speed chart</a>
+        <a href="#speeds">Compare models</a>
+        <a href="#fire">FIRE Score</a>
         <a href="#method">How we test</a>
         <a href="#architecture">Inside Fuego</a>
       </nav>
@@ -81,12 +81,8 @@
       <section class="hero" aria-labelledby="title">
         <div class="intro">
           <div class="kicker">Local AI for NVIDIA DGX Spark</div>
-          <h1 id="title">From Spark<br>to <span>Fuego.</span></h1>
-          <p>Run AI on your own Sparks. Choose your hardware, see which models fit your work and get setup instructions for the one you pick.</p>
-          <div class="actions">
-            <a href="#configurator" class="button primary">Find your model<svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
-            <a href="#progress" class="text-link" hidden>In development</a>
-          </div>
+          <h1 id="title">You bring the Sparks.<br>We bring the <span>Fuego.</span></h1>
+          <p>Find a model for your hardware, compare performance and run it locally with Fuego.</p>
         </div>
         <div class="art">
           <img src="assets/ember.webp" width="1360" height="1160" alt="" fetchpriority="high">
@@ -98,9 +94,8 @@
       <noscript>Enable JavaScript for speed playback and setup recipes, or <a href="data/catalog.json">read the full catalog</a>.</noscript>
       <div id="error" role="alert" hidden>Could not load the <a href="data/catalog.json">benchmark and recipe catalog</a>. Reload the page to try again.</div>
       <section id="configurator" class="block interactive" aria-labelledby="config-title">
-        <div class="kicker">01 / Hardware</div>
+        <div class="kicker">01 / Your hardware</div>
         <h2 id="config-title" tabindex="-1">How many Sparks do you have?</h2>
-        <p class="hardware-note">We assume each Spark is dedicated to Fuego. Some of the memory shown goes to the operating system and your chat history.</p>
         <fieldset>
           <legend class="sr">Number of DGX Sparks</legend>
           <div id="tiers" class="choices"></div>
@@ -111,36 +106,26 @@
           <p id="hardware" class="caption"></p>
         </fieldset>
         <p class="sr" id="selection" role="status"></p>
-        <section id="models" aria-labelledby="models-title">
-          <div class="kicker">02 / Models</div>
-          <h2 id="models-title" tabindex="-1">Choose your model</h2>
-          <div id="families" role="group" aria-label="Model type"></div>
-          <label id="sort-label" hidden>Sort models by
-            <select id="model-sort">
-              <option value="default">Recommended order</option>
-              <option value="quality">Highest quality</option>
-              <option value="decode">Fastest writing</option>
-              <option value="firstTokenMs">Shortest wait</option>
-            </select>
-          </label>
-          <div id="browser" hidden></div>
-          <button id="back-list" hidden>Back to all models</button>
-          <div id="comparison"></div>
-        </section>
-        <section id="install" aria-labelledby="install-title" hidden></section>
         <section id="speeds" aria-labelledby="speeds-title">
+          <div class="kicker">02 / Choose a model</div>
           <div class="speed-heading">
-            <h2 id="speeds-title">Results across all setups</h2>
+            <h2 id="speeds-title" tabindex="-1"><span>FIRE Score</span> &amp; speed</h2>
             <fieldset class="speed-toggle">
               <legend class="sr">Measurement to compare</legend>
               <label><input type="radio" name="metric" value="decode" checked>Writing speed</label>
               <label><input type="radio" name="metric" value="firstTokenMs">Time to first text</label>
-              <label><input type="radio" name="metric" value="quality">Quality vs speed</label>
+              <label><input type="radio" name="metric" value="quality">FIRE vs speed</label>
             </fieldset>
           </div>
-          <label id="scope-label" hidden><input type="checkbox" id="my-setup"> My setup only</label>
-          <p id="speed-guide" role="status"></p>
-          <input id="speed-search" type="search" placeholder="Find a model or maker" aria-label="Filter chart by model or maker" hidden>
+          <div class="chart-options">
+            <p id="speed-guide" role="status">Select a model for details and setup instructions.</p>
+            <label id="scope-label"><input type="checkbox" id="all-setups"> Show all setups</label>
+          </div>
+          <div class="filters" hidden>
+            <input id="speed-search" type="search" placeholder="Search models, makers or tasks" aria-label="Search models, makers or tasks">
+            <select id="maker" aria-label="Filter by maker"></select>
+            <select id="family" aria-label="Filter by model family"></select>
+          </div>
           <div id="speed-plot"></div>
           <dialog id="score-dialog" aria-labelledby="score-name" aria-describedby="score-setup score-total">
             <div class="score-panel">
@@ -157,13 +142,41 @@
               <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
             </div>
           </dialog>
-          <p class="speed-footnote">Select a result to see which tests it covers. Compare scores only when the tests match. <a href="#method">How we test</a></p>
+          <div class="chart-links">
+            <a href="#fire"><img src="assets/flame.svg" width="16" height="19" alt=""> What is a FIRE Score?</a>
+            <a href="#progress" hidden>In development</a>
+            <button id="compare-models" hidden>Compare side by side</button>
+          </div>
+        </section>
+        <section id="models" aria-labelledby="models-title" hidden>
+          <div class="kicker">03 / Model details</div>
+          <h2 id="models-title" tabindex="-1"></h2>
+          <div id="comparison"></div>
+        </section>
+        <section id="install" aria-labelledby="install-title" hidden></section>
+        <section id="fire" aria-labelledby="fire-title">
+          <div class="fire-intro">
+            <div>
+              <div class="kicker">Fuego Intelligence and Reasoning Evaluation</div>
+              <h2 id="fire-title">How the <span>FIRE Score</span> works</h2>
+              <p>One score out of 100 for answer quality. Each of these four skills counts equally. We measure speed separately.</p>
+            </div>
+            <img src="assets/flame.svg" alt="" width="76" height="88">
+          </div>
+          <div class="skills">
+            <article><h3>Knowledge</h3><p>Can it answer questions across different subjects?</p><a href="https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro">MMLU-Pro</a></article>
+            <article><h3>Reasoning</h3><p>Can it work through a hard science problem?</p><a href="https://huggingface.co/datasets/fingertap/GPQA-Diamond">GPQA Diamond</a></article>
+            <article><h3>Coding</h3><p>Does the code work on the first try?</p><a href="https://livecodebench.github.io/">LiveCodeBench</a></article>
+            <article><h3>Instructions</h3><p>Does it follow every requirement in a request?</p><a href="https://huggingface.co/datasets/google/IFEval">IFEval</a></article>
+          </div>
+          <p class="fire-note"><strong>Pending</strong> means the full set of results is still unverified. Short math and coding checks appear in model details and do not count toward the FIRE Score. <a href="#method">How we test</a></p>
         </section>
         <section id="progress" aria-labelledby="progress-title" hidden>
           <div class="kicker">In development</div>
           <h2 id="progress-title" tabindex="-1">What we're working on</h2>
           <p>We publish results and setup instructions once each configuration passes our <a href="#method">release checks</a>.</p>
           <ul></ul>
+          <p class="caption">Decision models are coming soon.</p>
         </section>
       </section>
       <section class="learn" aria-label="About Fuego">
@@ -172,11 +185,11 @@
           <div class="method">
             <div><h3>When a reply starts</h3><p>We measure the average wait from sending a request to receiving the first piece of text, called a token. This single-user test measures time to first token. Your app may take longer to display it.</p>
               <h3>How fast it writes</h3><p>We measure how many tokens the model writes per second on a coding task. Playback estimates how long the same sample would take at that rate, excluding the initial wait. Test prompts can vary by setup.</p></div>
-            <div><h3>How much fits</h3><p>Each recipe limits how much text the model can use at once. This includes your messages, files and the reply. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
+            <div><h3>How much fits</h3><p>We assume each Spark is dedicated to Fuego. The operating system and the model use part of its installed memory. Each recipe limits how much text the model can use at once. This includes your messages, files and the reply. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
             <div><h3>How often it gets things right</h3><p>We show how many problems each setup solved. Short math and coding tests help us catch mistakes. Once tuning is complete, we check speed and answer quality, verify the sources and confirm the faster version produces the same answers as standard decoding on our test prompts.</p></div>
           </div>
           <div class="quality-method">
-            <h3>How we score answer quality (v1)</h3>
+            <h3>FIRE Score v1</h3>
             <p>The score gives equal weight to knowledge (MMLU-Pro), reasoning (GPQA Diamond), coding (LiveCodeBench) and following instructions (IFEval). We average the four percentages to get a score out of 100. Speed and the shorter math and coding checks stay separate.</p>
             <p>We show a score only when the exact model version has completed the same four tests on that setup. The range shows how much the score might vary with a different set of questions. Small differences can be inconclusive.</p>
           </div>

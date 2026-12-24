@@ -1,6 +1,6 @@
 # Fuego
 
-Static DGX Spark model guide for [enfuego.dev](https://enfuego.dev). Choose the Spark count and connection, then compare compatible models side by side. Each model has a use case, test status, results and a copyable agent prompt or Bash recipe. Open technical details for the raw rates, test suites and sources. The selected recipe has a shareable URL, for example [four Sparks with a switch](https://enfuego.dev/#sparks=4&topo=switch&model=muse). Eight Sparks and decision models are marked coming soon. A header toggle saves a light or dark theme, following the system until a choice is made.
+Static DGX Spark model guide for [enfuego.dev](https://enfuego.dev). Choose the Spark count and connection, then select a row on the FIRE Score and speed chart. The model details and installation instructions open in that order. Each model has a use case, test status, results and a copyable agent prompt or Bash recipe. Open technical details for the raw rates, test suites and sources. The selected recipe has a shareable URL, for example [four Sparks with a switch](https://enfuego.dev/#sparks=4&topo=switch&model=muse). Eight Sparks and decision models are marked coming soon. A header toggle saves a light or dark theme, following the system until a choice is made.
 
 ## Preview
 
@@ -8,7 +8,7 @@ Run `python3 -m http.server 8080 --bind 127.0.0.1` from the root and open <http:
 
 The comparison links to each publisher's model card. The first reply time uses only the mean time to first token with one active request. Missing timings stay unreported. Writing speed uses measured coding rates to estimate playback time for a common local code sample. The original test prompts differ. Word counts are rough English equivalents of each recipe's context limit. Quality counts come directly from published evaluations. A missing score never counts as a failure.
 
-The [speed chart](https://enfuego.dev/#speeds) uses the same measured values as the model comparison. It sorts all released language model setups together by highest writing speed or shortest wait for the first token. Missing timings appear separately below the ranking. The chart keeps the same scale across models when filtering and adds search once five models are available.
+The [speed chart](https://enfuego.dev/#speeds) uses the same measured values as the model comparison. It starts with the selected hardware. Show all setups includes every ready configuration. Selecting a row updates the hardware and shareable recipe URL. Sort by writing speed or wait for the first token. Missing timings appear last. The chart keeps the same scale across models when filtering and adds search once five models are available.
 
 ## Link previews
 
@@ -18,13 +18,13 @@ Chat crawlers read the Open Graph and X card tags directly from the homepage. Al
 
 Keep a stable model ID in `data/catalog.json`. Use `type` for language or decision, `maker` for the publisher and `family` for related versions. Optional `tags` add search terms. Each tier pick names the launch template, use case, tradeoff and benchmark profile for each supported connection. Match profiles to the engine registry in `tools/benchmarks.py` and add a verified artifact reader for any new test format. The importer rejects cross-model or cross-connection results.
 
-One or two compatible models open directly. Larger sets show a searchable list with maker and family filters. Visitors can keep two selections across pages and share the comparison URL. Decision models still need their own measured tasks and recipe format before publication.
+When two or more models are ready on the selected hardware, visitors can also compare them side by side. Larger sets show a searchable list with maker and family filters. Visitors can keep two selections across pages and share the comparison URL. Decision models still need their own measured tasks and recipe format before publication.
 
-## Answer quality
+## FIRE Score
 
-Until the complete evaluation is available, the picker shows problems solved and attempted. Open the result to see individual tests. The hardware selection assumes dedicated Sparks. Installed memory includes system use. Recipes apply to the tested connection and context limit. Do not infer additional configurations by adding up memory.
+FIRE stands for Fuego Intelligence and Reasoning Evaluation. Until all four skill tests are verified, the FIRE Score column shows Pending. Separate math and coding checks live in the model details. The hardware selection assumes dedicated Sparks. Installed memory includes system use. Recipes apply to the tested connection and context limit. Do not infer additional configurations by adding up memory.
 
-The v1 answer quality score gives 25% each to MMLU-Pro accuracy, GPQA Diamond accuracy, LiveCodeBench pass@1 and IFEval strict prompt accuracy. Average the four rates before rounding to one decimal out of 100. GSM8K, HumanEval, speed, parity and external reference scores do not contribute. The approximate 95% range averages individual Wilson bounds with a Bonferroni correction across the four suites, rounded outwards. It describes question sampling under a binomial model, not run variability or changes in task mix. Sorting is descriptive. Similar scores do not establish a winner or a statistical tie.
+FIRE Score v1 gives 25% each to MMLU-Pro accuracy, GPQA Diamond accuracy, LiveCodeBench pass@1 and IFEval strict prompt accuracy. Average the four rates before rounding to one decimal out of 100. GSM8K, HumanEval, speed, parity and external reference scores do not contribute. The approximate 95% range averages individual Wilson bounds with a Bonferroni correction across the four suites, rounded outwards. It describes question sampling under a binomial model, not run variability or changes in task mix. Sorting is descriptive. Similar scores do not establish a winner or a statistical tie.
 
 The quality artifact can include a `scores` object of suite IDs to [passed, total] and must agree with overlapping legacy counts. For a score, both the registry entry and artifact carry identical `index_v1` metadata with `protocol_sha256`, `weights_revision` and `quantization`. The importer checks the digest of the engine's `bench/results/quality_v1_protocol.json`. Review the task IDs, dataset versions, grading rules and generation settings before pinning the digest and exact totals in `tools/benchmarks.py`. An unreviewed, partial or mismatched run receives no index. Speed must be a streaming run on the same engine revision. Only ready language model setups qualify. Two eligible setups unlock the quality versus speed chart.
 

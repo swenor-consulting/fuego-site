@@ -163,6 +163,52 @@ function byline(model, run) {
   return `<span class="byline">By ${escapeHTML(model.maker)}${variant ? ' · ' + escapeHTML(variant) : ''}<span> · ${escapeHTML(model.family)} family</span>${link}</span>`;
 }
 
+function fireResult(row) {
+  return row.run.qualityV1 ? testScore(row) :
+    `<a class="fire-pending" href="#fire" aria-label="FIRE Score pending for ${row.model.title}. Learn how it works.">Pending ${icon('out')}</a>`;
+}
+
+function modelDetails(row) {
+  const {model, pick, run, setup, capacity} = row;
+  const words = (Math.round(capacity * .75 / 1000) * 1000).toLocaleString('en-US');
+  const metrics = {[run.workload]: run.decode + ' tok/s', ...run.metrics, ...run.quality};
+  const summary = run.testSummary;
+  const checks = ['GSM8K', 'HumanEval'].filter(suite => summary.suites[suite]).map(suite => {
+    const [passed, total] = summary.suites[suite];
+    return `<div>${examples[suite]}<strong>${passed} of ${total}</strong></div>`;
+  }).join('');
+  return `<article class="model-answer ready">
+    <div class="answer-meta">${statusBadge()}<strong>${setup}</strong>${byline(model, run)}</div>
+    <h3>${escapeHTML(pick.rank)}</h3><p>${escapeHTML(pick.best)}</p>
+    <div class="answer-facts">
+      <div><span>FIRE Score</span>${fireResult(row)}</div>
+      <div><span>Time to first text</span><strong>${run.firstTokenMs == null ? 'Unmeasured' : run.firstTokenMs + ' <small>ms</small>'}</strong></div>
+      <div><span>Writing speed</span><strong>${run.decode} <small>tokens/sec</small></strong></div>
+      <div><span>Chat capacity</span><strong>~${words} <small>words</small></strong></div>
+    </div>
+    <div class="answer-actions">
+      <button class="primary" id="jump-install" aria-controls="install">Set up ${model.short}${icon('arrow')}</button>
+      <button class="watch" aria-controls="streams" aria-expanded="false">${icon('play')}Watch sample</button>
+    </div>
+    <div id="streams" hidden>
+      <div class="controls"><button class="pause" aria-label="Pause">${icon('pause')}</button>
+        <button class="restart" aria-label="Replay">${icon('replay')}</button>
+        <span>Sample playback at the measured writing speed</span></div>
+      <div class="lane"><progress aria-label="${model.title} playback"></progress><pre aria-hidden="true"></pre></div>
+    </div>
+    ${checks ? `<div class="diagnostics"><h3>Math and coding checks</h3>${checks}</div>` : ''}
+    <details id="technical"><summary>Technical details, benchmarks and sources</summary>
+      <div class="test-data"><article>
+        <code>${model.name} · ${model.engine}</code>
+        <p>${pick.tradeoff} This recipe uses a ${capacity.toLocaleString('en-US')}-token context. Word counts are estimates for English.</p>
+        ${metricList(metrics)}
+        ${run.exact ? `<p class="parity">${icon('check')} Exact greedy parity on the tested prompts</p>` : ''}
+        <p>${run.note}</p>${references(run)}
+      </article></div>
+    </details>
+  </article>`;
+}
+
 function comparison(entries, setup) {
   const speedNote = entries.length > 1 ? 'Coding prompts can vary by setup. Sample times are estimates.' :
     'The sample time is an estimate based on a coding test. Actual replies vary by task.';
@@ -171,11 +217,7 @@ function comparison(entries, setup) {
   ).join('');
   const row = (label, render, note = '', className = '') =>
     `<tr class="${className}"><th scope="row">${label}${note ? `<small>${note}</small>` : ''}</th>${cells('td', render)}</tr>`;
-  const hasIndex = entries.some(({run}) => run.qualityV1);
-  const qualityRow = row(hasIndex ? 'Answer quality' : 'Tests passed', entry =>
-    hasIndex && !entry.run.qualityV1 ? '<span class="pending">No score yet</span>' : testScore(entry, setup),
-    hasIndex ? 'Out of 100. Select a score for the four skills and their test results.' :
-      'Select a result to see what we tested. An overall score needs all four quality tests.');
+  const qualityRow = row('FIRE Score', fireResult, 'Answer quality out of 100. Select a score for details.');
   const checks = ['GSM8K', 'HumanEval'].filter(suite => entries.some(e => e.run.testSummary?.suites[suite]))
     .map(suite => row(examples[suite], ({run}) => {
       const counts = run.testSummary?.suites[suite];
@@ -214,7 +256,7 @@ function comparison(entries, setup) {
         'How fast the model writes code once it starts. A token is a small piece of text.', 'timing')}
       ${row('How much fits in one chat', ({capacity}) => `<strong class="number">${(Math.round(capacity * .75 / 1000) * 1000).toLocaleString('en-US')} <small>words</small></strong>`,
         'Approximate limit for files, messages and replies in English.')}
-      ${hasIndex ? '' : checks}
+      ${checks}
       ${row('Installation', ({pick, model}) => `<button class="primary" data-model="${pick.model}" aria-controls="install" aria-expanded="false">Set up ${model.short} ${icon('arrow')}</button>`, '', 'setup-actions')}
     </tbody>
   </table>
@@ -226,14 +268,21 @@ function comparison(entries, setup) {
 }
 
 function bindPlayback(entries) {
-  const target = get('.timing th');
-  target.insertAdjacentHTML('beforeend', `<button class="watch" aria-expanded="false" aria-controls="streams">${icon('play')}Watch sample</button>`);
-  get('.timing').insertAdjacentHTML('afterend', `<tr id="streams" hidden>
-    <th scope="row">Code sample<div class="controls">
-      <button class="pause" aria-label="Pause">${icon('pause')}</button>
-      <button class="restart" aria-label="Replay">${icon('replay')}</button></div></th>
-    ${entries.map(({model}) => `<td><div class="lane"><progress aria-label="${model.title} playback"></progress><pre aria-hidden="true"></pre></div></td>`).join('')}
-  </tr>`);
+  if (entries.length > 1) {
+    const target = get('.timing th');
+    target.insertAdjacentHTML('beforeend', `<button class="watch" aria-expanded="false" aria-controls="streams">${icon('play')}Watch sample</button>`);
+    get('.timing').insertAdjacentHTML('afterend', `<tr id="streams" hidden>
+      <th scope="row">Code sample<div class="controls">
+        <button class="pause" aria-label="Pause">${icon('pause')}</button>
+        <button class="restart" aria-label="Replay">${icon('replay')}</button></div></th>
+      ${entries.map(({model}) => `<td><div class="lane"><progress aria-label="${model.title} playback"></progress><pre aria-hidden="true"></pre></div></td>`).join('')}
+    </tr>`);
+  } else {
+    get('#jump-install').onclick = () => {
+      get('#install-title').focus({preventScroll:true});
+      get('#install').scrollIntoView();
+    };
+  }
   const streams = get('#streams');
   const watch = get('.watch');
   const pause = get('.pause');
@@ -321,7 +370,7 @@ function installPanel(data, tier, pick, topo) {
   const panel = (value, n) => `<pre id="${id}-panel-${n}" tabindex="0" role="tabpanel" aria-labelledby="${id}-tab-${n}" ${n ? 'hidden' : ''}><code>${escapeHTML(value)}</code></pre>`;
   const connection = tier.count === 1 ? 'Local' : networkName(data.topologies[topo], tier.count);
   const weights = run.references.filter(link => link.url.startsWith('https://huggingface.co/'));
-  return `<div class="kicker">03 / Installation</div>
+  return `<div class="kicker">04 / Installation</div>
       <h2 id="install-title" tabindex="-1">Set up ${model.title}</h2>
       <p class="context">${countLabel(tier.count)} · ${connection} · Ready</p>
       <p class="intro-help">You’ll need access to the Fuego repository and the model files. Copy the instructions into Claude Code, Codex or OpenCode on your Spark, or use the terminal commands.</p>
@@ -344,7 +393,7 @@ function installPanel(data, tier, pick, topo) {
         </div>
         <span role="status" class="notice"></span>
       </div>
-      <a class="text-link" href="#models">Back to models ${icon('arrow')}</a>`;
+      <a class="text-link" href="#speeds">Back to models ${icon('arrow')}</a>`;
 }
 
 function activateTab(active) {
@@ -490,7 +539,7 @@ function testScore(row, setup = row.setup) {
   if (!testSummary) return '<span class="no-score">No results yet</span>';
   const value = qualityV1 ? qualityV1.score.toFixed(1) + ' / 100' :
     testSummary.passed + ' of ' + testSummary.total;
-  const label = qualityV1 ? 'Answer quality' : 'Tests passed';
+  const label = qualityV1 ? 'FIRE Score' : 'Tests passed';
   return `<button class="score-button" data-score="${row.key}" aria-haspopup="dialog" aria-controls="score-dialog"
     aria-label="${label}, ${value} for ${row.model.title} on ${setup}. View breakdown">
     ${value}${icon('arrow')}</button>`;
@@ -502,7 +551,7 @@ function showTests({model, setup, run}) {
   const index = run.qualityV1;
   get('#score-name').textContent = model.title;
   get('#score-setup').textContent = [setup, index?.quantization || model.quantization].filter(Boolean).join(' · ');
-  get('#score-dialog .kicker').textContent = index ? 'Answer quality · v1' : 'Test results';
+  get('#score-dialog .kicker').textContent = index ? 'FIRE Score · v1' : 'Test results';
   get('#score-total').innerHTML = index ?
     `<strong>${index.score.toFixed(1)} / 100</strong>Estimated range ${index.range.join(' to ')}` :
     `<strong>${passed} of ${total}</strong> problems solved`;
@@ -517,7 +566,7 @@ function showTests({model, setup, run}) {
   }).join('');
   get('#score-note').textContent = index ?
     'Each skill contributes 25%. The range reflects uncertainty from the questions tested. Small differences may be inconclusive.' :
-    'These counts cover only the problems tested here. We publish an answer quality score once all four skills have been tested under the same rules.';
+    'These counts cover only the problems tested here. We publish a FIRE Score once all four skills have been tested under the same rules.';
   get('#score-details').open = false;
   get('#score-details div').innerHTML = `<p>${escapeHTML(model.name)} · ${escapeHTML(model.engine)}</p>
     ${index ? `<p>Weights <code>${index.weightsRevision}</code></p><p>Fuego <code>${index.engineRevision}</code></p>
@@ -567,14 +616,14 @@ function scatter(rows, step) {
   const points = rows.map(({key, run, model, setup, tone}, i) => {
     const {score, range} = run.qualityV1;
     const x = 100 * Number(run.decode) / (4 * step);
-    return `<g data-score="${key}" class="tone-${tone}">
+    return `<g data-result="${key}" class="tone-${tone}">
       <title>${escapeHTML(model.title)} · ${setup} · ${score}/100 · ${run.decode} tokens/sec</title>
       <line x1="${x}%" x2="${x}%" y1="${100-range[1]}%" y2="${100-range[0]}%"/>
       <circle cx="${x}%" cy="${100-score}%" r="13"/>
       <text x="${x}%" y="${100-score}%" dy=".35em">${i+1}</text></g>`;
   }).join('');
   return `<div class="quality-chart" aria-hidden="true">
-    <div class="quality-axis">Answer quality / 100</div>
+    <div class="quality-axis">FIRE Score / 100</div>
     <div class="quality-plane">
       <div class="quality-y">${[100,75,50,25,0].map(n => `<span>${n}</span>`).join('')}</div>
       <svg>${points}</svg><div class="quality-x">${axis}</div>
@@ -584,242 +633,233 @@ function scatter(rows, step) {
 }
 
 // Rank only released configurations with their own measurements.
-function speedChart(data) {
+function speedChart(data, choose, compare) {
   const plot = get('#speed-plot');
   const search = get('#speed-search');
-  const connection = {switch: 'Switch', ring: 'Ring', unspecified: 'Link unknown'};
+  const scope = get('#all-setups');
   const families = [...new Set(Object.values(data.models).map(m => m.family))];
-  const profiles = Object.entries(data.models).flatMap(([id, model]) => {
-    if (model.type !== 'language') return [];
-    const rows = [];
-    for (const tier of data.tiers) {
-      const pick = tier.picks.find(p => p.model === id);
-      if (!pick) continue;
+  const profiles = [];
+  for (const tier of data.tiers) {
+    for (const pick of tier.picks) {
+      const model = data.models[pick.model];
+      if (model.type !== 'language') continue;
       const keys = typeof pick.result === 'string' ? [pick.result] : Object.values(pick.result);
       for (const key of new Set(keys)) {
         const run = data.benchmarks[key];
         if (run?.status !== 'ready') continue;
-        const topology = tier.count === 2 && run.topology === 'ring' ? 'Direct link' : connection[run.topology];
-        const setup = countLabel(tier.count) + (topology ? ' · ' + topology : '');
-        rows.push({key, model, count: tier.count, tone: families.indexOf(model.family) % 3, setup, run});
+        const connection = run.topology === 'switch' ? 'Switch' :
+          run.topology === 'ring' ? tier.count === 2 ? 'Direct link' : 'Ring' : '';
+        const setup = [countLabel(tier.count), connection].filter(Boolean).join(' · ');
+        const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
+        profiles.push({key, tier, pick, capacity, model, setup, run, tone: families.indexOf(model.family) % 3});
       }
     }
-    return rows;
-  });
-  get('#speeds').hidden = !profiles.length;
-  get('nav a[href="#speeds"]').hidden = !profiles.length;
-  get('[name=metric][value=firstTokenMs]').parentElement.hidden = !profiles.some(({run}) => run.firstTokenMs != null);
-  get('[name=metric][value=quality]').parentElement.hidden = profiles.filter(r => r.run.qualityV1).length < 2;
+  }
+  const metricVisible = (value, visible) => {
+    get(`[name=metric][value=${value}]`).parentElement.hidden = !visible;
+  };
+  metricVisible('firstTokenMs', profiles.some(p => p.run.firstTokenMs != null));
+  metricVisible('quality', profiles.filter(p => p.run.qualityV1).length > 1);
   get('.speed-toggle').hidden = all('.speed-toggle label:not([hidden])').length < 2;
-  get('#scope-label').hidden = profiles.length < 2;
-  let count, topology;
-  search.hidden = new Set(profiles.map(row => row.model)).size < 5;
+  get('.filters').hidden = new Set(profiles.map(p => p.model)).size < 5;
+  const facets = ['maker', 'family'].map(key => {
+    const field = get('#' + key);
+    const values = [...new Set(profiles.map(p => p.model[key]))].sort();
+    field.add(new Option(key === 'maker' ? 'All makers' : 'All families', ''));
+    values.forEach(v => field.add(new Option(v, v)));
+    field.hidden = values.length < 2;
+    field.onchange = draw;
+    return field;
+  });
   const dialog = get('#score-dialog');
   get('#score-close').onclick = () => dialog.close();
-  dialog.onclick = event => {
-    if (event.target === dialog) dialog.close();
-  };
+  dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
   get('#configurator').addEventListener('click', event => {
-    const button = event.target.closest('[data-score]');
-    if (!button) return;
-    const row = profiles.find(item => item.key === button.dataset.score);
-    if (row) showTests(row);
+    const target = event.target.closest('[data-score],[data-result]');
+    if (!target) return;
+    const row = profiles.find(p => p.key === (target.dataset.score || target.dataset.result));
+    if (!row) return;
+    if (target.hasAttribute('data-score')) showTests(row);
+    else choose(row);
   });
-
+  let tier, topology, selected;
+  const matchesSetup = row => row.tier === tier && (tier.count === 1 || row.run.topology === topology);
+  const label = ({model, setup, run}) => {
+    const variant = run.qualityV1?.quantization || model.quantization;
+    return `<span class="speed-label">${escapeHTML(model.title)}<span>${escapeHTML([model.maker, variant, setup].filter(Boolean).join(' · '))}</span></span>`;
+  };
+  const modelButton = (row, content) => `<button class="open-model" data-result="${row.key}"
+    aria-controls="models install" aria-expanded="${selected === row.key}">${content}
+    <span class="sr">View details and install</span>${icon('arrow')}</button>`;
   function draw() {
     const metric = get('.speed-toggle input:checked').value;
-    const writing = metric === 'decode';
     const quality = metric === 'quality';
-    const units = writing ? 'tokens/sec' : 'ms';
-    get('#speed-guide').textContent = profiles.length === 1 ? 'One setup is ready. More results will appear as testing finishes.' :
-      quality ? 'Higher means better test results. Farther right means faster writing. Vertical lines show uncertainty. Select a result for details.' :
-      writing ? 'Fastest writing first. Coding prompts can vary by setup.' :
-      'Shortest wait first. Times are averages for one user.';
-    // Keep the same zero-based scale across models, even when searching.
-    const values = profiles.map(({run}) => Number(quality ? run.decode : run[metric]) || 0);
-    const max = Math.max(1, ...values);
-    const magnitude = 10 ** Math.floor(Math.log10(max / 4));
-    const step = [1, 2, 2.5, 5, 7.5, 10].map(n => n * magnitude).find(n => n * 4 >= max);
-    const ticks = Array.from({length: 5}, (_, i) => `<span>${(step * i).toLocaleString('en-US')}</span>`).join('');
-    const query = search.value.trim().toLowerCase();
-    const matches = profiles.filter(row => {
-      const {model, run} = row;
-      if (get('#my-setup').checked && (row.count !== count || (count > 1 && run.topology !== topology))) return false;
-      return [model.title, model.maker, model.family, model.name].join(' ').toLowerCase().includes(query);
+    const waiting = metric === 'firstTokenMs';
+    const units = waiting ? 'ms' : 'tokens/sec';
+    const query = search.value.toLowerCase().trim().split(/\s+/);
+    const available = profiles.filter(matchesSetup);
+    const matches = (scope.checked ? profiles : available).filter(({model, pick}) => {
+      const text = [model.title, model.name, model.maker, model.family, model.quantization, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();
+      return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.id]);
     });
+    const compareButton = get('#compare-models');
+    const comparable = matches.filter(matchesSetup).sort(orderBy(metric));
+    compareButton.hidden = comparable.length < 2;
+    compareButton.onclick = () => compare(comparable);
+    const guide = get('#speed-guide');
+    guide.textContent = quality ? 'Higher scores mean better answers. Farther right means faster writing. Vertical lines show uncertainty.' :
+      waiting ? 'Average wait for the first text. Shorter is faster.' :
+      'Select a model to see its test results and setup instructions.';
     if (!matches.length) {
-      plot.innerHTML = '<p class="caption">No matching results. Try another search or show all setups.</p>';
+      const pending = tier.picks.filter(p => data.inProgress?.[resultKey(p, topology)]).map(p => data.models[p.model].title);
+      const filtered = scope.checked || available.length > 0;
+      const title = filtered ? 'No matching models' : tier.status ? countLabel(tier.count) + ' · ' + tier.status :
+        pending.length ? new Intl.ListFormat('en').format(pending) + ' · In development' :
+        'No verified recipe for this connection yet';
+      guide.textContent = filtered ? 'Try a different model, maker or task.' :
+        'We publish a setup after it passes our speed, quality and output checks.';
+      plot.innerHTML = `<div class="planned"><span>${escapeHTML(title)}</span>
+        <button type="button">${filtered ? 'Clear filters' : 'See all tested setups'}${icon('arrow')}</button></div>`;
+      get('.planned button').onclick = () => {
+        if (filtered) resetFilters();
+        else scope.checked = true;
+        draw();
+        get('#speeds-title').focus({preventScroll:true});
+      };
       return;
     }
-    const hasMetric = ({run}) => quality ? !!run.qualityV1 : run[metric] != null;
-    const measured = matches.filter(hasMetric).sort(orderBy(metric));
-    const pending = matches.filter(row => !hasMetric(row));
-    const hasIndex = matches.some(row => row.run.qualityV1);
-
-    function label({model, setup, run}) {
-      const variant = run.qualityV1?.quantization || model.quantization;
-      return `<span class="speed-label">${escapeHTML(model.title)}<span>${setup}${variant ? ' · ' + escapeHTML(variant) : ''}</span></span>`;
-    }
+    const measured = matches.filter(({run}) => quality ? run.qualityV1 : run[metric] != null).sort(orderBy(metric));
+    const measuredRows = new Set(measured);
+    const pending = matches.filter(row => !measuredRows.has(row));
+    const max = Math.max(1, ...profiles.map(({run}) => Number(waiting ? run.firstTokenMs : run.decode) || 0));
+    const scale = 10 ** Math.floor(Math.log10(max / 4));
+    const step = [1, 2, 2.5, 5, 7.5, 10].map(n => n * scale).find(n => n * 4 >= max);
+    const ticks = Array.from({length:5}, (_, i) => `<span>${+(i * step).toPrecision(5)}</span>`).join('');
     if (quality) {
       plot.innerHTML = scatter(measured, step) + `<ol class="speed-results quality-list">${measured.map((row,i) =>
-        `<li class="tone-${row.tone}"><span class="dot-number">${i+1}</span>${label(row)}
-          <span>${row.run.decode} tokens/sec</span>${testScore(row)}</li>`).join('')}</ol>` +
-        (pending.length ? '<p class="caption">Setups without a full score appear in the speed views.</p>' : '');
+        `<li class="tone-${row.tone}"><span class="dot-number">${i+1}</span>
+          ${modelButton(row, label(row) + `<span>${row.run.decode} tokens/sec</span>`)}${testScore(row)}</li>`).join('')}</ol>` +
+        (pending.length ? '<p class="caption">Setups awaiting a FIRE Score appear in the speed views.</p>' : '');
       return;
     }
-    const bars = measured.map(row => {
-      const value = Number(row.run[metric]);
-      return `<li class="speed-row tone-${row.tone}">${label(row)}
-        <svg class="speed-track" aria-hidden="true"><rect width="${100 * value / (step * 4)}%" height="100%" rx="3"/></svg>
-        <strong>${value.toFixed(1)} <small>${units}</small></strong>${hasIndex && !row.run.qualityV1 ? '<span class="no-score">No score yet</span>' : testScore(row)}</li>`;
+    const bars = measured.concat(pending).map(row => {
+      const value = row.run[metric];
+      const speed = value == null ? '<span></span><span class="no-score">No timing yet</span>' :
+        `<svg class="speed-track" aria-hidden="true"><rect width="${100 * value / (step * 4)}%" height="100%" rx="4"/></svg>
+          <strong>${Number(value).toFixed(1)} <small>${units}</small></strong>`;
+      return `<li class="speed-row tone-${row.tone}">
+        ${modelButton(row, label(row) + speed)}
+        ${fireResult(row)}
+      </li>`;
     }).join('');
-    const chart = bars ? `<div class="speed-axis" aria-hidden="true"><div>${ticks}</div>
-        <b>${writing ? 'Writing speed' : 'Wait time'}</b><b>${hasIndex ? 'Answer quality' : 'Tests passed'}</b></div>
-      <ol class="speed-results" aria-label="${writing ? 'Fastest writing first' : 'Shortest wait first'}">${bars}</ol>` : '';
-    const missing = pending.length ? `<details class="speed-missing">
-      <summary>No timing yet (${pending.length})</summary>
-      <ul>${pending.map(row => `<li>${label(row)}${testScore(row)}</li>`).join('')}</ul></details>` : '';
-    plot.innerHTML = chart + missing;
+    plot.innerHTML = `<div class="speed-axis" aria-hidden="true"><b>Model</b><div>${ticks}</div>
+      <b>${waiting ? 'First text' : 'Writing speed'}</b><b>FIRE Score</b></div>
+      <ol class="speed-results" aria-label="${waiting ? 'Shortest wait first' : 'Fastest writing first'}">${bars}</ol>`;
+  }
+  function resetFilters() {
+    search.value = '';
+    facets.forEach(f => f.value = '');
   }
   get('.speed-toggle').onchange = draw;
-  get('#my-setup').onchange = draw;
+  scope.onchange = draw;
   search.oninput = draw;
-  return (sparks, link) => { count = sparks; topology = link; draw(); };
+  return {
+    profiles,
+    update(next, link, key, reset) {
+      tier = next;
+      topology = link;
+      selected = key;
+      if (reset) {
+        resetFilters();
+        scope.checked = false;
+        get('[name=metric][value=decode]').checked = true;
+      }
+      draw();
+    }
+  };
 }
 
 function configure(data) {
-  const syncChart = speedChart(data);
   showProgress(data);
   const install = get('#install');
-  const models = get('#comparison');
-  const browser = get('#browser');
-  const back = get('#back-list');
+  const models = get('#models');
+  const comparisonBox = get('#comparison');
   const heading = get('#models-title');
   const network = get('#topologies');
-  const types = get('#families');
+  const chart = speedChart(data, choose, compare);
   const parameters = () => new URLSearchParams(location.hash.slice(1));
   const hashTier = () => data.tiers.find(t => parameters().get('sparks') === String(t.count));
-  const released = (pick, link) => data.benchmarks[resultKey(pick, link)]?.status === 'ready';
-  const initial = data.tiers.find(t => t.picks.some(p => released(p, 'switch') || released(p, 'ring')));
-  let tier = initial || data.tiers[0], topo = 'switch', modelType = 'language';
-  if (initial && !initial.picks.some(p => released(p, 'switch'))) topo = 'ring';
-  function syncLink(pick, compare = []) {
+  let tier = data.tiers[0], topo = 'switch';
+  function syncLink(pick, compared = []) {
     const next = new URLSearchParams({sparks: tier.count});
     if (tier.count > 1 && tier.picks.length && (topo === 'ring' || pick)) next.set('topo', topo);
-    if (modelType !== 'language' && tier.picks.length) next.set('type', modelType);
     if (pick) next.set('model', pick.model);
-    else if (compare.length) next.set('compare', compare.map(entry => entry.pick.model).join(','));
+    else if (compared.length) next.set('compare', compared.map(entry => entry.pick.model).join(','));
     history.replaceState(null, '', '#' + next);
   }
-
   get('#tiers').innerHTML = data.tiers.map(t => `<label><input type="radio" name="sparks" value="${t.count}">
     ${icon('spark')}<strong>${countLabel(t.count)}</strong><span>${t.status || t.memory}</span></label>`).join('');
-  types.innerHTML = Object.entries(data.types).map(([key, item]) =>
-    `<button data-family="${key}" aria-pressed="false">${item.label}${item.status ? `<small>${item.status}</small>` : ''}</button>`).join('');
 
-  function render(preview = []) {
-    syncChart(tier.count, topo);
-    browser.hidden = back.hidden = true;
-    back.onclick = null;
-    browser.replaceChildren();
-    models.hidden = false;
-    install.hidden = true;
+  function render(key) {
+    models.hidden = install.hidden = true;
+    comparisonBox.replaceChildren();
     install.replaceChildren();
     const pair = tier.count === 2;
     if (network.dataset.count !== String(tier.count)) {
       network.dataset.count = tier.count;
-      network.innerHTML = Object.entries(data.topologies).map(([key, t]) => `<label>
-        <input type="radio" name="topology" value="${key}">${icon('link')}${pair && t.pairTitle || t.title}</label>`).join('');
+      network.innerHTML = Object.entries(data.topologies).map(([id, t]) => `<label>
+        <input type="radio" name="topology" value="${id}">${icon('link')}${pair && t.pairTitle || t.title}</label>`).join('');
     }
     get(`input[name="sparks"][value="${tier.count}"]`).checked = true;
     get(`input[name="topology"][value="${topo}"]`).checked = true;
     const connection = data.topologies[topo];
     get('#network').hidden = tier.count === 1 || !tier.picks.length;
     get('#hardware').textContent = pair && connection.pairExplain || connection.explain;
-    const setup = countLabel(tier.count) + (get('#network').hidden ? '' : ' · ' + (pair && connection.pairTitle || connection.title));
-    types.hidden = !tier.picks.length;
-    all('[data-family]').forEach(button => button.setAttribute('aria-pressed', button.dataset.family === modelType));
-    const entries = tier.picks.flatMap(pick => {
-      const model = data.models[pick.model];
-      const run = data.benchmarks[resultKey(pick, topo)];
-      if (!released(pick, topo) || model.type !== modelType) return [];
-      const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
-      return [{key: resultKey(pick, topo), pick, model, run, capacity, setup}];
-    });
-    const sort = get('#model-sort');
-    get('#sort-label').hidden = entries.length < 2;
-    sort.querySelector('[value="quality"]').hidden = entries.filter(e => e.run.qualityV1).length < 2;
-    sort.querySelector('[value="firstTokenMs"]').hidden = entries.filter(e => e.run.firstTokenMs != null).length < 2;
-    if (sort.selectedOptions[0].hidden) sort.value = 'default';
-    if (sort.value !== 'default') entries.sort(orderBy(sort.value));
-    sort.onchange = () => { syncLink(); render(); };
-    heading.textContent = !tier.picks.length ? countLabel(tier.count) : 'Models for your setup';
-    if (!entries.length) {
-      const pending = tier.picks.filter(p => data.models[p.model].type === modelType &&
-        data.inProgress?.[resultKey(p, topo)]).map(p => data.models[p.model].title);
-      const title = !tier.picks.length ? tier.status :
-        data.types[modelType].status ? data.types[modelType].label + ' · ' + data.types[modelType].status :
-        pending.length ? new Intl.ListFormat('en').format(pending) + ' · In development' :
-        'No models are ready for this setup yet.';
-      const note = pending.length ? 'We’ll post test results and setup instructions here once testing is complete.' :
-        pair && topo === 'ring' && modelType === 'language' ? 'A direct cable and a network switch need separate tests.' : '';
-      models.innerHTML = `<div class="planned"><p>${escapeHTML(title)}</p>${note ? `<p class="caption">${note}</p>` : ''}</div>`;
-      get('#selection').textContent = setup + '. ' + title + ' ' + note;
-      return;
-    }
-    const browse = entries.length > 2;
-    const show = chosen => {
-      heading.textContent = chosen.length > 1 ? 'Compare models' : 'Models for your setup';
-      browser.hidden = true;
-      back.hidden = !browse;
-      models.hidden = false;
-      models.innerHTML = comparison(chosen, setup);
-      bindPlayback(chosen);
-      get('#selection').textContent = setup + '. ' + chosen.map(e => e.model.title).join(', ') + '.';
-    };
-    if (!browse) return show(entries);
-    function showList() {
-      heading.textContent = 'Models for your setup';
-      get('#selection').textContent = setup + '. ' + entries.length + ' models available.';
-      browser.hidden = false;
-      back.hidden = models.hidden = install.hidden = true;
-      models.replaceChildren();
-      install.replaceChildren();
-    }
-    function focusModels() {
-      heading.focus({preventScroll:true});
-      get('#models').scrollIntoView();
-    }
-    modelBrowser(browser, entries, chosen => {
-      show(chosen);
-      syncLink(null, chosen);
-      focusModels();
-    });
-    back.onclick = () => {
-      showList();
-      syncLink();
-      focusModels();
-    };
-    const requested = [...new Set(preview)].slice(0, 2).map(id => entries.find(e => e.pick.model === id)).filter(Boolean);
-    if (requested.length) show(requested);
-    else showList();
+    get('#selection').textContent = countLabel(tier.count) + (get('#network').hidden ? '' : ' · ' + (pair && connection.pairTitle || connection.title));
+    chart.update(tier, topo, key, !key);
   }
-
-  get('#tiers').onchange = e => {
-    tier = data.tiers.find(t => t.count === Number(e.target.value));
-    if (!tier.picks.length) modelType = 'language';
+  function focusDetails() {
+    heading.focus({preventScroll:true});
+    models.scrollIntoView();
+  }
+  function choose(row) {
+    tier = row.tier;
+    topo = row.run.topology === 'ring' ? 'ring' : 'switch';
+    render(row.key);
+    syncLink(row.pick);
+    models.hidden = install.hidden = false;
+    heading.textContent = row.model.title;
+    comparisonBox.innerHTML = modelDetails(row);
+    bindPlayback([row]);
+    install.innerHTML = installPanel(data, tier, row.pick, topo);
+    focusDetails();
+  }
+  function compare(entries) {
+    if (entries.length === 2) {
+      models.hidden = false;
+      install.hidden = true;
+      install.replaceChildren();
+      heading.textContent = 'Compare models';
+      comparisonBox.innerHTML = comparison(entries, entries[0].setup);
+      bindPlayback(entries);
+      syncLink(null, entries);
+      focusDetails();
+    } else {
+      models.hidden = false;
+      install.hidden = true;
+      heading.textContent = 'Choose two models';
+      comparisonBox.innerHTML = '<div id="browser"></div>';
+      modelBrowser(get('#browser'), entries, chosen => chosen.length === 1 ? choose(chosen[0]) : compare(chosen));
+      focusDetails();
+    }
+  }
+  get('#tiers').onchange = event => {
+    tier = data.tiers.find(t => t.count === Number(event.target.value));
     syncLink();
     render();
   };
-  network.onchange = e => {
-    topo = e.target.value;
-    syncLink();
-    render();
-  };
-  types.onclick = e => {
-    const button = e.target.closest('[data-family]');
-    if (!button || button.dataset.family === modelType) return;
-    modelType = button.dataset.family;
+  network.onchange = event => {
+    topo = event.target.value;
     syncLink();
     render();
   };
@@ -827,24 +867,15 @@ function configure(data) {
     if (hashTier()) {
       tier = hashTier();
       topo = parameters().get('topo') === 'ring' ? 'ring' : 'switch';
-      const requested = parameters().get('type');
-      modelType = tier.picks.length && Object.hasOwn(data.types, requested) ? requested : 'language';
-      const preview = parameters().get('model') || parameters().get('compare');
-      render(preview ? preview.split(',') : []);
-      const pick = tier.picks.find(p => p.model === parameters().get('model') &&
-        data.models[p.model].type === modelType && released(p, topo));
-      if (pick) return openRecipe(pick);
-      if (preview && data.inProgress && tier.picks.some(p => p.model === preview &&
-        data.inProgress[resultKey(p, topo)])) {
-        get('#progress-title').focus({preventScroll:true});
-        get('#progress').scrollIntoView();
-        return;
-      }
-      if (preview) {
-        heading.focus({preventScroll:true});
-        get('#models').scrollIntoView();
-        return;
-      }
+      render();
+      const id = parameters().get('model');
+      const ids = new Set((parameters().get('compare') || '').split(',').slice(0,2));
+      const rows = chart.profiles.filter(row => row.tier === tier && resultKey(row.pick, topo) === row.key);
+      const selected = rows.find(row => row.pick.model === id);
+      if (selected) return choose(selected);
+      const compared = rows.filter(row => ids.has(row.pick.model));
+      if (compared.length === 2) return compare(compared);
+      if (id || parameters().has('compare')) return get('#speeds').scrollIntoView();
       get('#config-title').focus({preventScroll:true});
       get('#configurator').scrollIntoView();
       return;
@@ -853,22 +884,14 @@ function configure(data) {
       get(location.hash).open = true;
       get(location.hash).scrollIntoView();
     }
-    if (['#benchmarks', '#playback'].includes(location.hash)) get('#models').scrollIntoView();
+    if (['#models', '#benchmarks', '#playback'].includes(location.hash) && models.hidden) get('#speeds').scrollIntoView();
   }
   window.addEventListener('hashchange', restore);
   models.onclick = event => {
     const button = event.target.closest('[data-model]');
-    if (button) openRecipe(tier.picks.find(p => p.model === button.dataset.model));
+    if (button) choose(chart.profiles.find(row => row.tier === tier && row.pick.model === button.dataset.model &&
+      resultKey(row.pick, topo) === row.key));
   };
-  function openRecipe(pick) {
-    if (!pick || !released(pick, topo)) return;
-    syncLink(pick);
-    all('[data-model]').forEach(button => button.setAttribute('aria-expanded', button.dataset.model === pick.model));
-    install.innerHTML = installPanel(data, tier, pick, topo);
-    install.hidden = false;
-    get('#install-title').focus({preventScroll:true});
-    install.scrollIntoView();
-  }
   install.onclick = e => {
     const tab = e.target.closest('[role="tab"]');
     const button = e.target.closest('.copy');
