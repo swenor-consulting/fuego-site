@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
 
 from benchmarks import CATALOG, ENGINE, REPORT, ROOT
 
@@ -35,9 +34,9 @@ def current():
 def matches_live():
     for path in ("data/catalog.json", "benchmarks/v1.json", "index.html", "theme.js", "app.js", "styles.css"):
         url = "https://enfuego.dev/" + ("" if path == "index.html" else path)
-        with urlopen(url, timeout=20) as response:
-            if response.read() != (ROOT / path).read_bytes():
-                return False
+        content = subprocess.check_output(["curl", "-fsSL", "--max-time", "20", "--retry", "2", url])
+        if content != (ROOT / path).read_bytes():
+            return False
     return True
 
 

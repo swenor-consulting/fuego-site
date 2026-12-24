@@ -334,3 +334,9 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after {scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+.weights {display:flex;gap:20px;flex-wrap:wrap;margin-top:12px}
+.weights a {color:var(--fire);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.weights .icon {width:14px}
+#verification {margin-top:32px}
+#verification .tabs {font-size:14px}

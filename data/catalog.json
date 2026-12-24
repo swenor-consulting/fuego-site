@@ -289,12 +289,12 @@
     }
   ],
   "install": {
-    "prerequisites": "Each Spark needs repository access, CUDA 13, Rust, GCC, libibverbs headers, Git, Bash, curl and Python 3. On every node, stage {paths}. Replace example IPs and weight paths before running.",
+    "prerequisites": "You need access to the private Fuego repository, CUDA 13, Rust, GCC, libibverbs headers, Git, Bash, curl and Python 3. Stage {paths} on each Spark. Replace the example paths and IPs before launch.",
     "agent": [
       "Install Fuego for {name} with {engine} on {countLabel}.",
       "{prerequisites}",
       "{network}",
-      "Confirm the node addresses, weight paths and available memory with me first. Check repository access and the current CLI parser. Preserve existing work and services. Build on each node and confirm the CUDA build targets sm_121a. Use the following Bash recipe, adapting the placeholders to the verified hardware. Run ranks in ascending order in separate terminals so all ranks stay online.",
+      "Confirm the node addresses, weight paths and available memory with me first. Check repository access and the CLI parser at the pinned revision. Preserve existing work and services. Build on each node and confirm the CUDA build targets sm_121a. Use the following Bash recipe, adapting the placeholders to the verified hardware. Run ranks in ascending order in separate terminals so all ranks stay online.",
       "{commands}",
       "Wait for each coordinator to become ready. Run these checks on each coordinator in another shell. Confirm health status ok and report the returned text, completion token count and measured speed. If a check fails, show the failing stage and logs.",
       "{verify}"
@@ -306,15 +306,17 @@
       "10.0.0.14"
     ],
     "build": [
-      "# On each Spark, build for sm_121a (set by crates/kernels/build.rs).",
+      "# From a fresh directory on each node, build for sm_121a.",
       "(",
       "set -eu",
       "git clone https://github.com/swenor-consulting/fuego.git",
       "cd fuego",
+      "git checkout --detach {revision}",
       "cargo build --release"
     ],
     "mapping": [
-      "# Run once per node. Start rank 0 first, then the other ranks in order.",
+      "# Use the same ordered IPv4 list on each node. Start rank 0 first.",
+      "command -v ip >/dev/null || { echo 'Install iproute2 first' >&2; exit 1; }",
       "nodes=({ips})",
       "local_ips=$(ip -o -4 addr show | awk '{split($4,a,\"/\");print a[1]}')",
       "index=",

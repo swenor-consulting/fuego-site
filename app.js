@@ -43,7 +43,8 @@ function measurements(data) {
         const label = data.models[pick.model].name + ' / ' + countLabel(tier.count)
           + (topo ? ' / ' + (topo === 'ring' ? 'Ring' : 'Switch') : '');
         select.add(new Option(label, key));
-        samples.push({label, key});
+        const link = '#sparks=' + tier.count + (topo ? '&topo=' + topo : '') + '&model=' + pick.model;
+        samples.push({label, key, link});
       }
     }
   }
@@ -51,6 +52,8 @@ function measurements(data) {
   function show(key) {
     const run = data.benchmarks[key];
     select.value = key;
+    let link = samples.find(item => item.key === key).link;
+    if (key === 'muse2' && get('input[name="topology"]:checked')?.value === 'ring') link += '&topo=ring';
     const quality = Object.keys(run.quality).length ? metricList(run.quality) :
       '<p class="caption">No quality scores reported for this configuration yet.</p>';
     get('#runs').innerHTML = `<div class="report">
@@ -58,7 +61,8 @@ function measurements(data) {
       <article><h3>Quality</h3>${quality}
         ${run.exact ? `<p class="parity">${icon('check')} Exact greedy parity</p>` : ''}
       </article></div>
-      <p class="caption">${run.note}</p>${references(run)}`;
+      <p class="caption">${run.note}</p>${references(run)}
+      <a class="text-link" href="${link}">Get this recipe ${icon('arrow')}</a>`;
   }
   select.onchange = () => show(select.value);
   show(select.value);
@@ -198,7 +202,7 @@ function recipes(data, tier, pick, topo) {
   const nodes = r.addresses.slice(0, count);
   const network = data.topologies[topo];
   const values = {
-    ...m, group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
+    ...m, revision: data.engineReport || "HEAD", group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
     first: count === 1 ? '127.0.0.1' : nodes[0],
     network: count === 1 ? 'Bind to loopback.' : networkName(network, count) + '. ' +
       network[group === 2 ? 'pair' : 'group']
@@ -209,10 +213,11 @@ function recipes(data, tier, pick, topo) {
   values.commands = [...r.build, ...(group > 1 ? r.mapping : []), ...launch, ')'].map(fill).join('\n');
   values.verify = r.verify.map(fill).join('\n');
   return {
-    note: [values.prerequisites, values.network].join(' '),
+    note: values.prerequisites,
+    verify: values.verify,
     prompt: r.agent.map(fill).filter(Boolean).join('\n\n'),
     cli: [values.prerequisites, values.network].filter(Boolean).map(t => '# ' + t).join('\n') +
-      '\n\n' + values.commands + '\n\n' + values.verify
+      '\n\n' + values.commands
   };
 }
 
@@ -241,17 +246,29 @@ function installPanel(data, tier, pick, topo) {
   const tab = (label, n) => `<button role="tab" id="${id}-tab-${n}" aria-controls="${id}-panel-${n}" aria-selected="${n === 0}" tabindex="${n ? -1 : 0}">${label}</button>`;
   const panel = (value, n) => `<pre id="${id}-panel-${n}" tabindex="0" role="tabpanel" aria-labelledby="${id}-tab-${n}" ${n ? 'hidden' : ''}><code>${escapeHTML(value)}</code></pre>`;
   const connection = tier.count === 1 ? 'Local' : networkName(data.topologies[topo], tier.count);
+  const weights = run.references.filter(link => link.url.startsWith('https://huggingface.co/'));
   return `<div class="kicker">03 / Installation</div>
       <h2 id="install-title" tabindex="-1">Copy your recipe</h2>
       <p class="context">${model.name} · ${model.engine} · ${countLabel(tier.count)} · ${connection}</p>
       <p class="caption">${run.status === 'ready' ? 'Ready.' : 'Tuning. This recipe is still under evaluation.'} Paste the prompt into Claude Code, Codex or OpenCode, or use the Bash recipe.</p>
+      <p class="caption">${recipe.note}</p>
+      <div class="weights">${weights.map((link, index) =>
+        `<a href="${link.url}">${index ? 'Draft weights' : 'Model weights'} ${icon('out')}</a>`).join('')}</div>
       <div class="recipe">
         <div class="tabs"><div role="tablist" aria-label="Installation method for ${model.name}">${tabs.map(tab).join('')}</div>
           <button class="copy">${icon('copy')}Copy</button></div>
         ${panel(recipe.prompt, 0)}${panel(recipe.cli, 1)}
       </div>
       <span role="status" class="notice"></span>
-      <details><summary>Before you run it</summary><p class="caption">${recipe.note}</p></details>
+      <div id="verification" hidden>
+        <h3>Verify the server</h3>
+        <p class="caption">Leave Fuego running. In another terminal on rank 0, use the same server address you chose above. Look for status <code>ok</code>, generated code and a token rate.</p>
+        <div class="recipe">
+          <div class="tabs">Health and speed check<button class="copy">${icon('copy')}Copy</button></div>
+          <pre tabindex="0"><code>${escapeHTML(recipe.verify)}</code></pre>
+        </div>
+        <span role="status" class="notice"></span>
+      </div>
       ${references(run)}`;
 }
 
@@ -261,6 +278,7 @@ function activateTab(active) {
     tab.tabIndex = tab === active ? 0 : -1;
     document.getElementById(tab.getAttribute('aria-controls')).hidden = tab !== active;
   }
+  get('#verification').hidden = active.id !== 'install-tab-1';
   active.focus();
 }
 
@@ -293,8 +311,15 @@ function configure(data, selectResult) {
   const models = get('#models');
   const tiers = get('#tiers');
   const network = get('#topologies');
-  const hashTier = () => data.tiers.find(t => location.hash === '#sparks=' + t.count);
-  let tier = hashTier() || data.tiers[0], topo = 'switch';
+  const parameters = () => new URLSearchParams(location.hash.slice(1));
+  const hashTier = () => data.tiers.find(t => parameters().get('sparks') === String(t.count));
+  let tier = data.tiers[0], topo = 'switch';
+  function syncLink(pick) {
+    const next = new URLSearchParams({sparks: tier.count});
+    if (tier.count > 1 && tier.picks.length && (topo === 'ring' || pick)) next.set('topo', topo);
+    if (pick) next.set('model', pick.model);
+    history.replaceState(null, '', '#' + next);
+  }
 
   tiers.innerHTML = data.tiers.map(t => `<label><input type="radio" name="sparks" value="${t.count}">
     ${icon('spark')}<strong>${countLabel(t.count)}</strong><span>${t.status || t.memory}</span></label>`).join('');
@@ -330,17 +355,21 @@ function configure(data, selectResult) {
   }
   tiers.onchange = e => {
     tier = data.tiers.find(t => t.count === Number(e.target.value));
-    history.replaceState(null, '', '#sparks=' + tier.count);
+    syncLink();
     render();
   };
   network.onchange = e => {
     topo = e.target.value;
+    syncLink();
     render();
   };
   function restore() {
     if (hashTier()) {
       tier = hashTier();
+      topo = parameters().get('topo') === 'ring' ? 'ring' : 'switch';
       render();
+      const pick = tier.picks.find(p => p.model === parameters().get('model') && data.benchmarks[resultKey(p, topo)]);
+      if (pick) return openRecipe(pick);
       get('#config-title').focus({preventScroll: true});
       get('#configurator').scrollIntoView();
     }
@@ -350,14 +379,18 @@ function configure(data, selectResult) {
     const target = event.target.closest('[data-model],[data-report]');
     if (!target) return;
     const pick = tier.picks.find(p => p.model === (target.dataset.model || target.dataset.report));
+    if (target.dataset.report) return selectResult(resultKey(pick, topo));
+    openRecipe(pick);
+  };
+  function openRecipe(pick) {
+    syncLink(pick);
     selectResult(resultKey(pick, topo));
-    if (target.dataset.report) return;
-    all('[data-model]').forEach(button => button.setAttribute('aria-expanded', button === target));
+    all('[data-model]').forEach(button => button.setAttribute('aria-expanded', button.dataset.model === pick.model));
     install.innerHTML = installPanel(data, tier, pick, topo);
     install.hidden = false;
     get('#install-title').focus({preventScroll:true});
     install.scrollIntoView();
-  };
+  }
   install.onclick = e => {
     const tab = e.target.closest('[role="tab"]');
     const button = e.target.closest('.copy');
@@ -374,12 +407,14 @@ function configure(data, selectResult) {
       activateTab(tabs[index]);
     }
   };
-  render();
-  if (hashTier()) get('#configurator').scrollIntoView();
-  else if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  if (hashTier()) restore();
+  else {
+    render();
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }
 }
 
-fetch('data/catalog.json').then(response => {
+fetch('data/catalog.json', {cache:'no-cache'}).then(response => {
   if (!response.ok) throw new Error('Catalog HTTP ' + response.status);
   return response.json();
 }).then(data => {
