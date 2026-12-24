@@ -13,7 +13,8 @@ import time
 
 from benchmarks import CATALOG, COVERAGE, ENGINE, REPORT, ROOT
 
-PUBLIC = ["index.html", "styles.css", "app.js", "theme.js", "_headers", "data/catalog.json", "benchmarks/v1.json"]
+CARDS = ["assets/fuego-social.jpg", "assets/fuego-social.png"]
+PUBLIC = CARDS + ["index.html", "styles.css", "app.js", "theme.js", "_headers", "data/catalog.json", "benchmarks/v1.json"]
 PUBLIC += sorted("assets/" + p.name for p in (ROOT / "assets").iterdir()
                  if p.suffix in {".woff2", ".svg", ".webp"} or p.name.endswith("-LICENSE.txt"))
 
@@ -32,7 +33,7 @@ def current():
 
 
 def matches_live():
-    for path in ("data/catalog.json", "benchmarks/v1.json", "index.html", "theme.js", "app.js", "styles.css"):
+    for path in ("data/catalog.json", "benchmarks/v1.json", "index.html", "theme.js", "app.js", "styles.css", *CARDS):
         url = "https://enfuego.dev/" + ("" if path == "index.html" else path)
         content = subprocess.check_output(["curl", "-fsSL", "--max-time", "20", "--retry", "2", url])
         if content != (ROOT / path).read_bytes():

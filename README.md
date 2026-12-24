@@ -10,6 +10,10 @@ The comparison links to each publisher's model card. The first reply time uses o
 
 The [speed chart](https://enfuego.dev/#speeds) uses the same measured values as the model comparison. It sorts all tested language model setups together by highest writing speed or shortest wait for the first token. Missing timings appear separately below the ranking. A test without a recorded connection appears once. The chart keeps the same scale across models when filtering and adds search once five models are available.
 
+## Link previews
+
+Chat crawlers read the Open Graph and X card tags directly from the homepage. All URL fragments share this preview. To refresh the artwork, capture `tools/share-card.html` in Chromium at 1200 by 630 CSS pixels, device scale 1, with the bundled fonts loaded. Save the JPEG (quality 91) and PNG as `assets/fuego-social.jpg` and `assets/fuego-social.png`. The release checks both files on the live domain.
+
 ## Adding models
 
 Keep a stable model ID in `data/catalog.json`. Use `type` for language or decision, `maker` for the publisher and `family` for related versions. Optional `tags` add search terms. Each tier pick names the launch template, use case, tradeoff and benchmark profile for each supported connection. Match profiles to the engine registry in `tools/benchmarks.py` and add a verified artifact reader for any new test format. The importer rejects cross-model or cross-connection results.
