@@ -1,0 +1,47 @@
+# Fuego benchmark submission v1
+
+One submission covers one model, one Spark count, one connection and one Fuego build. A low result is valid. Missing evidence, competing workloads or a different test procedure invalidate the comparison. Keep incomplete work in `tuning`.
+
+## Copy this run sheet
+
+- [ ] Profile ID and physical connection recorded. For two Sparks, use `muse2` for a switch or `muse2-ring` for a direct cable.
+- [ ] Tested binary commit, model and draft weight revisions, precision and recipe flags recorded. Use the same build across Spark counts to isolate the effect of hardware.
+- [ ] Dedicated Sparks, thermal guard enabled, no overlapping workload or throttling. Record the time and any interruptions privately. Repeat an interrupted run in full.
+- [ ] Fresh response cache for this build and setup. Preserve per-question outcomes privately for later comparisons. Never include prompts, answers, private addresses or hostnames in the registry.
+- [ ] Save sanitized `speed.json` and `eval.json` under `bench/results/runs/PROFILE/`. Keep the model card and both harness links in the engine registry.
+- [ ] Generate the registry entries from the files below. Review the build, connection and evidence before merging them. Never select a run because it has a higher score.
+
+The operator checks workload isolation, binary provenance and cache freshness. The site cannot infer these facts from aggregate scores.
+
+## Generate a candidate
+
+From this repository, set the following variables to the actual run directory and full tested binary commit. The generator verifies the two artifacts and retrieves the reviewed protocol and grader with GitHub CLI. It writes a JSON fragment to standard output only. The fragment includes the profile status, measurements, checksums, paths and references. Merge the entries by key into the existing engine registry. Keep other profiles intact.
+
+```sh
+python3 -B tools/benchmarks.py --candidate muse2 \
+  --revision "$ENGINE_SHA" \
+  --speed "$RUN_DIR/speed.json" --quality "$RUN_DIR/eval.json"
+```
+
+## Automatic checks
+
+| Evidence | Required for a ready Muse run |
+| --- | --- |
+| Identity | Same model, Spark count, mode, topology and engine revision across speed, sweep and evaluation. The registry records the tested binary commit. |
+| Speed | Five streaming workloads, four prefill sizes, concurrency at 1 and 4, prefix reuse, and a timed 256-token Rust reply. |
+| Context | Use `context_sweep.sizes` with 1024, 8192 and 32768. Each length has three fresh requests and three follow-ups. Set `output_budget` to 256 and `reasoning_effort` to `none`. Include model, setup, topology and engine_revision. |
+| Timing | Each request contains a prompt ID, input, cached and output token counts, first-token time, decode rate and elapsed time. Require 256 output tokens and room in the recipe. The rate must agree with the final 255 tokens divided by seconds after the first token, allowing for rounding. |
+| Parity | Require `exact_match_ar=true`, `parity_matched=5` and `parity_total=5`. These compare each setup to its own greedy output. |
+| Quality | Require 60 results each for MMLU-Pro, GPQA Diamond, LiveCodeBench and IFEval. Verify the protocol, task lists, grader, weight revision metadata and precision. Keep 40 GSM8K and 20 HumanEval diagnostics separate. |
+
+The importer reads the original flat sweep format too. The initial Muse 1 sweep recorded a checkout that changed only grading files. The importer recognizes that exact [reviewed difference](https://github.com/swenor-consulting/fuego/compare/84e1536f7ac36b5fcf2739fa78116143b8d37e3e...65de0e11f3e45d6d1406004877955b3894d763e6) by both commits and the archived file checksum.
+
+## Check a proposed engine commit
+
+Use the full commit containing the registry and artifacts. This may differ from the tested binary commit. Run before merging.
+
+```sh
+python3 -B tools/benchmarks.py --preflight "$REGISTRY_SHA"
+```
+
+A nonzero exit rejects the submission without writing site files. For example, `muse2: 8192 fresh trial 2 needs exactly 256 output tokens` identifies the request to investigate. Correct the source or collect the missing measurements. Do not fill gaps with results from another run. The publication command repeats these checks against the actual registry and source files before deployment.
