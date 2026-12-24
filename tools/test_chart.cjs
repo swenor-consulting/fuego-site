@@ -18,7 +18,7 @@ function fixture(topology, replyMs) {
 data.benchmarks = {muse1: fixture('local', 6850), muse4: fixture('switch', 4390)};
 data.benchmarks.muse4.shared = {8192: {bestUsers: 3, rejected: [], stop: 'decline', slots: 4, points: [
   {users: 1, total: 50}, {users: 2, total: 75}, {users: 3, total: 90}, {users: 4, total: 80}
-].map(p => ({...p, typicalMs: 1000, slowestMs: 1500}))}};
+].map(p => ({...p, typicalMs: 1000, slowestMs: 1500, meanFirstMs: 100 * p.users, slowestFirstMs: 150 * p.users}))}};
 delete data.cloud;
 const setups = Object.values(data.benchmarks);
 
@@ -51,6 +51,7 @@ async function test() {
           await page.locator('[data-speed="muse4"]').click();
           await page.locator('.load-track').click();
           assert.match(await page.locator('.load-test tbody tr').nth(2).innerText(), /30\.0/);
+          assert.match(await page.locator('.load-test table').nth(1).innerText(), /450 ms/);
           await page.keyboard.press('Escape');
           await page.locator('[data-speed="muse1"]').press('Enter');
           assert.equal(await page.locator('.load-track').count(), 0);

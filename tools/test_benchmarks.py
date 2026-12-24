@@ -324,7 +324,8 @@ class SharedUse(unittest.TestCase):
         result = self.measure()
         best = result["points"][-2]
         self.assertEqual(result["bestUsers"], 24)
-        self.assertEqual(best, dict(users=24, total=24*256/5, typicalMs=2661.5, slowestMs=2673))
+        self.assertEqual(best, dict(users=24, total=24*256/5, typicalMs=2661.5, slowestMs=2673,
+                                    meanFirstMs=111.5, typicalFirstMs=111.5, slowestFirstMs=123))
         self.assertEqual(result["points"][-1]["total"], 32*256/10)
         self.assertNotIn("prompt_id", str(result))
 

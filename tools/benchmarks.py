@@ -495,7 +495,7 @@ def shared_measurements(key, raw, speed):
 
     def batches(size, users, repeats):
         check(len(repeats) == 3 and {count(r["repeat"]) for r in repeats} == {1, 2, 3}, "need three repeats")
-        rates, times, seen = [], [], set()
+        rates, times, waits, seen = [], [], [], set()
         for repeat in repeats:
             wall = positive(repeat["wall_ms"])
             requests = repeat["requests"]
@@ -512,8 +512,9 @@ def shared_measurements(key, raw, speed):
                 check(positive(r["ttft_ms"]) < positive(r["total_ms"]) <= wall + .1, "invalid batch duration")
                 check_timing({**r, "output": 256}, positive(r["decode_tps"]), f"{key} {size} {users} users")
                 times.append(r["total_ms"])
+                waits.append(r["ttft_ms"])
             rates.append(sum(r["completion_tokens"] for r in requests) * 1000 / wall)
-        return rates, times
+        return rates, times, waits
 
     for size, sweep in data["sizes"].items():
         levels = sweep["levels"]
@@ -535,17 +536,19 @@ def shared_measurements(key, raw, speed):
                 check(record.get("source") == "context_sweep_anchor", "unverified single-user baseline")
                 anchor = speed["context_sweep"]["sizes"][size]["fresh"]
                 times = [r["total_ms"] for r in anchor]
+                waits = [r["ttft_ms"] for r in anchor]
                 rates = [r["output"] * 1000 / r["total_ms"] for r in anchor]
                 if record.get("repeats"):
-                    _, observed = batches(size, users, record["repeats"])
-                    check(observed == times, "wrong single-user timings")
+                    _, observed, observed_waits = batches(size, users, record["repeats"])
+                    check(observed == times and observed_waits == waits, "wrong single-user timings")
             else:
-                rates, times = batches(size, users, record["repeats"])
+                rates, times, waits = batches(size, users, record["repeats"])
                 if record.get("rechecked") or "recheck_initial_repeats" in record:
                     check(record.get("rechecked") is True, "unmarked recheck")
                     batches(size, users, record["recheck_initial_repeats"])
             points.append({"users": users, "total": median(rates), "typicalMs": median(times),
-                           "slowestMs": max(times)})
+                           "slowestMs": max(times), "meanFirstMs": sum(waits) / len(waits),
+                           "typicalFirstMs": median(waits), "slowestFirstMs": max(waits)})
         best = max(points, key=lambda p: p["total"])
         check(count(sweep["peak_concurrency"]) == best["users"], "reported peak differs from measured total")
         check(stop != "decline" or any(p["users"] > best["users"] and p["total"] < best["total"]

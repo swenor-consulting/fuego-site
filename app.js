@@ -595,10 +595,13 @@ function showSpeed(row, size) {
       'Measured from sending a coding question until the reply finished.'}</p>
     ${best ? `<details class="load-test"><summary>
       <span>Best measured total</span><strong>${speed(best.total)} · ${users(best.users)}</strong>
-      <span class="load-track"><i></i></span><span>Show average per person</span></summary>
+      <span class="load-track"><i></i></span><span>See speed and wait per person</span></summary>
       <table><caption>Tokens per second</caption><thead><tr><th>Users</th><th>Total</th><th>Per person</th></tr></thead><tbody>
       ${shared.points.map(p => `<tr class="${p === best ? 'peak' : ''}"><th scope="row">${p.users}</th><td>${p.total.toFixed(1)}</td><td>${(p.total / p.users).toFixed(1)}</td></tr>`).join('')}
       </tbody></table><p class="caption">Total output includes the wait until everyone finishes. We divide that total by the number of people to show the average. Each person or agent sends one request.</p>
+      <table><caption>Wait for first text</caption><thead><tr><th>Users</th><th>Average</th><th>Slowest</th></tr></thead><tbody>
+      ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${waitLabel(p.meanFirstMs)}</td><td>${waitLabel(p.slowestFirstMs)}</td></tr>`).join('')}
+      </tbody></table>
       <table><caption>Time to finish one reply</caption><thead><tr><th>Users</th><th>Typical</th><th>Slowest</th></tr></thead><tbody>
       ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${replyLabel(p.typicalMs)}</td><td>${replyLabel(p.slowestMs)}</td></tr>`).join('')}
       </tbody></table><p class="caption">Typical is the middle result across three rounds. Times include waiting for a free slot.${shared.points.some(p => p.users > shared.slots) ? ' This setup can process ' + shared.slots + ' requests at once. Extra requests wait in line.' : ''}</p>
