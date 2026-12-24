@@ -87,10 +87,14 @@ function highlight(s) {
     .replace(/\b([A-Z]\w*|usize|f64)\b/g, '<i>$1</i>');
 }
 
-// Name the task in the comparison. Keep suite identifiers in the technical results.
+function benchmarkLink(label, suite, url) {
+  return `<a class="benchmark-link" href="${url}" target="_blank" rel="noopener noreferrer"
+    aria-label="${label} (${suite} benchmark, opens in a new tab)">${label} ${icon('out')}</a>`;
+}
+
 const examples = {
-  GSM8K: 'Math problems solved',
-  HumanEval: 'Coding exercises passed',
+  GSM8K: benchmarkLink('Math problems solved', 'GSM8K', 'https://huggingface.co/datasets/openai/gsm8k#dataset-summary'),
+  HumanEval: benchmarkLink('Coding exercises passed', 'HumanEval', 'https://huggingface.co/datasets/openai/openai_humaneval#dataset-summary'),
   'MMLU-Pro': 'Knowledge questions answered correctly',
   IFEval: 'Instructions followed',
   GPQA: 'Science questions answered correctly',
