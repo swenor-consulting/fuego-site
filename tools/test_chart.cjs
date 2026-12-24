@@ -7,7 +7,16 @@ const root = path.resolve(__dirname, '..');
 const policy = fs.readFileSync(path.join(root, '_headers'), 'utf8')
   .match(/Content-Security-Policy: (.+)/)[1];
 const data = JSON.parse(fs.readFileSync(path.join(root, 'data/catalog.json')));
-const setups = [data.benchmarks.muse1, data.benchmarks.muse4];
+// Deliberately independent of the latest hardware availability and benchmark scores.
+function fixture(topology, replyMs) {
+  const timing = {replyMs, firstTokenMs: 100, decode: '50', promptTokens: 128, cachedTokens: 0};
+  const inputSizes = Object.fromEntries([1024, 8192, 32768].map(promptTokens =>
+    [promptTokens, {fresh: {...timing, promptTokens}}]));
+  return {...timing, inputSizes, topology, status: 'ready', workload: 'Test fixture',
+    qualityV1: {score: 60}, testSummary: {suites: {}}};
+}
+data.benchmarks = {muse1: fixture('local', 10000), muse4: fixture('switch', 5000)};
+const setups = Object.values(data.benchmarks);
 
 async function test() {
   const browser = await chromium.launch();
@@ -22,8 +31,6 @@ async function test() {
       const headers = file === 'index.html' ? {'Content-Security-Policy': policy} : {};
       return route.fulfill({path: path.join(root, file), headers});
     });
-    // Give both setups identical quality to isolate horizontal placement.
-    for (const run of setups) run.qualityV1 = {score: 60};
     const load = async () => {
       await page.goto('https://enfuego.dev/');
       await page.waitForSelector('.speed-row');
