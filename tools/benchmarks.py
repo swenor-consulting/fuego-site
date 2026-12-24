@@ -342,6 +342,8 @@ def compile_catalog(report, catalog, revision=None):
             note += " Measured " + run["source"]["measured_at"][:10] + " UTC."
         exact = (quality or {}).get("exact_match_ar", run.get("exact"))
         results[key] = {"status": state, "references": links, "note": note, "topology": run["topology"],
+                        "modelCard": refs["model_card"]["url"] if refs else None,
+                        "firstTokenMs": run.get("concurrency", {}).get("1", {}).get("ttft_ms"),
                         "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
                         "metrics": metrics, "exact": exact, "quality": scores}
     require(results, "No usable profiles")

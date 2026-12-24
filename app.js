@@ -19,6 +19,57 @@ document.addEventListener('keydown', e => {
   }
 });
 
+// Embers rise from the flame's edges. Distances scale with the artwork.
+function animateEmbers() {
+  const layer = get('.embers');
+  const control = get('#motion');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  if (!layer.animate || !CSS.supports('width', '1cqw')) return;
+  const trails = [];
+  const sources = [[25,65], [33,54], [40,71], [47,36], [52,24], [60,59], [68,47], [76,65]];
+  for (let i = 0; i < 24; i++) {
+    const [x, y] = sources[i % sources.length];
+    const spark = document.createElement('span');
+    spark.style.left = x + (Math.random() - .5) * 8 + '%';
+    spark.style.top = y + (Math.random() - .5) * 12 + '%';
+    layer.append(spark);
+    const drift = (x < 50 ? -1 : 1) * (5 + Math.random() * 13);
+    const lift = Math.min(y * .88, 24 + Math.random() * 28);
+    const curve = (Math.random() - .5) * 12;
+    const duration = 2800 + Math.random() * 3100;
+    const frame = (dx, dy, angle, scale, opacity) => ({
+      transform: `translate(${dx}cqw, ${dy}cqw) rotate(${angle}deg) scale(${scale})`, opacity
+    });
+    trails.push(spark.animate([
+      frame(0, 0, 0, .4, 0),
+      frame(drift * .2 + curve, -lift * .28, curve * 7, 1, .95),
+      frame(drift * .55, -lift * .54, -curve * 3, .78, .68),
+      frame(drift * .8 - curve, -lift * .8, drift * 3, .64, .42),
+      frame(drift, -lift, 0, .2, 0)
+    ], {duration, delay: -Math.random() * duration, iterations: Infinity}));
+  }
+  let paused = false;
+  let visible = true;
+  function update() {
+    control.hidden = reduced.matches;
+    control.title = paused ? 'Play embers' : 'Pause embers';
+    control.setAttribute('aria-label', control.title);
+    control.innerHTML = icon(paused ? 'play' : 'pause');
+    for (const trail of trails) {
+      if (paused || reduced.matches || !visible) trail.pause();
+      else trail.play();
+    }
+  }
+  control.onclick = () => { paused = !paused; update(); };
+  reduced.addEventListener('change', update);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    update();
+  }).observe(layer);
+  update();
+}
+animateEmbers();
+
 const resultKey = (pick, topo) => typeof pick.result === 'string' ? pick.result : pick.result[topo];
 const networkName = (network, count) => count === 2 && network.pairLabel ? network.pairLabel : network.label;
 const metricList = metrics => `<dl>${Object.entries(metrics).map(([key, value]) =>
@@ -106,8 +157,10 @@ function statusBadge(run) {
   return `<span class="state">${icon(ready ? 'verified' : 'adjust')}${ready ? 'Ready' : 'In testing'}</span>`;
 }
 
-function byline(model) {
-  return `<span class="byline">By ${escapeHTML(model.maker)}<span> · ${escapeHTML(model.family)} family</span></span>`;
+function byline(model, run) {
+  const link = run?.modelCard ? `<a class="benchmark-link" href="${run.modelCard}" target="_blank" rel="noopener noreferrer"
+    aria-label="Model card for ${model.title} (opens in a new tab)">Model card ${icon('out')}</a>` : '';
+  return `<span class="byline">By ${escapeHTML(model.maker)}<span> · ${escapeHTML(model.family)} family</span>${link}</span>`;
 }
 
 function comparison(entries, setup) {
@@ -132,7 +185,7 @@ function comparison(entries, setup) {
       Object.keys(run.quality).length ? 'Still being optimized' : 'Quality tests pending';
     return `${statusBadge(run)}
       <span class="status-note">${reason}</span>
-      <span class="model-title">${model.title}</span>${byline(model)}`;
+      <span class="model-title">${model.title}</span>${byline(model, run)}`;
   });
   const details = entries.map(({model, run, pick, capacity}) => {
     const metrics = {[run.workload]: run.decode + ' tok/s', ...run.metrics, ...run.quality};
@@ -150,10 +203,14 @@ function comparison(entries, setup) {
     <thead><tr><th scope="col"><span class="setup-label">Your setup</span><span class="setup">${setup}</span></th>${columns}</tr></thead>
     <tbody>
       ${row('Best for', ({pick}) => `<strong class="purpose">${pick.rank}</strong><p>${pick.best}</p>`, '', 'use')}
-      ${row('Time to write code', ({run}) => `<strong class="number">${(tokens.length / Number(run.decode)).toFixed(1)} <small>seconds</small></strong>
-        <span class="rate">${run.decode} tokens/sec</span>
+      ${row('Time to first text', ({run}) => run.firstTokenMs == null ?
+        '<span class="pending">No timing yet</span>' :
+        `<strong class="number">${run.firstTokenMs.toLocaleString('en-US', {maximumFractionDigits: 1})} <small>ms</small></strong>`,
+        'Average wait for a reply to start with one user. 1,000 ms is one second.', 'latency')}
+      ${row('Writing speed', ({run}) => `<strong class="number">${run.decode} <small>tokens/sec</small></strong>
+        <span class="rate-note">About ${(tokens.length / Number(run.decode)).toFixed(1)} seconds for the sample</span>
         ${run.topology === 'unspecified' ? '<span class="rate-note">The test did not record the connection type.</span>' : ''}`,
-        'Estimated time for the sample after the first text appears.', 'timing')}
+        'How fast the model writes code once it starts. A token is a small piece of text.', 'timing')}
       ${row('How much fits in one chat', ({capacity}) => `<strong class="number">${(Math.round(capacity * .75 / 1000) * 1000).toLocaleString('en-US')} <small>words</small></strong>`,
         'Approximate limit for files, messages and replies in English.')}
       ${qualityRows || row('Answer quality', () => missing, 'We publish results after testing this setup.')}
@@ -379,7 +436,7 @@ function modelBrowser(container, entries, onChoose) {
       const {model, pick, run} = entry;
       const index = entries.indexOf(entry);
       return `<li class="${run.status}">
-        <div><h3>${model.title}</h3>${byline(model)}</div>
+        <div><h3>${model.title}</h3>${byline(model, run)}</div>
         <div><strong>${pick.rank}</strong><p>${pick.best}</p></div>
         ${statusBadge(run)}
         <div class="list-actions" role="group" aria-label="${model.title}">

@@ -105,6 +105,10 @@ nav {gap:clamp(22px,3.2vw,52px);font-size:14px;font-weight:500;letter-spacing:-.
 .utilities {display:flex;align-items:center;gap:9px}
 #theme {width:40px;min-height:40px;padding:0;font-size:16px}
 #theme[aria-pressed=false] .moon,#theme[aria-pressed=true] .sun {display:none}
+::view-transition-old(root),::view-transition-new(root) {animation-duration:400ms;animation-timing-function:ease-in-out}
+.theme-change *,.theme-change *::before,.theme-change *::after {
+  transition:background-color .4s ease,color .4s ease,border-color .4s ease,box-shadow .4s ease
+}
 main {overflow:clip}
 .hero {background:var(--bg);position:relative;display:flex;align-items:center;min-height:clamp(465px,38vw,545px);padding:50px 0 56px;isolation:isolate}
 .hero:before {content:"";position:absolute;inset:0 -12%;background:var(--bg);z-index:-2}
@@ -133,6 +137,29 @@ h1 span {padding-right:.055em;color:#ff7424;background:linear-gradient(110deg,va
 .art i {position:absolute;width:11px;height:11px;top:8%;left:8%;background:linear-gradient(var(--mark),var(--mark)) center/1px 100% no-repeat,linear-gradient(var(--mark),var(--mark)) center/100% 1px no-repeat}
 .art i:nth-of-type(even) {left:auto;right:8%}
 .art i:nth-of-type(n+3) {top:auto;bottom:8%}
+
+.embers {position:absolute;inset:0;container-type:inline-size}
+.embers span {
+  position:absolute;width:clamp(1.6px,.48cqw,3px);aspect-ratio:1/1.7;border-radius:70% 30%;
+  background:#ffda8c;box-shadow:0 0 3px 1px #ff7828,0 0 10px 2px #ff540080;
+}
+.embers span:nth-child(3n) {aspect-ratio:1;width:clamp(1px,.35cqw,2px)}
+.embers span:nth-child(5n) {aspect-ratio:1/2.6}
+[data-theme=light] .embers span {background:#da450d;box-shadow:0 0 4px #ff752cbf}
+#motion {
+  position:absolute;right:4%;bottom:3%;pointer-events:auto;z-index:2;
+  width:34px;min-height:34px;padding:0;border-radius:50%;color:var(--muted);background:var(--bg);
+}
+#motion:hover {color:var(--fire);border-color:currentColor}
+#motion .icon {width:14px;height:14px}
+.art:has(#motion:not([hidden])) i:last-of-type {display:none}
+@media(max-width:700px) {
+  #motion {right:9%;bottom:2%;width:28px;min-height:28px}
+  .embers span:nth-child(odd) {display:none}
+}
+@media(prefers-reduced-motion:reduce) {
+  .embers,#motion {display:none}
+}
 
 .features,.choices,.method,dl {display:grid}
 .block {padding:82px 0 92px}
@@ -204,6 +231,7 @@ summary::marker {color:var(--fire)}
 .features article {background:var(--panel);padding:32px}
 .features .icon {width:28px;height:28px;color:var(--fire);margin-bottom:22px}
 .method {gap:42px}
+.method p+h3 {margin-top:22px}
 .text-link {color:var(--fire);gap:9px;font-size:15px;width:fit-content;margin-top:25px}
 footer .bar {min-height:112px;gap:30px;color:var(--muted);font-size:14px}
 footer .brand {font-size:22px;color:var(--text)}
@@ -358,7 +386,6 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
 .comparison .use p {margin-top:7px;color:var(--secondary);font-size:16px;line-height:1.55;max-width:55ch}
 .number {font:600 clamp(26px,2.25vw,33px)/1.25 var(--display);letter-spacing:-.055em;font-variant-numeric:tabular-nums}
 .number small {font:500 17px Inter,sans-serif;color:var(--secondary);letter-spacing:-.03em}
-.rate {display:block;margin-top:6px;font:13px/1.5 var(--mono);color:var(--muted)}
 .pending {color:var(--muted);font-size:15px}
 .comparison .setup-actions td {padding-block:22px;border-bottom:1px solid color-mix(in srgb,var(--tone) 48%,var(--line))}
 .setup-actions td:nth-child(2) {border-bottom-left-radius:15px}
@@ -431,7 +458,8 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
   #families small {order:-1;padding:0;background:none}
   .comparison {--pad:12px}
   .state {font-size:13px;padding:4px 7px;gap:4px}
-  .rate {font-size:12px;letter-spacing:-.04em}
+  .multiple .timing .number small {display:block}
+  .multiple .byline .benchmark-link {display:flex;width:fit-content;margin:0}
   .state .icon {width:18px;height:18px}
   .status-note {font-size:12px;line-height:1.4}
   .multiple .status-note {min-height:2.8em}
@@ -449,6 +477,7 @@ noscript a,#error a {text-decoration:underline;color:var(--fire)}
 /* Compatible catalogs with more than two entries open in a searchable list. */
 .byline {display:block;font:450 14px/1.5 Inter,sans-serif;color:var(--secondary);letter-spacing:-.01em;margin-top:6px}
 .comparison .byline span {display:none}
+.byline .benchmark-link {margin-left:12px;font-weight:550;color:var(--fire)}
 .rate-note {display:block;font-size:14px;color:var(--secondary);margin-top:4px}
 #back-list {margin-bottom:18px}
 .filters,.list-bar,.pages,.shortlist,.shortlist div,.list-actions {display:flex;align-items:center;gap:10px}

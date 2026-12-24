@@ -16,9 +16,9 @@
   <link rel="icon" href="assets/flame.svg" type="image/svg+xml">
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-  <script src="theme.js?v=3"></script>
-  <link rel="stylesheet" href="styles.css?v=5">
-  <script src="app.js?v=5" defer></script>
+  <script src="theme.js?v=4"></script>
+  <link rel="stylesheet" href="styles.css?v=6">
+  <script src="app.js?v=6" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -77,9 +77,11 @@
             <a href="#configurator" class="button primary">Find your model<svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
           </div>
         </div>
-        <div class="art" aria-hidden="true">
+        <div class="art">
           <img src="assets/ember.webp" width="1360" height="1160" alt="" fetchpriority="high">
           <i></i><i></i><i></i><i></i>
+          <div class="embers" aria-hidden="true"></div>
+          <button id="motion" hidden aria-label="Pause embers"></button>
         </div>
       </section>
       <noscript>Enable JavaScript for speed playback and setup recipes, or <a href="data/catalog.json">read the full catalog</a>.</noscript>
@@ -111,7 +113,8 @@
         <details id="method">
           <summary>How we test</summary>
           <div class="method">
-            <div><h3>How long a reply takes</h3><p>Models write in small pieces called tokens. We divide the estimated token count of the same code sample by each model’s measured tokens per second. Playback illustrates that rate and leaves out the wait for the first token. The original test prompts differ.</p></div>
+            <div><h3>When a reply starts</h3><p>We measure the average wait from sending a request to receiving the first piece of text, called a token. This single-user test measures time to first token. Your app may take longer to display it.</p>
+              <h3>How fast it writes</h3><p>We measure how many tokens the model writes per second on a coding task. Playback estimates how long the same sample would take at that rate, excluding the initial wait. The original prompts differ.</p></div>
             <div><h3>How much fits</h3><p>Each recipe limits how much text the model can use at once. This includes your messages, files and the reply. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
             <div><h3>How often it gets things right</h3><p>We count correct answers to math problems and working solutions to programming exercises. The counts cover only the problems we tested. We mark a setup ready once we publish speed, quality and sources and verify that accelerated decoding reproduces the original output on our test prompts.</p></div>
           </div>

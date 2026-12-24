@@ -6,7 +6,7 @@ Static DGX Spark model guide for [enfuego.dev](https://enfuego.dev). Choose the 
 
 Run `python3 -m http.server 8080 --bind 127.0.0.1` from the root and open <http://127.0.0.1:8080/#sparks=4>. HTTP is required for JSON loading. Clipboard access works on localhost or HTTPS. No build step is required for viewing the site.
 
-The comparison uses measured coding rates to estimate playback time for a common local code sample. The original test prompts differ. Word counts are rough English equivalents of each recipe's context limit. Quality counts come directly from published evaluations. A missing score never counts as a failure.
+The comparison links to each publisher's model card. The first reply time uses only the mean time to first token with one active request. Missing timings stay unreported. Writing speed uses measured coding rates to estimate playback time for a common local code sample. The original test prompts differ. Word counts are rough English equivalents of each recipe's context limit. Quality counts come directly from published evaluations. A missing score never counts as a failure.
 
 ## Adding models
 

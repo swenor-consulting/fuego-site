@@ -22,6 +22,17 @@ class OfficialResults(unittest.TestCase):
             if key not in self.report["quality"]:
                 self.assertFalse(item["quality"])
 
+    def test_model_card_and_first_reply(self):
+        compiled = b.compile_catalog(self.report, self.catalog)["benchmarks"]
+        for key, result in compiled.items():
+            run = self.report["speed"][key]
+            card = self.report["references"][run["model"]]["model_card"]
+            self.assertEqual(result["modelCard"], card["url"])
+            if "1" in run.get("concurrency", {}):
+                self.assertEqual(result["firstTokenMs"], run["concurrency"]["1"]["ttft_ms"])
+            else:
+                self.assertIsNone(result["firstTokenMs"])
+
     def test_ready_needs_all_evidence(self):
         for field in ("quality", "speed", "references", "parity"):
             with self.subTest(field=field):

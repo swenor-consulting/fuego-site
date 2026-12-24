@@ -2,6 +2,8 @@
 (() => {
   const key = 'fuego-theme';
   const system = matchMedia('(prefers-color-scheme: light)');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let fadeTimer;
   const themeColor = document.querySelector('meta[name="theme-color"]');
   let preference;
   let button;
@@ -32,11 +34,23 @@
     apply(preference);
     button.hidden = false;
     button.addEventListener('click', () => {
-      apply(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
-      try {
-        localStorage.setItem(key, preference);
-      } catch {
-        // Keep the choice for this page even if it cannot be saved.
+      const toggle = () => {
+        apply(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+        try {
+          localStorage.setItem(key, preference);
+        } catch {
+          // Keep the choice for this page even if it cannot be saved.
+        }
+      };
+      if (reducedMotion.matches) return toggle();
+      if (document.startViewTransition) {
+        document.startViewTransition(toggle);
+      } else {
+        const root = document.documentElement;
+        root.classList.add('theme-change');
+        clearTimeout(fadeTimer);
+        toggle();
+        fadeTimer = setTimeout(() => root.classList.remove('theme-change'), 450);
       }
     });
   });
