@@ -201,6 +201,19 @@ class OfficialResults(unittest.TestCase):
             report["status"][key] = "tuning"
             self.assertNotIn(key, b.compile_catalog(report, deepcopy(self.catalog))["benchmarks"])
 
+    def test_ready_checks_every_streaming_workload(self):
+        sample = dict(timings={"mode": "tp2-dflash2"}, completion_tokens=256, prompt_tokens=100,
+                      decode_tps=100, ttft_ms=100, total_ms=2650)
+        data = dict(model="muse-glimmer-1.5-30b-nvfp4", topology="switch",
+                    workloads={name: dict(sample) for name in b.WORKLOADS}, prefill={}, concurrency={},
+                    prefix_cache=dict(turn2_cached_tokens=1, turn2_ttft_ms=1, speedup_x=1))
+        b.speed_json(json.dumps(data).encode(), ready=True)
+        for name, workload in data["workloads"].items():
+            for change in (dict(completion_tokens=255), dict(decode_tps=90), dict(total_ms=100)):
+                with self.subTest(workload=name, change=change), patch.dict(workload, change):
+                    with self.assertRaisesRegex(ValueError, "muse2: " + name):
+                        b.speed_json(json.dumps(data).encode(), ready=True)
+
     def test_publication_template(self):
         for path, value, message in [
             ("quality.index_v1.protocol_sha256", "a"*64, "protocol"),
@@ -303,19 +316,29 @@ class SharedUse(unittest.TestCase):
     def setUp(self):
         self.speed = json.loads(b.REPORT.read_text())["speed"]["muse2"]
         self.levels = {"1": {"status": "ok", "source": "context_sweep_anchor"}}
-        for users in (2, 4, 8, 16, 24, 32):
+        for users in (2, 4, 8, 12, 16, 20, 24, 32):
             repeats = []
             for repeat in (1, 2, 3):
-                requests = [dict(slot=i, prompt_id=f"{repeat}-{i}", prompt_tokens=8192, cached_prefix_tokens=0,
+                requests = [dict(slot=i, prompt_id=f"{users}-{repeat}-{i}", prompt_tokens=8192, cached_prefix_tokens=0,
                                  completion_tokens=256, ok=True, ttft_ms=100+i, total_ms=2650+i, decode_tps=100)
                             for i in range(users)]
-                wall = 5000 if users <= 24 else 10000
+                wall = 5000 if users <= 24 else 11000
                 repeats.append(dict(repeat=repeat, wall_ms=wall+repeat-2, requests=requests))
             self.levels[str(users)] = dict(status="ok", repeats=repeats)
+        self.recheck("32", 12000)
         self.sweep = dict(levels=self.levels, peak_confirmed=True, peak_concurrency=24, stop_reason="decline")
         self.data = dict(version=1, setup="muse2", topology="switch", model="muse-glimmer-1.5-30b-nvfp4",
                          engine_revision=self.speed["source"]["revision"], max_seq=36864,
                          max_concurrent_slots=8, output_budget=256, reasoning_effort="none", sizes={"8192": self.sweep})
+
+    def recheck(self, level, initial_wall):
+        record = self.levels[level]
+        record["rechecked"] = True
+        record["recheck_initial_repeats"] = deepcopy(record["repeats"])
+        for repeat in record["recheck_initial_repeats"]:
+            repeat["wall_ms"] = initial_wall
+            for request in repeat["requests"]:
+                request["prompt_id"] += "-initial"
 
     def measure(self):
         return b.shared_measurements("muse2", json.dumps(self.data).encode(), self.speed)["8192"]
@@ -326,22 +349,67 @@ class SharedUse(unittest.TestCase):
         self.assertEqual(result["bestUsers"], 24)
         self.assertEqual(best, dict(users=24, total=24*256/5, typicalMs=2661.5, slowestMs=2673,
                                     meanFirstMs=111.5, typicalFirstMs=111.5, slowestFirstMs=123))
-        self.assertEqual(result["points"][-1]["total"], 32*256/10)
+        self.assertEqual(result["points"][-1]["total"], 32*256/11)
         self.assertNotIn("prompt_id", str(result))
 
     def test_no_estimate_for_rejected_level(self):
-        self.levels["32"] = {"status": "capacity_exceeded", "reason": "insufficient memory"}
+        self.levels["32"] = {"status": "capacity_exceeded", "reason": "server_capacity", "confirmed": True}
         self.sweep["stop_reason"] = "capacity_exceeded"
         result = self.measure()
         self.assertEqual(result["rejected"], [32])
         self.assertEqual(result["points"][-1]["users"], 24)
 
+    def test_incomplete_or_ambiguous_capacity_rejected(self):
+        self.sweep["stop_reason"] = "capacity_exceeded"
+        for reason, confirmed in [("network timeout", True), ("server_capacity", False)]:
+            self.levels["32"] = dict(status="capacity_exceeded", reason=reason, confirmed=confirmed)
+            with self.assertRaisesRegex(ValueError, "repeated server rejection"):
+                self.measure()
+
+    def test_recheck_requires_two_independent_drops(self):
+        record = self.levels["32"]
+        for change in (dict(rechecked=False), dict(recheck_initial_repeats=record["repeats"]),
+                       dict(recheck_initial_repeats=[])):
+            with patch.dict(record, change), self.assertRaises(ValueError):
+                self.measure()
+        for repeat in record["recheck_initial_repeats"]:
+            repeat["wall_ms"] = 9000
+        with self.assertRaisesRegex(ValueError, "initial drop"):
+            self.measure()
+        del record["rechecked"], record["recheck_initial_repeats"]
+        with self.assertRaisesRegex(ValueError, "no confirmed"):
+            self.measure()
+
+    def test_no_missing_doubling_or_midpoint(self):
+        for level in ("8", "12"):
+            with patch.dict(self.levels), self.assertRaisesRegex(ValueError, "missing"):
+                del self.levels[level]
+                self.measure()
+
+    def test_recovery_then_confirmed_tie(self):
+        self.recheck("8", 12000)
+        for level, wall in (("20", 7000), ("24", 8000), ("32", 10000)):
+            for repeat in self.levels[level]["repeats"]:
+                repeat["wall_ms"] = wall
+        self.sweep["peak_concurrency"] = 16
+        self.assertEqual(self.measure()["bestUsers"], 16)
+        self.sweep["peak_concurrency"] = 32
+        with self.assertRaisesRegex(ValueError, "reported peak"):
+            self.measure()
+
+    def test_safety_stop_is_only_a_best_observation(self):
+        for level in ("20", "24", "32"):
+            del self.levels[level]
+        self.sweep.update(stop_reason="safety_limit", peak_confirmed=False, peak_concurrency=16)
+        self.assertEqual(self.measure()["stop"], "safety_limit")
+
     def test_reject_bad_sweeps(self):
         repeat = self.levels["2"]["repeats"][0]
         for item, change in [(self.data, {"engine_revision": "f"*40}), (self.data, {"setup": "muse1"}),
-                             (self.sweep, {"peak_concurrency": 16}), (self.sweep, {"stop_reason": "safety_limit"}),
+                             (self.sweep, {"peak_concurrency": 16}), (self.sweep, {"peak_confirmed": False}),
+                             (self.sweep, {"stop_reason": "safety_limit"}),
                              (repeat, {"wall_ms": 1}), (repeat, {"requests": []}),
-                             (repeat["requests"][0], {"prompt_id": "1-1"}),
+                             (repeat["requests"][0], {"prompt_id": "2-1-1"}),
                              (repeat["requests"][0], {"completion_tokens": 250}),
                              (self.levels["4"], {"repeats": []}), (self.levels["8"], {"status": "pending"})]:
             with self.subTest(field=list(change)), patch.dict(item, change):

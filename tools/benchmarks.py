@@ -153,7 +153,7 @@ def sweep_summary(groups):
     } for turn, records in turns.items()} for size, turns in groups.items()}
 
 
-def speed_json(raw, revision=None):
+def speed_json(raw, revision=None, *, ready=False):
     """Only project vetted numerical fields. Never publish prompts, addresses or labels."""
     data = json.loads(raw)
     samples = data["workloads"]
@@ -174,8 +174,14 @@ def speed_json(raw, revision=None):
     result = {**profile(key), "source": evidence(raw, "sse", revision),
               "decode": {}, "prefill": {}, "concurrency": {}}
     for workload, sample in samples.items():
-        count(sample["completion_tokens"])
+        output = count(sample["completion_tokens"])
         result["decode"][workload] = positive(sample["decode_tps"])
+        if ready:
+            label = f"{key}: {workload}"
+            require(output == 256, label + " needs exactly 256 output tokens")
+            count(sample["prompt_tokens"])
+            require(positive(sample["total_ms"]) > positive(sample["ttft_ms"]), label + " invalid duration")
+            check_timing({**sample, "output": output}, sample["decode_tps"], label)
     if "context_sweep" in data:
         result["context_sweep"] = context_sweep(data, key)
     rust = samples["code_rust"]
@@ -493,9 +499,9 @@ def shared_measurements(key, raw, speed):
     check(data["sizes"] and set(data["sizes"]) <= CONTEXT_SIZES, "unknown or missing input sizes")
     results = {}
 
-    def batches(size, users, repeats):
+    def batches(size, users, repeats, seen):
         check(len(repeats) == 3 and {count(r["repeat"]) for r in repeats} == {1, 2, 3}, "need three repeats")
-        rates, times, waits, seen = [], [], [], set()
+        rates, times, waits = [], [], []
         for repeat in repeats:
             wall = positive(repeat["wall_ms"])
             requests = repeat["requests"]
@@ -522,38 +528,64 @@ def shared_measurements(key, raw, speed):
               "need a single-user anchor and a tested second user")
         stop = sweep["stop_reason"]
         check(stop in ("decline", "capacity_exceeded", "safety_limit") and
-              type(sweep["peak_confirmed"]) is bool and (stop != "safety_limit" or not sweep["peak_confirmed"]),
-              "inconsistent stopping rule")
-        points, rejected = [], []
+              sweep["peak_confirmed"] is (stop != "safety_limit"), "inconsistent stopping rule")
+        points, rejected, initial, seen = [], [], {}, set()
         for level in sorted(levels, key=int):
             record, users = levels[level], int(level)
             if record["status"] == "capacity_exceeded":
-                check(users > 1 and record.get("reason"), "unexplained capacity limit")
+                check(users > 1 and set(record) == {"status", "reason", "confirmed"}
+                      and record["reason"] == "server_capacity" and record["confirmed"] is True,
+                      "capacity requires repeated server rejection")
                 rejected.append(users)
                 continue
             check(record["status"] == "ok", "unfinished level")
+            rechecked = "rechecked" in record or "recheck_initial_repeats" in record
             if users == 1:
-                check(record.get("source") == "context_sweep_anchor", "unverified single-user baseline")
+                check(not rechecked and record.get("source") == "context_sweep_anchor", "unverified single-user baseline")
                 anchor = speed["context_sweep"]["sizes"][size]["fresh"]
                 times = [r["total_ms"] for r in anchor]
                 waits = [r["ttft_ms"] for r in anchor]
                 rates = [r["output"] * 1000 / r["total_ms"] for r in anchor]
                 if record.get("repeats"):
-                    _, observed, observed_waits = batches(size, users, record["repeats"])
+                    _, observed, observed_waits = batches(size, users, record["repeats"], seen)
                     check(observed == times and observed_waits == waits, "wrong single-user timings")
             else:
-                rates, times, waits = batches(size, users, record["repeats"])
-                if record.get("rechecked") or "recheck_initial_repeats" in record:
-                    check(record.get("rechecked") is True, "unmarked recheck")
-                    batches(size, users, record["recheck_initial_repeats"])
+                rates, times, waits = batches(size, users, record["repeats"], seen)
+                if rechecked:
+                    check(record.get("rechecked") is True and "recheck_initial_repeats" in record,
+                          "missing recheck evidence")
+                    first, _, _ = batches(size, users, record["recheck_initial_repeats"], seen)
+                    initial[users] = median(first)
             points.append({"users": users, "total": median(rates), "typicalMs": median(times),
                            "slowestMs": max(times), "meanFirstMs": sum(waits) / len(waits),
                            "typicalFirstMs": median(waits), "slowestFirstMs": max(waits)})
         best = max(points, key=lambda p: p["total"])
         check(count(sweep["peak_concurrency"]) == best["users"], "reported peak differs from measured total")
-        check(stop != "decline" or any(p["users"] > best["users"] and p["total"] < best["total"]
-                                       for p in points), "no measured decline")
-        check(stop != "capacity_exceeded" or rejected, "capacity stop without a rejected level")
+        # Replay the doubling phase before considering intermediate measurements.
+        # A better midpoint cannot retroactively prove a decline at the final doubling.
+        totals = {p["users"]: p["total"] for p in points}
+        last = max(map(int, levels))
+        check(last & (last - 1) == 0, "last load must be a doubling")
+        check(all(n & (n - 1) == 0 for n in initial), "unexpected recheck during refinement")
+        high = totals[1]
+        for step in range(1, last.bit_length()):
+            users = 1 << step
+            if users == last and stop == "capacity_exceeded":
+                check(users in rejected, "capacity stop without a rejected level")
+                break
+            check(users in totals, f"missing completed level at {users} users")
+            if users in initial:
+                check(initial[users] <= high, "recheck without an initial drop or tie")
+            if users == last and stop == "decline":
+                check(users in initial and totals[users] <= high, "no confirmed decline or tie")
+            else:
+                check(totals[users] > high, "unconfirmed or premature decline or tie")
+            high = max(high, totals[users])
+        # Refine both sides of the best doubling where a midpoint exists.
+        center = last if stop == "safety_limit" else last // 2
+        for lo, hi in ((center // 2, center), (center, last)):
+            if hi - lo >= 2:
+                check(str((lo + hi) // 2) in levels, f"missing midpoint between {lo} and {hi}")
         results[size] = {"points": points, "bestUsers": best["users"], "stop": stop, "rejected": rejected,
                          "slots": slots, "maxSeq": capacity}
     return results
@@ -584,8 +616,11 @@ def verify_artifacts(report, revision):
                 speed, quality = readme_records(raw, source["revision"])
                 expected = (speed if section == "speed" else quality)[key]
             else:
-                parser = {"sse": speed_json, "cli": cli_log, "eval": eval_log}[source["kind"]]
-                parsed_key, expected = parser(raw)
+                if source["kind"] == "sse":
+                    parsed_key, expected = speed_json(raw, ready=report.get("status", {}).get(key) == "ready")
+                else:
+                    parser = {"cli": cli_log, "eval": eval_log}[source["kind"]]
+                    parsed_key, expected = parser(raw)
                 require(parsed_key == key, "Mismatched artifact profile")
                 if section == "speed" and source["kind"] == "sse":
                     # The registry omits per-prompt latency. Only the verified artifact may supply it.
@@ -836,9 +871,9 @@ def candidate(key, revision, speed_raw, eval_raw):
     require(revision and re.fullmatch("[0-9a-f]{40}", revision), "Supply the tested binary commit")
     report = json.loads(REPORT.read_text())
     catalog = json.loads(CATALOG.read_text())
-    for section, name, reader, raw in (("speed", "speed", speed_json, speed_raw),
-                                       ("quality", "eval", eval_log, eval_raw)):
-        actual, record = reader(raw, revision)
+    for section, name, (actual, record) in (
+            ("speed", "speed", speed_json(speed_raw, revision, ready=True)),
+            ("quality", "eval", eval_log(eval_raw, revision))):
         require(actual == key, f"{key}: {name}.json belongs to {actual}")
         record["source"]["artifact"] = f"bench/results/runs/{key}/{name}.json"
         report[section][key] = record

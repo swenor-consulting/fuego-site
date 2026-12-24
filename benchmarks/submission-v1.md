@@ -1,5 +1,7 @@
 # Fuego benchmark submission v1
 
+Follow the [Fuego testing protocol](https://github.com/swenor-consulting/fuego/blob/main/bench/TESTING_PROTOCOL.md) to collect results. Use this checklist to submit them to the website. Stages 1 through 3 qualify a setup for single-user results. Stage 4 is required to publish shared-use measurements.
+
 One submission covers one model, one Spark count, one connection and one Fuego build. A low result is valid. Missing evidence, competing workloads or a different test procedure invalidate the comparison. Keep incomplete work in `tuning`.
 
 ## Copy this run sheet
@@ -28,7 +30,7 @@ python3 -B tools/benchmarks.py --candidate muse2 \
 | Evidence | Required for a ready Muse run |
 | --- | --- |
 | Identity | Same model, Spark count, mode, topology and engine revision across speed, sweep and evaluation. The registry records the tested binary commit. |
-| Speed | Five streaming workloads, four prefill sizes, concurrency at 1 and 4, prefix reuse, and a timed 256-token Rust reply. |
+| Speed | Five timed streaming workloads with 256 output tokens each, four prefill sizes, concurrency at 1 and 4, and prefix reuse. |
 | Context | Use `context_sweep.sizes` with 1024, 8192 and 32768. Each length has three fresh requests and three follow-ups. Set `output_budget` to 256 and `reasoning_effort` to `none`. Include model, setup, topology and engine_revision. |
 | Timing | Each request contains a prompt ID, input, cached and output token counts, first-token time, decode rate and elapsed time. Require 256 output tokens and room in the recipe. The rate must agree with the final 255 tokens divided by seconds after the first token, allowing for rounding. |
 | Parity | Require `exact_match_ar=true`, `parity_matched=5` and `parity_total=5`. These compare each setup to its own greedy output. |
@@ -50,6 +52,10 @@ A nonzero exit rejects the submission without writing site files. For example, `
 
 The optional top-level `concurrency_sweep` maps each profile to the artifact path, SHA-256, tested build and UTC measurement time. The importer checks the separate `concurrency_sweep.json` against the approved model, connection, build, context length and fresh single-user trials. Use the same task mix, input size and 256-token output budget at each load. The earlier 128-token mixed-task diagnostics cannot establish a peak.
 
-Start with one user and double the number of simultaneous requests. Repeat a decline to check for noise, then try intermediate counts around the best observed result. Keep the original run for audit. Record the reason for stopping. Omit unattempted counts. A capacity failure has no speed. A safety stop cannot establish a maximum.
+Start with one user and double the number of simultaneous requests. If total output drops or ties, repeat that level with three fresh batches. Keep the first pass in `recheck_initial_repeats`, the second in `repeats` and set `rechecked` to true. Use a distinct prompt ID for every request across both passes and all levels. For fresh Muse prompts, only zero or 68 cached tokens are allowed.
 
-Each completed level has three batches. For each batch divide all output tokens by the seconds from launch to the last completed response, including queue time. Rank by the median of those rates. Break exact ties in favor of fewer users. Per person is this rate divided by the number of simultaneous requests. It describes an average over the entire batch. Individual writing speed is measured after first text. Report the median and slowest individual completion times to expose delays. None of these measures affect FIRE.
+Continue doubling if the second pass improves on the previous best. Otherwise stop doubling and test the midpoints on either side of the best doubling where possible. Record the reason for stopping. Omit unattempted counts. A safety stop cannot establish a maximum. Set `peak_confirmed` to false for a safety stop and true for a confirmed decline, tie or capacity limit.
+
+Only two independent, explicit server capacity rejections qualify for `{"status":"capacity_exceeded","reason":"server_capacity","confirmed":true}`. A rejected level has no speed. Discard runs with network errors, invalid token counts or missing usage data. Never publish raw exceptions.
+
+Each completed level has three batches. For each batch divide all output tokens by the seconds from launch to the last completed response, including queue time. Rank by the median of the unrounded rates, including the intermediate counts. Break exact ties in favor of fewer users. Per person is this rate divided by the number of simultaneous requests. It describes an average over the entire batch. Individual writing speed is measured after first text. Report the median and slowest individual completion times to expose delays. None of these measures affect FIRE.
