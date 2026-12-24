@@ -13,27 +13,35 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/f4b16053a129f12aa8c233b238c9e0ddaa06555f/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/31ba668871fe3b8952ec28c74ead53e2203fd6f2/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/f4b16053a129f12aa8c233b238c9e0ddaa06555f/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/31ba668871fe3b8952ec28c74ead53e2203fd6f2/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/f4b16053a129f12aa8c233b238c9e0ddaa06555f/bench/results/runs/muse1/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/31ba668871fe3b8952ec28c74ead53e2203fd6f2/bench/results/runs/muse1/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/f4b16053a129f12aa8c233b238c9e0ddaa06555f/bench/results/runs/muse1/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/31ba668871fe3b8952ec28c74ead53e2203fd6f2/bench/results/runs/muse1/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/f4b16053a129f12aa8c233b238c9e0ddaa06555f/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/31ba668871fe3b8952ec28c74ead53e2203fd6f2/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
           "url": "https://github.com/swenor-consulting/fuego/commit/65de0e11f3e45d6d1406004877955b3894d763e6"
+        },
+        {
+          "label": "FIRE grader",
+          "url": "https://github.com/swenor-consulting/fuego/blob/e7a40ad717fb554795c32cce61344e148b9d5bbe/scripts/eval_broad.py"
+        },
+        {
+          "label": "Quality protocol",
+          "url": "https://github.com/swenor-consulting/fuego/blob/31ba668871fe3b8952ec28c74ead53e2203fd6f2/bench/results/quality_v1_protocol.json"
         }
       ],
       "note": "Fuego SSE run on the local topology. Measured 2026-12-24 UTC. Rust test with 103 input tokens and 256 output tokens.",
@@ -62,14 +70,34 @@
       },
       "exact": true,
       "quality": {
+        "GPQA": "35/60 (58.3%)",
+        "MMLU-Pro": "38/60 (63.3%)",
+        "IFEval": "45/60 (75.0%)",
+        "LiveCodeBench": "32/60 (53.3%)",
         "GSM8K": "39/40 (97.5%)",
         "HumanEval": "20/20 (100.0%)"
       },
       "testSummary": {
-        "passed": 59,
-        "total": 60,
-        "percent": "98.3",
+        "passed": 209,
+        "total": 300,
+        "percent": "69.7",
         "suites": {
+          "GPQA": [
+            35,
+            60
+          ],
+          "MMLU-Pro": [
+            38,
+            60
+          ],
+          "IFEval": [
+            45,
+            60
+          ],
+          "LiveCodeBench": [
+            32,
+            60
+          ],
           "GSM8K": [
             39,
             40
@@ -129,6 +157,22 @@
             "cachedTokens": 33002
           }
         }
+      },
+      "qualityV1": {
+        "score": 62.5,
+        "range": [
+          46,
+          77
+        ],
+        "categories": {
+          "MMLU-Pro": "Knowledge",
+          "GPQA": "Reasoning",
+          "LiveCodeBench": "Coding",
+          "IFEval": "Following instructions"
+        },
+        "quantization": "NVFP4",
+        "weightsRevision": "10be8b0abc62ea899ac715f7d9ad29517b203604",
+        "engineRevision": "84e1536f7ac36b5fcf2739fa78116143b8d37e3e"
       }
     }
   },
@@ -327,7 +371,7 @@
       "fi"
     ]
   },
-  "engineReport": "f4b16053a129f12aa8c233b238c9e0ddaa06555f",
+  "engineReport": "31ba668871fe3b8952ec28c74ead53e2203fd6f2",
   "types": {
     "language": {
       "label": "Language models"
