@@ -8,7 +8,7 @@ Run `python3 -m http.server 8080 --bind 127.0.0.1` from the root and open <http:
 
 The comparison links to each publisher's model card. The first reply time uses only the mean time to first token with one active request. Missing timings stay unreported. Writing speed uses measured coding rates to estimate playback time for a common local code sample. The original test prompts differ. Word counts are rough English equivalents of each recipe's context limit. Quality counts come directly from published evaluations. A missing score never counts as a failure.
 
-The [speed chart](https://enfuego.dev/#speeds) uses the same measured values as the model comparison. It sorts all tested language model setups together by highest writing speed or shortest wait for the first token. Missing timings appear separately below the ranking. A test without a recorded connection appears once. The chart keeps the same scale across models when filtering and adds search once five models are available.
+The [speed chart](https://enfuego.dev/#speeds) uses the same measured values as the model comparison. It sorts all released language model setups together by highest writing speed or shortest wait for the first token. Missing timings appear separately below the ranking. The chart keeps the same scale across models when filtering and adds search once five models are available.
 
 ## Link previews
 
@@ -18,13 +18,13 @@ Chat crawlers read the Open Graph and X card tags directly from the homepage. Al
 
 Keep a stable model ID in `data/catalog.json`. Use `type` for language or decision, `maker` for the publisher and `family` for related versions. Optional `tags` add search terms. Each tier pick names the launch template, use case, tradeoff and benchmark profile for each supported connection. Match profiles to the engine registry in `tools/benchmarks.py` and add a verified artifact reader for any new test format. The importer rejects cross-model or cross-connection results.
 
-One or two compatible models open directly. Larger sets show a searchable list with maker, family and readiness filters. Visitors can keep two selections across pages and share the comparison URL. Decision models still need their own measured tasks and recipe format before publication.
+One or two compatible models open directly. Larger sets show a searchable list with maker and family filters. Visitors can keep two selections across pages and share the comparison URL. Decision models still need their own measured tasks and recipe format before publication.
 
 The chart's clickable percentage counts every attempted problem once across the published suites for that exact setup. Select it to inspect the contributing counts. Missing results never enter the denominator. Compare percentages only on identical test sets. The pass rate describes the sample alone.
 
 ## Official results
 
-The engine's [v1 standard](https://github.com/swenor-consulting/fuego/blob/main/bench/results/SCHEMA.md) governs the [official registry](https://github.com/swenor-consulting/fuego/blob/main/bench/results/v1.json). A profile combines one model, Spark count and topology. A ready profile requires verified speed measurements, passing greedy parity, at least one quality suite with counts, a model card and both benchmark harnesses. Missing scores are explicitly unreported. Planned profiles have no recipes.
+The engine's [v1 standard](https://github.com/swenor-consulting/fuego/blob/main/bench/results/SCHEMA.md) governs the [official registry](https://github.com/swenor-consulting/fuego/blob/main/bench/results/v1.json). A profile combines one model, Spark count and topology. A ready profile requires verified speed measurements, passing greedy parity, at least one quality suite with counts, a model card and both benchmark harnesses. Missing scores are explicitly unreported. Only ready setups appear in recommendations, results, playback and recipes. The first available setup is selected unless the URL specifies one. The development list uses the registry’s tuning status and optional model-level `work` copy. A planned setup never appears as active work. During tuning use short regression checks, then run the publication suite on the stable build.
 
 Run `python3 tools/benchmarks.py --pull ENGINE_COMMIT_SHA` with GitHub CLI access. Use a full commit hash. The importer verifies the checksum and metrics of each source artifact or pinned engine report. It writes a sanitized snapshot to `benchmarks/v1.json` and generates the `benchmarks` section of `data/catalog.json`. Model guidance and recipe templates live in the rest of the catalog. Edit source tests in the engine repository and publish the validated registry there. Never hand-edit displayed scores.
 
@@ -41,6 +41,6 @@ node --check theme.js
 node --check app.js
 ```
 
-The production Cloudflare Pages project uses direct upload. On clean, synchronized main, run `python3 -B tools/release.py` with authenticated GitHub CLI, Git and Wrangler on PATH. This checks the latest engine commit affecting the registry, validates each new report, commits and pushes only the generated data files and [benchmark checklist](benchmarks/coverage.md), then uploads an allowlist of public assets to Pages. It checks the live files against the local release. Use `--force` for a static asset change. The hourly T3 task runs the same command. A failed validation stops publication. Engine access stays on the release host.
+The production Cloudflare Pages project uses direct upload. On clean, synchronized main, run `python3 -B tools/release.py` with authenticated GitHub CLI, Git and Wrangler on PATH. This checks the latest engine commit affecting the registry, validates each new report, commits and pushes only the generated data files and [benchmark checklist](benchmarks/coverage.md), then uploads an allowlist of public assets to Pages. The checkout retains the full sanitized registry for validation. The release filters the public test records to ready setups and removes unused launch templates and unpublished model details from the deployed catalog. It checks the live files against the local release. Use `--force` for a static asset change. The hourly T3 task runs the same command. A failed validation stops publication. Engine access stays on the release host.
 
 Inter, Space Grotesk and IBM Plex Mono are bundled under their respective SIL Open Font Licenses in `assets/`.

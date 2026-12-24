@@ -32,11 +32,45 @@ def current():
                    "--jq", ".[0].sha")
 
 
+def public_content(path, content):
+    """Only distribute evidence and installation instructions for released setups."""
+    if path == "benchmarks/v1.json":
+        data = json.loads(content)
+        ready = {k for k, state in data.get("status", {}).items() if state == "ready"}
+        for section in ("status", "speed", "quality"):
+            data[section] = {k: v for k, v in data.get(section, {}).items() if k in ready}
+        models = {run["model"] for run in data["speed"].values()}
+        data["references"] = {k: v for k, v in data.get("references", {}).items() if k in models}
+    elif path == "data/catalog.json":
+        data = json.loads(content)
+        launches, published, models = set(), set(), set()
+        for tier in data["tiers"]:
+            for pick in tier["picks"]:
+                launches.add(pick["launch"])
+                result = pick["result"]
+                keys = [result] if isinstance(result, str) else result.values()
+                if any(k in data["benchmarks"] for k in keys):
+                    published.add(pick["launch"])
+                    models.add(pick["model"])
+                else:
+                    keep = ("model", "result")
+                    for field in set(pick) - set(keep):
+                        del pick[field]
+        for key in launches - published:
+            del data["install"][key]
+        for key, model in data["models"].items():
+            if key not in models:
+                data["models"][key] = {k: model[k] for k in ("title", "type", "work") if k in model}
+    else:
+        return content
+    return (json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
+
+
 def matches_live():
     for path in ("data/catalog.json", "benchmarks/v1.json", "index.html", "theme.js", "app.js", "styles.css", *CARDS):
         url = "https://enfuego.dev/" + ("" if path == "index.html" else path)
         content = subprocess.check_output(["curl", "-fsSL", "--max-time", "20", "--retry", "2", url])
-        if content != (ROOT / path).read_bytes():
+        if content != public_content(path, (ROOT / path).read_bytes()):
             return False
     return True
 
@@ -46,7 +80,8 @@ def deploy(head):
         for name in PUBLIC:
             path = Path(directory) / name
             path.parent.mkdir(exist_ok=True)
-            path.write_bytes(subprocess.check_output(["git", "show", head + ":" + name], cwd=ROOT))
+            content = subprocess.check_output(["git", "show", head + ":" + name], cwd=ROOT)
+            path.write_bytes(public_content(name, content))
         run("wrangler", "pages", "deploy", directory, "--project-name=enfuego", "--branch=main",
             "--commit-hash=" + head, "--commit-message=Publish verified Fuego site",
             env={**os.environ, "WRANGLER_SEND_METRICS": "false"})

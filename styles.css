@@ -122,7 +122,9 @@ h1 {font-size:clamp(80px,7.3vw,103px);line-height:.94;letter-spacing:-.061em;fon
 h1 span {padding-right:.055em;color:#ff7424;background:linear-gradient(110deg,var(--title-left) 5%,var(--title-right) 96%);background-clip:text;-webkit-text-fill-color:transparent}
 .intro p {font-size:clamp(17px,1.33vw,19px);line-height:1.63;color:var(--secondary);letter-spacing:-.018em}
 .intro p {max-width:515px;margin-top:26px;text-wrap:pretty}
-.actions {display:flex;gap:14px;margin-top:33px}
+.actions {display:flex;align-items:center;gap:14px;margin-top:33px;flex-wrap:wrap}
+.actions .text-link {margin-top:0;padding-inline:8px}
+.actions .text-link:hover {text-decoration:underline;text-underline-offset:4px}
 .actions a {min-height:51px;padding:0 22px;font-size:15px;font-weight:600}
 .primary {background:#ff772e;color:#1b0b03;border:1px solid #ff904d;gap:18px}
 .primary:hover {color:#1b0b03;background:#ff9950;border-color:#ffb474}
@@ -613,3 +615,22 @@ body:has(#score-dialog[open]) {overflow:hidden}
 #score-tests li div:last-child {text-align:right;white-space:nowrap}
 #score-tests small {display:block;font-weight:400;margin-top:3px}
 #score-tests a {max-width:100%}
+
+#progress {margin-top:52px;padding-top:42px;border-top:1px solid var(--line)}
+#progress>p {color:var(--secondary);margin:12px 0 24px;line-height:1.6}
+#progress a {text-decoration:underline;text-underline-offset:3px}
+#progress ul {margin:0;list-style:none;border-left:3px solid var(--fire);background:var(--panel);border-radius:0 10px 10px 0;padding:0 24px}
+#progress li {display:grid;grid-template-columns:auto minmax(210px,32%) 1fr;align-items:center;gap:16px;padding:21px 0}
+#progress li+li {border-top:1px solid var(--line)}
+#progress .icon {color:var(--fire)}
+#progress strong {font:600 20px/1.35 var(--display);letter-spacing:-.03em}
+#progress li span {color:var(--secondary);line-height:1.5}
+#progress-title:focus {outline:0}
+.planned .caption {font:450 16px/1.55 Inter,sans-serif;margin-top:10px}
+@media(max-width:700px) {
+  #progress {margin-top:32px;padding-top:32px}
+  #progress ul {padding:0 16px}
+  #progress li {grid-template-columns:auto 1fr;gap:5px 12px;padding:16px 0}
+  #progress li span {grid-column:2;font-size:14px}
+  .planned {padding:20px}
+}

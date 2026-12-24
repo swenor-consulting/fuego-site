@@ -152,9 +152,8 @@ const examples = {
   LiveCodeBench: 'Programming challenges passed'
 };
 
-function statusBadge(run) {
-  const ready = run.status === 'ready';
-  return `<span class="state">${icon(ready ? 'verified' : 'adjust')}${ready ? 'Ready' : 'In testing'}</span>`;
+function statusBadge() {
+  return `<span class="state">${icon('verified')}Ready</span>`;
 }
 
 function byline(model, run) {
@@ -180,11 +179,8 @@ function comparison(entries, setup) {
     return `<strong class="number">${passed} <small>of ${total}</small></strong>`;
   })).join('');
   const columns = cells('th', ({model, run}) => {
-    const ready = run.status === 'ready';
-    const reason = ready ? 'Speed and quality tested' :
-      Object.keys(run.quality).length ? 'Still being optimized' : 'Quality tests pending';
-    return `${statusBadge(run)}
-      <span class="status-note">${reason}</span>
+    return `${statusBadge()}
+      <span class="status-note">Speed and quality tested</span>
       <span class="model-title">${model.title}</span>${byline(model, run)}`;
   });
   const details = entries.map(({model, run, pick, capacity}) => {
@@ -320,7 +316,7 @@ function installPanel(data, tier, pick, topo) {
   const weights = run.references.filter(link => link.url.startsWith('https://huggingface.co/'));
   return `<div class="kicker">03 / Installation</div>
       <h2 id="install-title" tabindex="-1">Set up ${model.title}</h2>
-      <p class="context">${countLabel(tier.count)} · ${connection} · ${run.status === 'ready' ? 'Ready' : 'In testing'}</p>
+      <p class="context">${countLabel(tier.count)} · ${connection} · Ready</p>
       <p class="intro-help">You’ll need access to the Fuego repository and the model files. Copy the instructions into Claude Code, Codex or OpenCode on your Spark, or use the terminal commands.</p>
       <details><summary>Requirements and model files</summary>
       <p class="caption">${recipe.note}</p>
@@ -392,9 +388,6 @@ function modelBrowser(container, entries, onChoose) {
   container.innerHTML = `<div class="filters">
       <input type="search" aria-label="Search models" placeholder="Search models or tasks">
       ${facet('maker', 'maker', 'makers')}${facet('family', 'model family', 'families')}
-      <select aria-label="Filter by status" data-facet="status">
-        <option value="">All statuses</option><option value="ready">Ready</option><option value="tuning">In testing</option>
-      </select>
     </div>
     <div class="list-bar"><p tabindex="-1" role="status"></p><button class="reset">Clear filters</button></div>
     <ul class="matches"></ul>
@@ -420,11 +413,11 @@ function modelBrowser(container, entries, onChoose) {
   }
   function refresh() {
     const words = search.value.toLowerCase().trim().split(/\s+/);
-    const matches = entries.filter(({model, pick, run}) => {
+    const matches = entries.filter(({model, pick}) => {
       const text = [model.title, model.name, model.maker, model.family, pick.rank, pick.best, ...(model.tags || [])].join(' ').toLowerCase();
       return words.every(word => text.includes(word)) && facets.every(item => {
         const key = item.dataset.facet;
-        return !item.value || item.value === (key === 'status' ? run.status : model[key]);
+        return !item.value || item.value === model[key];
       });
     });
     const start = page * pageSize;
@@ -438,7 +431,7 @@ function modelBrowser(container, entries, onChoose) {
       return `<li class="${run.status}">
         <div><h3>${model.title}</h3>${byline(model, run)}</div>
         <div><strong>${pick.rank}</strong><p>${pick.best}</p></div>
-        ${statusBadge(run)}
+        ${statusBadge()}
         <div class="list-actions" role="group" aria-label="${model.title}">
           <button data-view="${index}">View results</button><button data-choose="${index}"></button>
         </div></li>`;
@@ -506,7 +499,30 @@ function showTests(row) {
   dialog.showModal();
 }
 
-// Each published profile appears once, including tests without a recorded connection.
+function showProgress(data) {
+  const groups = new Map();
+  for (const {model, sparks, topology} of Object.values(data.inProgress || {})) {
+    if (!groups.has(model)) groups.set(model, new Map());
+    const setups = groups.get(model);
+    if (!setups.has(sparks)) setups.set(sparks, []);
+    if (topology !== 'local') {
+      setups.get(sparks).push(topology === 'switch' ? 'with a switch' :
+        sparks === 2 ? 'with a direct link' : 'in a ring');
+    }
+  }
+  const alternatives = new Intl.ListFormat('en', {type: 'disjunction'});
+  function describe(setups) {
+    return new Intl.ListFormat('en').format([...setups].map(([count, links]) =>
+      [countLabel(count), alternatives.format(links)].filter(Boolean).join(' ')));
+  }
+  get('#progress').hidden = groups.size === 0;
+  get('a[href="#progress"]').hidden = groups.size === 0;
+  get('#progress ul').innerHTML = [...groups].map(([id, setups]) =>
+    `<li>${icon('adjust')}<strong>${escapeHTML(data.models[id].title)}</strong>
+      <span>${escapeHTML(data.models[id].work || 'Testing')} on ${escapeHTML(describe(setups))}</span></li>`).join('');
+}
+
+// Rank only released configurations with their own measurements.
 function speedChart(data) {
   const plot = get('#speed-plot');
   const search = get('#speed-search');
@@ -520,7 +536,7 @@ function speedChart(data) {
       const keys = typeof pick.result === 'string' ? [pick.result] : Object.values(pick.result);
       for (const key of new Set(keys)) {
         const run = data.benchmarks[key];
-        if (!run) continue;
+        if (run?.status !== 'ready') continue;
         const topology = tier.count === 2 && run.topology === 'ring' ? 'Direct link' : connection[run.topology];
         const setup = countLabel(tier.count) + (topology ? ' · ' + topology : '');
         rows.push({key, model, tone: index % 3, setup, run});
@@ -529,6 +545,8 @@ function speedChart(data) {
     return rows;
   });
   get('#speeds').hidden = !profiles.length;
+  get('nav a[href="#speeds"]').hidden = !profiles.length;
+  get('.speed-toggle').hidden = !profiles.some(({run}) => run.firstTokenMs != null);
   search.hidden = new Set(profiles.map(row => row.model)).size < 5;
   const dialog = get('#score-dialog');
   get('#score-close').onclick = () => dialog.close();
@@ -544,8 +562,8 @@ function speedChart(data) {
     const metric = get('.speed-toggle input:checked').value;
     const writing = metric === 'decode';
     const units = writing ? 'tokens/sec' : 'ms';
-    get('#speed-guide').textContent = writing ?
-      'Fastest writing first. The models wrote code using different prompts.' :
+    get('#speed-guide').textContent = profiles.length === 1 ? 'One setup is ready. More results will appear as testing finishes.' :
+      writing ? 'Fastest writing first. Coding prompts can vary by setup.' :
       'Shortest wait first. Times are averages for one user.';
     // Keep the same zero-based scale across models, even when searching.
     const values = profiles.map(({run}) => Number(run[metric]) || 0);
@@ -585,6 +603,7 @@ function speedChart(data) {
 
 function configure(data) {
   speedChart(data);
+  showProgress(data);
   const install = get('#install');
   const models = get('#comparison');
   const browser = get('#browser');
@@ -594,7 +613,10 @@ function configure(data) {
   const types = get('#families');
   const parameters = () => new URLSearchParams(location.hash.slice(1));
   const hashTier = () => data.tiers.find(t => parameters().get('sparks') === String(t.count));
-  let tier = data.tiers[0], topo = 'switch', modelType = 'language';
+  const released = (pick, link) => data.benchmarks[resultKey(pick, link)]?.status === 'ready';
+  const initial = data.tiers.find(t => t.picks.some(p => released(p, 'switch') || released(p, 'ring')));
+  let tier = initial || data.tiers[0], topo = 'switch', modelType = 'language';
+  if (initial && !initial.picks.some(p => released(p, 'switch'))) topo = 'ring';
   function syncLink(pick, compare = []) {
     const next = new URLSearchParams({sparks: tier.count});
     if (tier.count > 1 && tier.picks.length && (topo === 'ring' || pick)) next.set('topo', topo);
@@ -633,17 +655,22 @@ function configure(data) {
     const entries = tier.picks.flatMap(pick => {
       const model = data.models[pick.model];
       const run = data.benchmarks[resultKey(pick, topo)];
-      if (!run || model.type !== modelType) return [];
+      if (!released(pick, topo) || model.type !== modelType) return [];
       const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
       return [{pick, model, run, capacity}];
-    }).sort((a,b) => Number(b.run.status === 'ready') - Number(a.run.status === 'ready'));
+    });
     heading.textContent = !tier.picks.length ? countLabel(tier.count) : 'Models for your setup';
     if (!entries.length) {
+      const pending = tier.picks.filter(p => data.models[p.model].type === modelType &&
+        data.inProgress?.[resultKey(p, topo)]).map(p => data.models[p.model].title);
       const title = !tier.picks.length ? tier.status :
         data.types[modelType].status ? data.types[modelType].label + ' · ' + data.types[modelType].status :
-        'No published results for this setup yet.';
-      models.innerHTML = `<p class="planned">${title}</p>`;
-      get('#selection').textContent = setup + '. ' + title;
+        pending.length ? new Intl.ListFormat('en').format(pending) + ' · In development' :
+        'No models are ready for this setup yet.';
+      const note = pending.length ? 'We’ll post test results and setup instructions here once testing is complete.' :
+        pair && topo === 'ring' && modelType === 'language' ? 'A direct cable and a network switch need separate tests.' : '';
+      models.innerHTML = `<div class="planned"><p>${escapeHTML(title)}</p>${note ? `<p class="caption">${note}</p>` : ''}</div>`;
+      get('#selection').textContent = setup + '. ' + title + ' ' + note;
       return;
     }
     const browse = entries.length > 2;
@@ -711,8 +738,14 @@ function configure(data) {
       const preview = parameters().get('model') || parameters().get('compare');
       render(preview ? preview.split(',') : []);
       const pick = tier.picks.find(p => p.model === parameters().get('model') &&
-        data.models[p.model].type === modelType && data.benchmarks[resultKey(p, topo)]);
+        data.models[p.model].type === modelType && released(p, topo));
       if (pick) return openRecipe(pick);
+      if (preview && data.inProgress && tier.picks.some(p => p.model === preview &&
+        data.inProgress[resultKey(p, topo)])) {
+        get('#progress-title').focus({preventScroll:true});
+        get('#progress').scrollIntoView();
+        return;
+      }
       if (preview) {
         heading.focus({preventScroll:true});
         get('#models').scrollIntoView();
@@ -734,6 +767,7 @@ function configure(data) {
     if (button) openRecipe(tier.picks.find(p => p.model === button.dataset.model));
   };
   function openRecipe(pick) {
+    if (!pick || !released(pick, topo)) return;
     syncLink(pick);
     all('[data-model]').forEach(button => button.setAttribute('aria-expanded', button.dataset.model === pick.model));
     install.innerHTML = installPanel(data, tier, pick, topo);

@@ -1,79 +1,5 @@
 {
   "benchmarks": {
-    "muse1": {
-      "status": "tuning",
-      "references": [
-        {
-          "label": "meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-          "url": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4"
-        },
-        {
-          "label": "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant",
-          "url": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
-        },
-        {
-          "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/scripts/bench_specsched.py"
-        },
-        {
-          "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/scripts/eval_fuego.py"
-        },
-        {
-          "label": "Engine test report",
-          "url": "https://github.com/swenor-consulting/fuego/blob/02bd2f4ddab14a36d6504a23f3044b7bc23a98ec/README.md"
-        }
-      ],
-      "note": "Published Fuego CLI results. Measured 2026-12-23 UTC.",
-      "topology": "local",
-      "modelCard": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-      "firstTokenMs": null,
-      "decode": "122.0",
-      "workload": "CLI coding",
-      "metrics": {
-        "Prefill, 4,096 tokens": "1,526.0 tok/s"
-      },
-      "exact": true,
-      "quality": {},
-      "testSummary": null
-    },
-    "muse2": {
-      "status": "tuning",
-      "references": [
-        {
-          "label": "meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-          "url": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4"
-        },
-        {
-          "label": "meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant",
-          "url": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant"
-        },
-        {
-          "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/scripts/bench_specsched.py"
-        },
-        {
-          "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/scripts/eval_fuego.py"
-        },
-        {
-          "label": "Engine test report",
-          "url": "https://github.com/swenor-consulting/fuego/blob/02bd2f4ddab14a36d6504a23f3044b7bc23a98ec/README.md"
-        }
-      ],
-      "note": "Published Fuego CLI results. The test did not specify the interconnect. Measured 2026-12-23 UTC.",
-      "topology": "unspecified",
-      "modelCard": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-      "firstTokenMs": null,
-      "decode": "171.2",
-      "workload": "CLI coding",
-      "metrics": {
-        "Prefill, 4,096 tokens": "1,944.0 tok/s"
-      },
-      "exact": true,
-      "quality": {},
-      "testSummary": null
-    },
     "muse4": {
       "status": "ready",
       "references": [
@@ -127,110 +53,6 @@
           ]
         }
       }
-    },
-    "deep4-switch": {
-      "status": "tuning",
-      "references": [
-        {
-          "label": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-          "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214"
-        },
-        {
-          "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/bench/ds1214_head_to_head.py"
-        },
-        {
-          "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/scripts/eval_fuego.py"
-        },
-        {
-          "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/bench/results/runs/deep4-switch/speed.json"
-        }
-      ],
-      "note": "Fuego SSE run on the switch topology. Measured 2026-12-24 UTC.",
-      "topology": "switch",
-      "modelCard": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214",
-      "firstTokenMs": 93.5,
-      "decode": "118.8",
-      "workload": "Rust code",
-      "metrics": {
-        "Python code": "110.6 tok/s",
-        "Technical chat": "70.9 tok/s",
-        "JSON": "130.0 tok/s",
-        "Agent edits": "80.1 tok/s",
-        "Prefill, 562 tokens": "2,068.0 tok/s",
-        "Prefill, 1,091 tokens": "3,162.7 tok/s",
-        "Prefill, 2,147 tokens": "4,359.0 tok/s",
-        "Prefill, 4,259 tokens": "5,251.5 tok/s",
-        "Aggregate, c=1": "124.2 tok/s",
-        "Mean TTFT, c=1": "93.5 ms",
-        "Aggregate, c=4": "123.4 tok/s",
-        "Mean TTFT, c=4": "156.7 ms",
-        "Aggregate, c=8": "179.8 tok/s",
-        "Mean TTFT, c=8": "211.1 ms",
-        "Aggregate, c=12": "215.9 tok/s",
-        "Mean TTFT, c=12": "265.4 ms",
-        "Aggregate, c=16": "251.8 tok/s",
-        "Mean TTFT, c=16": "280.7 ms",
-        "Cached turn 2": "118.1 ms",
-        "Prefix reuse": "2.83x"
-      },
-      "exact": null,
-      "quality": {},
-      "testSummary": null
-    },
-    "deep4-ring": {
-      "status": "tuning",
-      "references": [
-        {
-          "label": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-          "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214"
-        },
-        {
-          "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/bench/ds1214_head_to_head.py"
-        },
-        {
-          "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/scripts/eval_fuego.py"
-        },
-        {
-          "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/b1f85c71d31d579870f5b277dd369d094eabc717/bench/results/runs/deep4-ring/speed.json"
-        }
-      ],
-      "note": "Fuego SSE run on the ring topology. Measured 2026-12-24 UTC.",
-      "topology": "ring",
-      "modelCard": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214",
-      "firstTokenMs": 98.9,
-      "decode": "83.9",
-      "workload": "Rust code",
-      "metrics": {
-        "Python code": "103.6 tok/s",
-        "Technical chat": "71.7 tok/s",
-        "JSON": "132.2 tok/s",
-        "Agent edits": "119.0 tok/s",
-        "Prefill, 560 tokens": "1,558.7 tok/s",
-        "Prefill, 1,089 tokens": "1,089.2 tok/s",
-        "Prefill, 2,145 tokens": "1,331.5 tok/s",
-        "Prefill, 4,257 tokens": "4,632.5 tok/s",
-        "Aggregate, c=1": "114.4 tok/s",
-        "Mean TTFT, c=1": "98.9 ms",
-        "Aggregate, c=4": "111.3 tok/s",
-        "Mean TTFT, c=4": "163.9 ms",
-        "Aggregate, c=8": "159.0 tok/s",
-        "Mean TTFT, c=8": "220.2 ms",
-        "Aggregate, c=12": "221.2 tok/s",
-        "Mean TTFT, c=12": "246.8 ms",
-        "Aggregate, c=16": "239.0 tok/s",
-        "Mean TTFT, c=16": "314.0 ms",
-        "Cached turn 2": "106.8 ms",
-        "Prefix reuse": "3.75x"
-      },
-      "exact": null,
-      "quality": {},
-      "testSummary": null
     }
   },
   "topologies": {
@@ -262,7 +84,8 @@
       "short": "Muse",
       "family": "Muse Glimmer",
       "type": "language",
-      "maker": "Meta"
+      "maker": "Meta",
+      "work": "Checking speed and answer quality"
     },
     "deep": {
       "name": "DeepSeek-V4.1-Flash-1214",
@@ -273,7 +96,8 @@
       "short": "DeepSeek",
       "family": "DeepSeek V4",
       "type": "language",
-      "maker": "DeepSeek"
+      "maker": "DeepSeek",
+      "work": "Tuning response speed"
     }
   },
   "tiers": [
@@ -301,7 +125,9 @@
           "rank": "Help while you work",
           "best": "Get suggestions as you type, review a change or ask follow-up questions without sending your code away.",
           "tradeoff": "Both Sparks work together on one model. Simultaneous requests share its speed.",
-          "result": "muse2",
+          "result": {
+            "switch": "muse2"
+          },
           "group": 2,
           "launch": "peer"
         }
@@ -423,6 +249,28 @@
     "decision": {
       "label": "Decision models",
       "status": "Coming soon"
+    }
+  },
+  "inProgress": {
+    "muse1": {
+      "model": "muse",
+      "sparks": 1,
+      "topology": "local"
+    },
+    "muse2": {
+      "model": "muse",
+      "sparks": 2,
+      "topology": "switch"
+    },
+    "deep4-switch": {
+      "model": "deep",
+      "sparks": 4,
+      "topology": "switch"
+    },
+    "deep4-ring": {
+      "model": "deep",
+      "sparks": 4,
+      "topology": "ring"
     }
   }
 }

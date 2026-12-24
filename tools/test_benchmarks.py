@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import benchmarks as b
+from release import public_content
 
 
 class OfficialResults(unittest.TestCase):
@@ -97,6 +98,56 @@ class OfficialResults(unittest.TestCase):
             catalog["models"]["muse"][key] = ""
             with self.assertRaises(ValueError):
                 b.validate_catalog(catalog)
+
+    def test_tuning_with_complete_evidence_stays_private(self):
+        self.report["status"]["muse4"] = "tuning"
+        catalog = b.compile_catalog(self.report, self.catalog)
+        self.assertNotIn("muse4", catalog["benchmarks"])
+        self.assertEqual(catalog["inProgress"]["muse4"], b.profile("muse4"))
+        public = json.loads(public_content("data/catalog.json", json.dumps(catalog)))
+        self.assertNotIn("muse4", public["install"])
+        pick = next(p for p in public["tiers"][2]["picks"] if p["model"] == "muse")
+        self.assertEqual(set(pick), {"model", "result"})
+        report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
+        for section in ("speed", "quality", "status"):
+            self.assertNotIn("muse4", report[section])
+            self.assertEqual(set(report[section]), set(catalog["benchmarks"]))
+
+    def test_no_releases(self):
+        self.report["status"] = dict.fromkeys(b.RUNS, "tuning")
+        catalog = b.compile_catalog(self.report, self.catalog)
+        self.assertFalse(catalog["benchmarks"])
+        public = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
+        self.assertFalse(public["references"])
+        self.assertFalse(public["speed"])
+
+    def test_muse_streaming_and_eval_identity(self):
+        # Exercise the parser with a test fixture only, never write it to the registry.
+        for count, connection in [(1, "local"), (2, "switch"), (4, "switch")]:
+            mode = f"tp{count}-dflash2"
+            sample = {"timings": {"mode": mode}, "completion_tokens": 1, "decode_tps": 1}
+            speed = {"model": "muse-glimmer-1.5-30b-nvfp4", "topology": connection,
+                     "workloads": dict.fromkeys(b.WORKLOADS, sample),
+                     "prefill": {str(n): {"prompt_tokens": n, "prefill_tps": 1} for n in (512, 1024, 2048, 4096)},
+                     "concurrency": {str(n): {"users": n, "agg_tps": 1, "avg_ttft_ms": 1, "total_tokens": 1}
+                                     for n in (1, 4)},
+                     "prefix_cache": {"turn2_cached_tokens": 1, "turn2_ttft_ms": 1, "speedup_x": 1}}
+            quality = {"mode": mode, "topology": connection, "gsm8k_correct": 1, "gsm8k_total": 1,
+                       "humaneval_pass": 1, "humaneval_total": 1, "exact_match_ar": True}
+            key = f"muse{count}"
+            report = deepcopy(self.report)
+            for parser, raw, section in [(b.speed_json, speed, "speed"), (b.eval_log, quality, "quality")]:
+                parsed, run = parser(json.dumps(raw).encode())
+                self.assertEqual(parsed, key)
+                report[section][key] = run
+                for wrong in ("ring", None):
+                    with self.assertRaises(ValueError):
+                        parser(json.dumps({**raw, "topology": wrong}).encode())
+            report["status"][key] = "ready"
+            result = b.compile_catalog(report, deepcopy(self.catalog))["benchmarks"][key]
+            self.assertEqual((result["topology"], result["firstTokenMs"], result["workload"]),
+                             (connection, 1, "Rust code"))
+            self.assertTrue(result["exact"])
 
     def test_bad_checksum(self):
         with patch.object(b, "engine_file", return_value=b"unexpected content"):

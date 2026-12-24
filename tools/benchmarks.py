@@ -15,7 +15,7 @@ REPORT = ROOT / "benchmarks/v1.json"
 COVERAGE = ROOT / "benchmarks/coverage.md"
 CATALOG = ROOT / "data/catalog.json"
 ENGINE = "repos/swenor-consulting/fuego"
-RUNS = {"muse1": ("muse", 1, "local"), "muse2": ("muse", 2, "unspecified"),
+RUNS = {"muse1": ("muse", 1, "local"), "muse2": ("muse", 2, "switch"),
         "muse4": ("muse", 4, "switch"), "deep4-switch": ("deep", 4, "switch"),
         "deep4-ring": ("deep", 4, "ring")}
 WORKLOADS = {"code_rust": "Rust code", "code_python": "Python code", "chat_tech": "Technical chat",
@@ -65,17 +65,30 @@ def profile(key):
     return {"model": model, "sparks": sparks, "topology": topology}
 
 
+def legacy_profile(key):
+    # Older Muse CLI reports do not distinguish a direct cable from a switch.
+    return {**profile(key), "topology": "unspecified"} if key == "muse2" else profile(key)
+
+
 def speed_json(raw, revision=None):
     """Only project vetted numerical fields. Never publish prompts, addresses or labels."""
     data = json.loads(raw)
-    require(data["model"] == "deepseek-v4.1-flash", "Unexpected server model")
     samples = data["workloads"]
     require(set(samples) == set(WORKLOADS), "Incomplete or unknown workload set")
     modes = {s["timings"]["mode"] for s in samples.values()}
     require(len(modes) == 1, "Mixed engine modes")
-    match = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", modes.pop())
-    require(match, "Expected Fuego DSpark on four Sparks")
-    key = "deep4-" + match[1]
+    mode = modes.pop()
+    if data["model"] == "muse-glimmer-1.5-30b-nvfp4":
+        match = re.fullmatch(r"tp([124])-dflash2", mode)
+        require(match, "Expected Muse DFlash-2")
+        key = "muse" + match[1]
+        require(data.get("topology") == RUNS[key][2], "Missing or mismatched Muse connection")
+    else:
+        require(data["model"] == "deepseek-v4.1-flash", "Unexpected server model")
+        match = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", mode)
+        require(match, "Expected Fuego DSpark on four Sparks")
+        key = "deep4-" + match[1]
+        require(data.get("topology", match[1]) == match[1], "Mismatched DeepSeek connection")
     result = {**profile(key), "source": evidence(raw, "sse", revision),
               "decode": {}, "prefill": {}, "concurrency": {}}
     for workload, sample in samples.items():
@@ -104,7 +117,7 @@ def cli_log(raw, revision=None):
     require(parity == "true", "Failed parity check")
     count(int(length))
     key = "muse" + mode[0]
-    return key, {**profile(key), "source": evidence(raw, "cli", revision), "exact": True,
+    return key, {**legacy_profile(key), "source": evidence(raw, "cli", revision), "exact": True,
                  "decode": {"coding": positive(float(rate))}}
 
 
@@ -125,7 +138,12 @@ def eval_log(raw, revision=None):
         if total:
             scores[suite] = [passed, total]
     require(scores, "No evaluated questions")
-    return key, {**profile(key), "source": evidence(raw, "eval", revision), "scores": scores}
+    require(data.get("topology", None if muse else deep[1]) == RUNS[key][2], "Missing or mismatched evaluation connection")
+    result = {**profile(key), "source": evidence(raw, "eval", revision), "scores": scores}
+    if "exact_match_ar" in data:
+        require(type(data["exact_match_ar"]) is bool, "Expected a parity boolean")
+        result["exact_match_ar"] = data["exact_match_ar"]
+    return key, result
 
 
 def engine_file(path, revision):
@@ -148,7 +166,7 @@ def readme_records(raw, revision):
     speed = {}
     for index, n in enumerate((1, 2, 4)):
         key = "muse" + str(n)
-        speed[key] = {**profile(key), "source": source, "exact": True,
+        speed[key] = {**legacy_profile(key), "source": source, "exact": True,
                       "decode": {"coding": float(coding[index].removesuffix(" tok/s"))},
                       "prefill": {"4096": {"tokens": 4096, "tps": float(prefill[index].replace(",", "").removesuffix(" tok/s"))}}}
     scores = re.search(r"`(\d+)/(\d+)` .*?GSM8K and `(\d+)/(\d+)` .*?HumanEval .*?on TP4\)", text)
@@ -199,7 +217,10 @@ def validate(report):
             require(report["quality"][key].get("exact_match_ar") is True, "Failed greedy parity")
     for section in ("quality", "speed"):
         for key, run in report[section].items():
-            base = profile(key)
+            legacy = section == "speed" and run["source"]["kind"] in ("engine-report", "cli")
+            base = legacy_profile(key) if legacy else profile(key)
+            if base["topology"] == "unspecified":
+                require(status.get(key) != "ready", "Ready results need an explicit connection")
             require(type(run["sparks"]) is int and all(run[k] == v for k, v in base.items()), "Mismatched hardware or model")
             fields = set(run) - set(base) - {"source"}
             if "artifact" in run["source"]:
@@ -218,7 +239,7 @@ def validate(report):
                 for passed, total in run["scores"].values():
                     require(type(passed) is int and 0 <= passed <= count(total), "Invalid score")
                 continue
-            if run["model"] == "deep":
+            if run["model"] == "deep" or run["source"]["kind"] == "sse":
                 validate_evidence(run["source"], {"sse"})
                 require(fields == {"decode", "prefill", "concurrency", "prefix_ms", "prefix_gain"}, "Incomplete speed record")
                 require(set(run["decode"]) == set(WORKLOADS), "Missing decode results")
@@ -270,6 +291,8 @@ def verify_artifacts(report, revision):
                 parser = {"sse": speed_json, "cli": cli_log, "eval": eval_log}[source["kind"]]
                 parsed_key, expected = parser(raw)
                 require(parsed_key == key, "Mismatched artifact profile")
+                if section == "quality":
+                    require(run.get("exact_match_ar") == expected.get("exact_match_ar"), "Unverified parity")
             for field, value in expected.items():
                 if field != "source":
                     require(run.get(field) == value, f"Artifact mismatch in {key} {field}")
@@ -310,7 +333,9 @@ def compile_catalog(report, catalog, revision=None):
     validate_catalog(catalog)
     results = {}
     for key, run in report["speed"].items():
-        workload = "code_rust" if run["model"] == "deep" else "coding"
+        if report.get("status", {}).get(key) != "ready":
+            continue
+        workload = "code_rust" if run["source"]["kind"] == "sse" else "coding"
         metrics = {name: f"{run['decode'][k]:,.1f} tok/s" for k, name in WORKLOADS.items()
                    if k in run["decode"] and k != workload}
         for _, sample in sorted(run.get("prefill", {}).items(), key=lambda item: int(item[0])):
@@ -323,9 +348,6 @@ def compile_catalog(report, catalog, revision=None):
             metrics["Prefix reuse"] = f"{run['prefix_gain']:.2f}x"
         quality = report["quality"].get(key)
         scores = {SUITES[k]: f"{a}/{b} ({100*a/b:.1f}%)" for k, (a,b) in quality["scores"].items()} if quality else {}
-        state = report.get("status", {}).get(key, "tuning")
-        if state == "planned":
-            continue
         refs = report.get("references", {}).get(run["model"], {})
         links = []
         repo = "https://github.com/swenor-consulting/fuego/blob/"
@@ -352,13 +374,14 @@ def compile_catalog(report, catalog, revision=None):
         if "measured_at" in run["source"]:
             note += " Measured " + run["source"]["measured_at"][:10] + " UTC."
         exact = (quality or {}).get("exact_match_ar", run.get("exact"))
-        results[key] = {"status": state, "references": links, "note": note, "topology": run["topology"],
+        results[key] = {"status": "ready", "references": links, "note": note, "topology": run["topology"],
                         "modelCard": refs["model_card"]["url"] if refs else None,
                         "firstTokenMs": run.get("concurrency", {}).get("1", {}).get("ttft_ms"),
                         "decode": f"{run['decode'][workload]:.1f}", "workload": WORKLOADS.get(workload, "CLI coding"),
                         "metrics": metrics, "exact": exact, "quality": scores,
                         "testSummary": test_summary(quality)}
-    require(results, "No usable profiles")
+    catalog["inProgress"] = {key: profile(key) for key in RUNS
+                             if report.get("status", {}).get(key) == "tuning"}
     catalog["benchmarks"] = results
     return catalog
 
@@ -371,25 +394,26 @@ def coverage_report(report, catalog):
         "A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.", "",
         "## Collect next", "",
         "Run the same GSM8K and HumanEval items on the setups missing them. "
-        "Start with the four-Spark switch so both models can be compared on the same hardware. "
-        "Check for existing artifacts before scheduling fresh runs.", "",
+        "Check for existing artifacts first. While tuning, use short regression checks. "
+        "Run the publication suite on a stable build.", "",
         "| Profile | Connection | Math | Coding | Greedy parity | Mean first token, one user |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
-    for key, item in catalog["benchmarks"].items():
+    for key, item in report["speed"].items():
         counts = report["quality"].get(key, {}).get("scores", {})
         def score(suite):
             return "%s/%s" % tuple(counts[suite]) if suite in counts else "Missing"
-        parity = {True: "Pass", False: "Failed", None: "Missing"}[item["exact"]]
-        latency = item["firstTokenMs"]
+        parity = {True: "Pass", False: "Failed", None: "Missing"}[
+            report["quality"].get(key, {}).get("exact_match_ar", item.get("exact"))]
+        latency = item.get("concurrency", {}).get("1", {}).get("ttft_ms")
         timing = "Missing" if latency is None else f"{latency:.1f} ms"
         lines.append(f"| `{key}` | {item['topology']} | {score('gsm8k')} | {score('humaneval')} | {parity} | {timing} |")
     lines += ["", "## Evidence to collect", ""]
-    for key, item in catalog["benchmarks"].items():
+    for key, item in report["speed"].items():
         if item["topology"] == "unspecified":
             lines.append(f"- Confirm the connection for `{key}` or rerun the switch and direct link separately.")
     for section in ("speed", "quality"):
-        missing = [key for key in catalog["benchmarks"]
+        missing = [key for key in report["speed"]
                    if not report[section].get(key, {}).get("source", {}).get("artifact")]
         if missing:
             lines.append(f"- Archive sanitized {section} artifacts for " + ", ".join(missing) + ".")
@@ -412,7 +436,7 @@ def coverage_report(report, catalog):
     for suite, label in SUITES.items():
         if suite in ("gsm8k", "humaneval"):
             continue
-        missing = [key for key in catalog["benchmarks"] if suite not in report["quality"].get(key, {}).get("scores", {})]
+        missing = [key for key in report["speed"] if suite not in report["quality"].get(key, {}).get("scores", {})]
         if missing:
             lines.append(f"- Collect {label} results for " + ", ".join(missing) + ".")
     lines += [

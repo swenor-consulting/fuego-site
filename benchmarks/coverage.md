@@ -4,7 +4,7 @@ Generated from engine registry `b1f85c71d31d579870f5b277dd369d094eabc717`. A gap
 
 ## Collect next
 
-Run the same GSM8K and HumanEval items on the setups missing them. Start with the four-Spark switch so both models can be compared on the same hardware. Check for existing artifacts before scheduling fresh runs.
+Run the same GSM8K and HumanEval items on the setups missing them. Check for existing artifacts first. While tuning, use short regression checks. Run the publication suite on a stable build.
 
 | Profile | Connection | Math | Coding | Greedy parity | Mean first token, one user |
 | --- | --- | --- | --- | --- | --- |
