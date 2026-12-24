@@ -127,7 +127,9 @@ def context_sweep(data, key):
     else:
         # Initial registry snapshots stored each length directly on the sweep.
         sizes = {name: raw[name] for name in set(raw) - fields}
-    require(isinstance(sizes, dict) and set(sizes) <= CONTEXT_SIZES, "Invalid input sizes")
+    require(isinstance(sizes, dict) and sizes,
+            f"{key}: empty context sweep in speed.json, expected timing trials for 1024, 8192 and 32768")
+    require(set(sizes) <= CONTEXT_SIZES, f"{key}: unknown context size in speed.json")
     groups = {}
     for size in sorted(sizes, key=int):
         groups[size] = {}

@@ -89,6 +89,13 @@ class OfficialResults(unittest.TestCase):
             with self.assertRaises(ValueError):
                 b.context_sweep(invalid, "muse1")
 
+    def test_empty_sweep_rejected_with_profile(self):
+        model = "muse-glimmer-1.5-30b-nvfp4"
+        sweep = dict(model=model, setup="muse4", topology="switch", output_budget=256,
+                     reasoning_effort="none", engine_revision="a"*40, sizes={})
+        with self.assertRaisesRegex(ValueError, "muse4: empty context sweep in speed.json"):
+            b.context_sweep({"model": model, "context_sweep": sweep}, "muse4")
+
     def test_context_results_follow_real_turns(self):
         for key, run in self.catalog["benchmarks"].items():
             if "inputSizes" not in run:
