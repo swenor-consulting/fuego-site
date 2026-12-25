@@ -85,3 +85,24 @@ The importer preserves the raw peak in `bestUsers`. Each point records `meanWeig
 | Agent capacity | 10% | Diminishing credit for the highest effective agent count |
 
 Keep these weights fixed across setups. Do not redistribute missing weights. Full Speed Score publication requires a complete sweep and fixed reference rates for the two throughput inputs. Until those rates are calibrated, the chart uses measured seconds for a 256-token reply. FIRE is independent of speed.
+
+## Cloud references
+
+Use subscription clients with tools and web search disabled. Include the actual client overhead in both timing and input counts. Record the UTC measurement date on each artifact and the returned model version when available. Keep the original test plan and every attempt. Never select requests after seeing the results.
+
+A ready model needs both a complete pinned FIRE evaluation and at least one comparable speed test. Keep the existing v1 identity fields, settings, dates and file hashes. Each published size in `speed.json` needs three distinct, preselected requests in `sizes.<size>.fresh`. Set `output_budget` to 256. Each request must include all of the following.
+
+| Field | Evidence |
+| --- | --- |
+| `prompt_id` | Distinct sanitized request identifier |
+| `prompt_tokens` | Provider count including client instructions and schemas, within 32 of 1024, 8192 or 32768. Optional `short` uses the standard short Rust request with a 103-token target. |
+| `completion_tokens` | Exactly 256 visible output tokens on a successful request |
+| `token_source` | `provider` for measured usage |
+| `reasoning_tokens` | Explicit integer zero from measured usage |
+| `delivery` | `streamed` with independently observable visible text during generation |
+| `ttft_ms`, `total_ms` | Elapsed milliseconds from submission to first visible text and to completion |
+| `decode_tps` | `255000 / (total_ms - ttft_ms)`, allowing for timestamp and rate rounding |
+
+Natural endings qualify only when all three planned trials meet the same requirements. Omit unsupported sizes. If there is no qualifying size, use `status="tuning"` with the dated FIRE artifact and `eval_sha256`. The importer skips tuning entries entirely.
+
+Save other measurements separately in `bench/results/runs/cloud/<slug>/observations.json` with optional registry field `observations_sha256`. Use the same identity, settings and timestamp fields. Retain the actual visible output length and total elapsed time. Mark unknown reasoning usage as null. For streamed observations with reliable timing and more than one output token, use `1000 * (completion_tokens - 1) / (total_ms - ttft_ms)`. For buffered output set `delivery="buffered"` and omit both first-text time and writing rate. Never extrapolate a 256-token time or infer tokens from chunks.

@@ -596,6 +596,7 @@ class CloudReferences(unittest.TestCase):
                                measured_at="2026-12-23T12:00:00Z", task_ids_sha256=self.ids,
                                protocol_sha256=self.digest)
         trials = [dict(prompt_id=str(i), prompt_tokens=8192, completion_tokens=256, ttft_ms=i,
+                       delivery="streamed", token_source="provider", reasoning_tokens=0,
                        decode_tps=50, total_ms=5100+i) for i in (300, 100, 200)]
         self.speed = dict(self.client, output_budget=256, sizes={"8192": {"fresh": trials}})
 
@@ -626,6 +627,38 @@ class CloudReferences(unittest.TestCase):
         self.assertEqual(item["timings"], {"8192": dict(firstTokenMs=200, replyMs=5300, decode=50, promptTokens=8192)})
         self.assertNotIn("private_text", str(snapshot))
         self.assertNotIn("launch", item)
+
+    def test_diagnostics_never_become_chart_points(self):
+        self.entry.update(status="tuning", observations_sha256="c"*64)
+        self.speed.clear()
+        snapshot, error = self.load()
+        self.assertIsNone(error)
+        self.assertEqual(snapshot["models"], [])
+
+    def test_cloud_trial_requires_observed_stream_and_usage(self):
+        trial = self.speed["sizes"]["8192"]["fresh"][1]
+        for field, bad in (("delivery", "buffered"), ("token_source", "estimated"),
+                           ("reasoning_tokens", 5), ("reasoning_tokens", False),
+                           ("reasoning_tokens", None), ("completion_tokens", 220),
+                           ("completion_tokens", 320), ("prompt_tokens", 8225)):
+            with self.subTest(field=field, value=bad), patch.dict(trial, {field: bad}):
+                with self.assertRaises(ValueError):
+                    cloud.timings(self.speed)
+        for field in ("delivery", "token_source", "reasoning_tokens", "ttft_ms", "decode_tps"):
+            with self.subTest(missing=field), patch.dict(trial):
+                del trial[field]
+                self.assertIn("Cloud update rejected", self.load()[1])
+
+    def test_cloud_input_includes_client_overhead(self):
+        group = self.speed["sizes"]["8192"]
+        self.speed["sizes"] = {"short": group}
+        for trial in group["fresh"]:
+            trial["prompt_tokens"] = 7103
+        with self.assertRaisesRegex(ValueError, "wrong input length"):
+            cloud.timings(self.speed)
+        for trial in group["fresh"]:
+            trial["prompt_tokens"] = 135
+        self.assertEqual(cloud.timings(self.speed)["short"]["promptTokens"], 135)
 
     def test_reject_cloud_changes_without_replacing_verified_data(self):
         previous = {"revision": "b"*40, "models": []}

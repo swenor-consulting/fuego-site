@@ -10,6 +10,8 @@ from benchmarks import (CONTEXT_SIZES, GRADER_REVISION, PROTOCOL_PATH, PROTOCOL_
                         require, test_summary, validate_counts, verify_fire_inputs)
 
 REGISTRY = "bench/results/cloud_v1.json"
+# The pinned short Rust request uses 103 input tokens on the released Muse setups.
+INPUT_TARGETS = {size: int(size) for size in CONTEXT_SIZES} | {"short": 103}
 MODELS = {
     "OpenAI": {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"},
     "Anthropic": {"claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"},
@@ -26,7 +28,7 @@ def timestamp(value):
 def timings(speed):
     require(type(speed["output_budget"]) is int and speed["output_budget"] == 256, "Wrong output budget")
     sizes = speed["sizes"]
-    require(isinstance(sizes, dict) and sizes and set(sizes) <= CONTEXT_SIZES | {"short"}, "Invalid input sizes")
+    require(isinstance(sizes, dict) and sizes and set(sizes) <= INPUT_TARGETS.keys(), "Invalid input sizes")
     results = {}
     for size, turns in sizes.items():
         trials = turns["fresh"]
@@ -37,9 +39,13 @@ def timings(speed):
             prompt = trial["prompt_id"]
             require(isinstance(prompt, str) and prompt.strip() and prompt not in ids, label + ": invalid prompt ID")
             ids.add(prompt)
+            require(trial.get("delivery") == "streamed", label + ": need a streamed reply")
+            require(trial.get("token_source") == "provider", label + ": need provider token counts")
+            reasoning = trial.get("reasoning_tokens")
+            require(type(reasoning) is int and reasoning == 0, label + ": need zero measured reasoning tokens")
             tokens = count(trial["prompt_tokens"])
-            require(size == "short" or abs(tokens - int(size)) <= 32, label + ": wrong input length")
-            require(count(trial["completion_tokens"]) == 256, label + ": incomplete reply")
+            require(abs(tokens - INPUT_TARGETS[size]) <= 32, label + ": wrong input length")
+            require(count(trial["completion_tokens"]) == 256, label + ": need exactly 256 visible tokens")
             require(positive(trial["total_ms"]) > positive(trial["ttft_ms"]), label + ": invalid elapsed time")
             check_timing({**trial, "output": 256}, positive(trial["decode_tps"]), label)
         results[size] = {field: median(t[key] for t in trials) for field, key in (
