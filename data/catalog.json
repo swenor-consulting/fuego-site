@@ -1292,7 +1292,7 @@
     }
   },
   "cloud": {
-    "revision": "b45ec73381f2b715acf4fe209f9e99474b91cad3",
+    "revision": "c0b78fc99dca653203b192d87a5876bea45635b9",
     "models": [
       {
         "slug": "claude-haiku-5-5-none",
@@ -1367,14 +1367,29 @@
             "promptTokens": 32783
           }
         },
+        "apiPricing": {
+          "inputPerMillion": 0.1,
+          "outputPerMillion": 0.5,
+          "source": "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing",
+          "checkedAt": "2026-12-25",
+          "perThousand": {
+            "8192": 0.9472,
+            "1024": 0.2304,
+            "32768": 3.4048,
+            "short": 0.1383
+          },
+          "fireUsd": 0.0764964,
+          "fireInput": 90979,
+          "fireVisible": 134797
+        },
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/b45ec73381f2b715acf4fe209f9e99474b91cad3/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/c0b78fc99dca653203b192d87a5876bea45635b9/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/b45ec73381f2b715acf4fe209f9e99474b91cad3/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/c0b78fc99dca653203b192d87a5876bea45635b9/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
           },
           {
             "label": "FIRE protocol",

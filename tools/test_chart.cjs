@@ -48,7 +48,11 @@ async function test() {
       await page.waitForSelector('.speed-row');
       await page.evaluate(() => document.fonts.ready);
     };
+    const score = {score: 55.2, components: {soloWait: 90.909, loadedWait: 88.889,
+      writing: 50, output: 42.857, capacity: 26.43856}};
+    setups[1].speedV1 = {8192:score};
     await load();
+    await page.locator('[name=view][value=reply]').check();
     assert.equal(await page.locator('select').count(), 0);
     for (const width of [1280, 820, 768, 390, 320]) {
       await page.setViewportSize({width, height: 950});
@@ -90,8 +94,6 @@ async function test() {
     }
     const shared = setups[1].shared[8192];
     // Only the profile with complete solo and confirmed shared evidence belongs on this axis.
-    const score = {score: 55.2, components: {soloWait: 90.909, loadedWait: 88.889,
-      writing: 50, output: 42.857, capacity: 26.43856}};
     setups[1].speedV1 = {1024: score};
     setups[1].shared[1024] = {...shared, productiveV1: {...shared.productiveV1, waitBudgetMs: 2000}};
     for (const width of [1280, 905, 768, 390, 320]) {
@@ -112,10 +114,15 @@ async function test() {
       await page.locator('.speed-row button.wait-value').first().click();
       assert.equal(await page.locator('.speed-parts').count(), 0);
       await page.keyboard.press('Escape');
+      assert.equal(await page.locator('.speed-row').count(), 1);
+      assert.doesNotMatch(await page.locator('#speeds').innerText(), /Pending|No score|Unconfirmed|Unmeasured|subscription/i);
+      assert(await page.locator('[name=length][value="32768"]').isHidden());
+      await page.locator('[name=view][value=reply]').check();
       await page.locator('[name=length][value="32768"]').check();
       assert(await page.locator('[name=view][value=score]').isDisabled());
       assert.equal(await page.locator('.plot-mark').count(), 2);
       await page.locator('[name=length][value="1024"]').check();
+      await page.locator('[name=view][value=score]').check();
       assert(await page.locator('[name=view][value=score]').isChecked());
       await page.locator('[name=view][value=reply]').check();
       assert.equal(await page.locator('.plot-mark').count(), 2);
@@ -140,9 +147,8 @@ async function test() {
     for (const p of shared.points.slice(1)) p.usableTotal = 40;
     await load();
     await page.locator('[data-speed="muse4"]').click();
-    await page.locator('.load-test summary').click();
-    assert.match(await page.locator('#speed-data').innerText(), /safety limit of 4 agents/);
-    assert.doesNotMatch(await page.locator('.load-test').innerText(), /Agent capacity score|NaN|undefined/);
+    assert.equal(await page.locator('.load-test').count(), 0);
+    assert.doesNotMatch(await page.locator('#speed-data').innerText(), /safety limit|observed|unconfirmed/i);
     assert.equal(await page.locator('.load-track').count(), 0);
     assert.equal(await page.locator('[data-breakdown]').count(), 0);
     delete setups[1].speedV1;
@@ -153,11 +159,12 @@ async function test() {
       delete record[field];
       await load();
       assert.equal(await page.locator('.plot-mark[data-result=muse1]').count(), 0);
+      assert.equal(await page.locator('.open-model[data-result=muse1]').count(), 0);
       assert.equal(await page.locator('.plot-mark[data-result=muse4]').count(), 1);
       record[field] = original;
     }
-    await page.locator('#show-cloud').check();
-    assert.match(await page.locator('#cloud-note').innerText(), /No cloud results/);
+    assert(await page.locator('#show-cloud').isHidden());
+    assert(await page.locator('#cloud-note').isHidden());
     assert.equal(await page.locator('.plot-mark.tone-cloud').count(), 0);
     const suites = ['MMLU-Pro', 'GPQA', 'LiveCodeBench', 'IFEval'];
     const cloud = {slug: "example", reasoningEffort: "none", title: 'Example cloud', maker: 'Example provider', modelId: 'example',
@@ -165,6 +172,11 @@ async function test() {
       qualityV1: {score: 50, range: [30, 70], categories: Object.fromEntries(suites.map(k => [k, k]))},
       testSummary: {suites: Object.fromEntries(suites.map(k => [k, [30, 60]]))},
       timings: {8192: {firstTokenMs: 100, replyMs: 2000, promptTokens: 8192, decode: 134.21}}};
+    cloud.reasoningUsage = {requests:240, nonzero:0, total_tokens:0};
+    cloud.apiPricing = {source:'https://example.org/prices', checkedAt:'2026-12-25',
+      inputPerMillion:0.10, outputPerMillion:0.50, perThousand:{8192:0.9472, 32768:3.4048},
+      fireUsd:0.0764964, fireInput:90979, fireVisible:134797};
+    cloud.timings[32768] = {...cloud.timings[8192], promptTokens:32783};
     data.cloud = {models: [cloud]};
     await load();
     const toggle = page.locator('#show-cloud');
@@ -176,20 +188,45 @@ async function test() {
       const point = page.locator('.plot-mark.tone-cloud');
       assert.match(await point.getAttribute('aria-label'), /FIRE 2026-12-23 Speed 2026-12-24 UTC/);
       assert.equal(await page.locator('.speed-row.tone-cloud time').count(), 2);
+      assert((await point.getAttribute('aria-label')).includes('$0.95 per 1,000 replies'));
+      assert((await point.locator('.mark-tip').textContent()).includes('$0.10 in · $0.50 out per 1M tokens'));
+      const fee = page.locator('.speed-row.tone-cloud .api-fee');
+      assert((await fee.innerText()).includes('$0.95'));
+      assert((await page.locator('.open-model[data-result=muse1]').innerText()).includes('$0/token in API fees'));
+      await point.hover();
+      const bounds = await point.locator('.mark-tip').boundingBox();
+      assert(bounds.x >= 0 && bounds.x + bounds.width <= width);
       await point.press('Enter');
       assert.match(await page.locator('#cloud-timing').innerText(), /2026-12-24 at 19:00:00 UTC/);
+      const fees = page.locator('#score-dialog .api-costs');
+      assert.doesNotMatch(await page.locator('#score-dialog').innerText(), /subscription/i);
+      assert.equal(await fees.locator('a').getAttribute('href'), cloud.apiPricing.source);
+      for (const text of ['$0.0765 for the FIRE test', '90,979 input', '134,797 visible', '8,192 uncached',
+        cloud.apiPricing.checkedAt]) assert((await fees.innerText()).includes(text));
       assert.match(await page.locator('#score-total').innerText(), /120 of 240/);
       assert(await page.locator('#score-dialog .text-link').isHidden());
       await page.keyboard.press('Escape');
       assert(await page.locator('#install').isHidden());
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.locator('[name=length][value="32768"]').check();
+      assert((await fee.innerText()).includes('$3.40'));
+      await page.locator('[data-speed=cloud-example]').click();
+      const info = await page.locator('#speed-dialog .api-costs').innerText();
+      assert(info.includes('32,768 uncached') && info.includes('$3.40') && info.includes('$0.0765'));
+      await page.keyboard.press('Escape');
       await page.locator('[name=length][value="1024"]').check();
       assert.equal(await point.count(), 0);
+      assert.equal(await page.locator('.api-fee').count(), 0);
       assert.equal(await page.locator('.speed-row.tone-cloud').count(), 0);
       await page.locator('[name=length][value="8192"]').check();
       await toggle.uncheck();
       assert.equal(await point.count(), 0);
     }
+    delete cloud.apiPricing;
+    await load();
+    await toggle.check();
+    assert.equal(await page.locator('.api-fee').count(), 0);
+    assert.doesNotMatch(await page.locator('.plot-mark.tone-cloud').getAttribute('aria-label'), /API fees/);
     data.cloud.models = Array.from({length: 10}, (_, i) => ({...cloud, slug: "example-" + i, modelId: 'example-' + i, title: 'Example ' + i}));
     await load();
     await toggle.check();

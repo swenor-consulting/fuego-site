@@ -201,8 +201,8 @@ class OfficialResults(unittest.TestCase):
         self.assertEqual(catalog["inProgress"]["muse4"], b.profile("muse4"))
         public = json.loads(public_content("data/catalog.json", json.dumps(catalog)))
         self.assertNotIn("muse4", public["install"])
-        pick = next(p for p in public["tiers"][2]["picks"] if p["model"] == "muse")
-        self.assertEqual(set(pick), {"model", "result"})
+        self.assertNotIn("inProgress", public)
+        self.assertFalse(any(p["model"] == "muse" for p in public["tiers"][2]["picks"]))
         report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
         self.assertNotIn("muse4", report.get("concurrency_sweep", {}))
         for section in ("speed", "quality", "status"):
@@ -232,6 +232,35 @@ class OfficialResults(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid shared-use evidence"):
                 b.validate(broken)
 
+    def test_public_filters_group_results_independently_of_solo_and_effort(self):
+        for confirmed in (None, "decline", "capacity_exceeded"):
+            with self.subTest(confirmed=confirmed):
+                shared = {"8192": {"stop": "safety_limit"}}
+                if confirmed:
+                    shared["1024"] = {"stop": confirmed}
+                sweep = dict(measurements=shared, artifact="runs/test/concurrency_sweep.json")
+                self.report["concurrency_sweep"] = {"muse1": sweep}
+                self.report["variants"] = {"muse1-low": dict(profile="muse1", status="ready",
+                    speed={"model": "muse"}, concurrency_sweep=sweep)}
+                run = self.catalog["benchmarks"]["muse1"]
+                refs = [dict(url="runs/test/speed.json"), dict(url=sweep["artifact"])]
+                run.update(shared=shared, speedV1={size: {"score": 50} for size in shared}, references=refs)
+                self.catalog["variants"] = {"muse1-low": dict(run, profile="muse1")}
+                public = json.loads(public_content("data/catalog.json", json.dumps(self.catalog)))
+                report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
+                expected = {"1024": shared["1024"]} if confirmed else {}
+                for item in (public["benchmarks"]["muse1"], public["variants"]["muse1-low"]):
+                    self.assertEqual(item.get("shared", {}), expected)
+                    self.assertEqual(set(item.get("speedV1", {})), set(expected))
+                    self.assertEqual(item["references"], refs if confirmed else refs[:1])
+                    self.assertEqual(item["inputSizes"], run["inputSizes"])
+                self.assertEqual("muse1" in report["concurrency_sweep"], bool(confirmed))
+                variant = report["variants"]["muse1-low"]
+                self.assertEqual("concurrency_sweep" in variant, bool(confirmed))
+                if confirmed:
+                    for source in (report["concurrency_sweep"]["muse1"], variant["concurrency_sweep"]):
+                        self.assertEqual(source, dict(sweep, measurements=expected))
+
     def test_no_releases(self):
         self.report.pop("variants", None)
         self.report["status"] = dict.fromkeys(self.report["speed"], "tuning")
@@ -240,6 +269,11 @@ class OfficialResults(unittest.TestCase):
         public = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
         self.assertFalse(public["references"])
         self.assertFalse(public["speed"])
+        published = json.loads(public_content("data/catalog.json", json.dumps(catalog)))
+        self.assertEqual([t["count"] for t in published["tiers"]], [t["count"] for t in catalog["tiers"]])
+        self.assertFalse(any(t["picks"] for t in published["tiers"]))
+        self.assertFalse(published["models"])
+        self.assertNotIn("inProgress", published)
 
     def test_muse_streaming_and_eval_identity(self):
         # Exercise the parser with a test fixture only, never write it to the registry.
@@ -688,6 +722,9 @@ class EffortVariants(unittest.TestCase):
         self.assertNotIn("speedV1", run)
         published = json.loads(public_content("data/catalog.json", json.dumps(catalog)))
         self.assertIn("peer", published["install"])
+        self.assertEqual(set(published["models"]), {"muse"})
+        picks = [pick for tier in published["tiers"] for pick in tier["picks"]]
+        self.assertEqual([pick["result"] for pick in picks], [{"switch": "muse2"}])
         report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
         self.assertEqual(list(report["variants"]), ["muse2-low"])
         self.assertIn("muse", report["references"])
@@ -720,6 +757,58 @@ class EffortVariants(unittest.TestCase):
                        dict(nonzero=2, max_tokens=6, total_tokens=13)]:
             with patch.dict(self.evaluation["reasoning_usage"], change), self.assertRaises(ValueError):
                 b.effort.usage(self.evaluation, "low")
+
+
+class CloudPricing(unittest.TestCase):
+    def setUp(self):
+        self.haiku = "claude-haiku-5-5"
+        self.usage = dict(requests=240, reported=240, input_tokens=90979, output_tokens=134797,
+                          max_input_tokens=1599)
+        self.evaluation = dict(token_usage=self.usage, reasoning_usage=dict(
+            requests=240, reported=240, nonzero=0, total_tokens=0, max_tokens=0))
+
+    def test_standard_rates_by_exact_model(self):
+        rates = {
+            "claude-haiku-5-5": (.10, .50), "claude-sonnet-5-6": (2, 10),
+            "claude-opus-5-6": (4, 20), "claude-fable-5-2": (8, 40),
+            "gpt-6-luna": (.10, .50), "gpt-6.1-terra": (1, 5),
+            "gpt-6.2-sol": (2, 10), "gpt-6.3-astra": (8, 40),
+            "gemini-4-neon": (3, 15), "gemini-4-carbon": (4, 20),
+        }
+        for model, pair in rates.items():
+            with self.subTest(model=model):
+                price = cloud.api_pricing(model, self.evaluation)
+                self.assertEqual((price["inputPerMillion"], price["outputPerMillion"]), pair)
+                self.assertEqual(price["checkedAt"], "2026-12-25")
+                self.assertTrue(price["source"].startswith("https://"))
+        self.assertIsNone(cloud.api_pricing("claude-haiku-5-5-other", self.evaluation))
+
+    def test_fixed_reply_size_and_measured_fire_usage(self):
+        price = cloud.api_pricing(self.haiku, self.evaluation)
+        for size, cost in (("short", .1383), ("1024", .2304), ("8192", .9472), ("32768", 3.4048)):
+            self.assertAlmostEqual(price["perThousand"][size], cost)
+        self.assertAlmostEqual(price["fireUsd"], .0764964)
+        self.evaluation["reasoning_usage"].update(nonzero=2, total_tokens=1000, max_tokens=600)
+        thinking = cloud.api_pricing(self.haiku, self.evaluation)
+        self.assertAlmostEqual(thinking["fireUsd"], .0769964)
+        self.assertEqual(price["perThousand"], thinking["perThousand"])
+
+    def test_incomplete_usage_omits_only_fire_price(self):
+        for usage in (None, {}, dict(self.usage, reported=239), dict(self.usage, requests=241),
+                      dict(self.usage, output_tokens=True), dict(self.usage, input_tokens=-1),
+                      dict(self.usage, max_input_tokens=100), dict(self.usage, max_input_tokens=92000)):
+            with self.subTest(usage=usage):
+                price = cloud.api_pricing(self.haiku, dict(self.evaluation, token_usage=usage))
+                self.assertNotIn("fireUsd", price)
+                self.assertAlmostEqual(price["perThousand"]["1024"], .2304)
+
+    def test_fire_requires_one_known_pricing_tier(self):
+        for model, limit in ((self.haiku, 100000), ("gpt-6.3-astra", 272000)):
+            with self.subTest(model=model):
+                self.usage.update(input_tokens=400000, max_input_tokens=limit)
+                self.assertIn("fireUsd", cloud.api_pricing(model, self.evaluation))
+                self.usage["max_input_tokens"] += 1
+                self.assertNotIn("fireUsd", cloud.api_pricing(model, self.evaluation))
 
 
 class CloudReferences(unittest.TestCase):
@@ -769,6 +858,8 @@ class CloudReferences(unittest.TestCase):
         self.assertEqual(item["speedAt"], self.speed["measured_at"])
         self.assertEqual(item["qualityAt"], self.evaluation["measured_at"])
         self.assertEqual(item["timings"], {"8192": dict(firstTokenMs=200, replyMs=5300, decode=50, promptTokens=8192)})
+        self.assertAlmostEqual(item["apiPricing"]["perThousand"]["8192"], 37.888)
+        self.assertNotIn("fireUsd", item["apiPricing"])
         self.assertNotIn("private_text", str(snapshot))
         self.assertNotIn("launch", item)
 

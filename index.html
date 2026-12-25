@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=23">
-  <script src="app.js?v=26" defer></script>
+  <link rel="stylesheet" href="styles.css?v=24">
+  <script src="app.js?v=27" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -186,7 +186,6 @@
           <div class="chart-links">
             <a href="#fire"><img src="assets/flame.svg" width="16" height="19" alt=""> How is FIRE scored?</a>
             <a href="#method">How is speed scored?</a>
-            <a href="#progress" hidden>In development</a>
             <button id="compare-models" hidden>Compare side by side</button>
           </div>
         </section>
@@ -211,14 +210,7 @@
             <article><h3>Coding</h3><p>Does the code work on the first try?</p><a href="https://livecodebench.github.io/">LiveCodeBench</a></article>
             <article><h3>Instructions</h3><p>Does it follow every requirement in a request?</p><a href="https://huggingface.co/datasets/google/IFEval">IFEval</a></article>
           </div>
-          <p class="fire-note"><strong>Pending</strong> means the full set of results is still unverified. Short math and coding checks appear in model details and do not count toward the FIRE Score. <a href="#method">How we test</a></p>
-        </section>
-        <section id="progress" aria-labelledby="progress-title" hidden>
-          <div class="kicker">In development</div>
-          <h2 id="progress-title" tabindex="-1">What we're working on</h2>
-          <p>We publish results and setup instructions once each configuration passes our <a href="#method">release checks</a>.</p>
-          <ul></ul>
-          <p class="caption">Decision models are coming soon.</p>
+          <p class="fire-note">Short math and coding checks appear in model details and do not count toward the FIRE Score. <a href="#method">How we test</a></p>
         </section>
       </section>
       <section class="learn" aria-label="About Fuego">
@@ -237,6 +229,11 @@
             <p>We show a score only when the exact model version has completed the same four tests on that setup. The range shows how much the score might vary with a different set of questions. Small differences can be inconclusive.</p>
           </div>
           <div class="quality-method">
+            <h3>Estimated API fees</h3>
+            <p>In Reply time, turn on Show cloud models to compare the cost of 1,000 replies. We use the selected input size (1,024, 8,192 or 32,768 tokens, or 103 for Short) and 256 visible output tokens per reply. We apply standard US dollar rates without caching or batch discounts. Extra thinking tokens can raise the price.</p>
+            <p>Open a cloud result for the provider’s rates and the date we checked them. The separate FIRE estimate uses measured input, visible output and thinking tokens for all 240 questions. Local Sparks have no per-token API fee. Hardware and electricity still cost money.</p>
+          </div>
+          <div class="quality-method">
             <h3>Thinking levels</h3>
             <p>Some models spend extra time working through a question before answering. Off shows tests with thinking disabled. Other levels show the setting used for the whole test, even if a particular answer needed no extra tokens. Auto lets the model decide. On means the model offers a simple switch. The same level can work differently across providers.</p>
             <p>Compare levels shows one setup at a time. Lines join neighboring settings only when we can verify the same model version and setup. Each point needs its own quality and timing tests. The clock starts when you send the question. We count only the visible answer toward the 256 tokens.</p>
@@ -246,7 +243,7 @@
             <p>How quickly does one person get an answer, and how well does the setup keep up when several agents ask at once? We score both at the input size you select. Higher is better.</p>
             <p>For one person, the wait for the first text counts for 15% and writing speed for 30%. For a group, the best output adjusted for responsiveness counts for 35%, the average starting wait at that load for 10%, and effective agent capacity for 10%.</p>
             <p>Each wait earns 100 divided by (1 + seconds). One second earns 50 points. For writing and group output, we use 100 × rate / (rate + reference rate). We fixed the halfway marks at 50 tokens per second for one writer and 100 for the group, equivalent to two such writers. These benchmarks stay fixed as new models arrive.</p>
-            <p>We weight all five results before rounding to one decimal. Only confirmed tests appear on the Speed Score chart. If a test reaches its safety limit, you can still inspect the observed results under Reply time. That view compares a single 256-token reply.</p>
+            <p>We weight all five results before rounding to one decimal. A Speed Score requires all five measurements and a confirmed group test at the selected input size. Reply time compares completed single-user tests separately.</p>
           </div>
           <div class="quality-method">
             <h3>How many agents can work at once?</h3>
@@ -254,7 +251,7 @@
             <p>A reply earns full credit if it starts within 2 seconds for a 1K prompt, 5 seconds for 8K or 15 seconds for 32K, and writes at least 10 tokens per second. The wait includes time in line.</p>
             <p>Each reply earns partial credit as it slows down. Taking twice the target time to start earns half the wait credit. Writing at half the target speed earns half the writing credit. We multiply the two, so a reply that does both earns 25%.</p>
             <p>We multiply the average credit by the measured total to get adjusted output, and by the group size to get effective agents. For example, four agents averaging 75% credit count as three effective agents. The fastest adjusted output and the highest effective count can come from different groups.</p>
-            <p>Capacity starts at zero points for one effective agent or less. Each doubling earns 20 points up to 16 effective agents. Each doubling after that earns half the remaining points. A safety stop leaves the capacity score open.</p>
+            <p>Capacity starts at zero points for one effective agent or less. Each doubling earns 20 points up to 16 effective agents. Each doubling after that earns half the remaining points.</p>
             <p>Select a Speed Score or a reply time to see the measured groups. Agent capacity has no effect on FIRE.</p>
           </div>
           <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>

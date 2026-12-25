@@ -72,7 +72,7 @@ Use the [engine protocol](https://github.com/swenor-consulting/fuego/blob/main/b
 4. Use the highest usable throughput, breaking exact ties toward fewer agents. Take the arithmetic mean wait for first text at that same level. Independently select the highest effective agent count across all levels.
 5. For an effective count `n <= 1`, capacity earns zero. For `1 < n <= 16` it earns `20 * log2(n)`. Above 16 it earns `100 - 320 / n`. Use fractional counts directly. Missing evidence or a safety stop yields no capacity score.
 
-The importer preserves the raw peak in `bestUsers`. Each point records `meanWeight`, `usableTotal` and `effectiveAgents`. The separate `productiveV1` object records the wait budget, writing target, best adjusted output and its mean wait, highest effective capacity and its measured group size, and capacity score. A safety stop permits observations only.
+The importer preserves the raw peak in `bestUsers`. Each point records `meanWeight`, `usableTotal` and `effectiveAgents`. The separate `productiveV1` object records the wait budget, writing target, best adjusted output and its mean wait, highest effective capacity and its measured group size, and capacity score. Safety-limited observations stay internal.
 
 ### Speed Score inputs
 
@@ -91,7 +91,7 @@ These v1 weights and half-credit points are fixed for every model, topology, inp
 - Adjusted group output earns `100 * usable_tok_s / (usable_tok_s + 100)`.
 - Use the effective agent capacity curve above. Sum the five weighted scores at full precision, then round to one decimal.
 
-Publish `speedV1[size]` only with verified FIRE, fresh solo measurements and a matching confirmed group sweep for that setup and size. A confirmed decline or repeated capacity rejection qualifies. A safety stop leaves the observations and solo reply time available without a Speed Score. Never redistribute missing weights or borrow another size’s measurements. FIRE is independent of speed.
+Publish `speedV1[size]` only with verified FIRE, fresh solo measurements and a matching confirmed group sweep for that setup and size. A confirmed decline or repeated capacity rejection qualifies. After a safety stop, publish only the verified solo reply time for that size. Never redistribute missing weights or borrow another size’s measurements. FIRE is independent of speed.
 
 ## Thinking variants
 
@@ -139,3 +139,9 @@ A ready model needs both a complete pinned FIRE evaluation and at least one comp
 Natural endings qualify only when all three planned trials meet the same requirements. Omit unsupported sizes. If there is no qualifying size, use `status="tuning"` with the dated FIRE artifact and `eval_sha256`. The importer skips tuning entries entirely.
 
 Save other measurements separately in `bench/results/runs/cloud/<slug>/observations.json` with optional registry field `observations_sha256`. Use the same identity, settings and timestamp fields. Retain the actual visible output length and total elapsed time. Mark unknown reasoning usage as null. For streamed observations with reliable timing and more than one output token, use `1000 * (completion_tokens - 1) / (total_ms - ttft_ms)`. For buffered output set `delivery="buffered"` and omit both first-text time and writing rate. Never extrapolate a 256-token time or infer tokens from chunks.
+
+### Optional FIRE cost evidence
+
+For a cloud evaluation, include `token_usage` in the hashed eval artifact when the provider reported exact counts for every FIRE request. Set integer `requests` and `reported` to 240. Count all input tokens including client instructions and cache hits in `input_tokens`. Record the longest single input in `max_input_tokens` and the sum of visible output tokens in `output_tokens`. Keep thinking tokens exclusively in `reasoning_usage.total_tokens`. Exclude diagnostics, speed trials and retries. Never estimate missing counts.
+
+The site applies standard uncached rates to these totals. It omits the FIRE cost when counts are incomplete or inconsistent or a request exceeds the supported price tier. Prices do not affect eligibility or scores.

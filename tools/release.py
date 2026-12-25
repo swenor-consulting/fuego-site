@@ -45,6 +45,57 @@ def cloud_update(revision, existing):
         return existing, f"Cloud update rejected at {revision}: {error}"
 
 
+def confirmed_sizes(measurements):
+    return {size: result for size, result in measurements.items()
+            if result["stop"] in ("decline", "capacity_exceeded")}
+
+
+def keep_sweep(source):
+    """Keep the original evidence link and digest only if at least one size is confirmed."""
+    source["measurements"] = confirmed_sizes(source["measurements"])
+    return bool(source["measurements"])
+
+
+def filter_catalog(data):
+    data.pop("inProgress", None)
+    ready = set()
+    for section in ("benchmarks", "variants"):
+        if section not in data:
+            continue
+        data[section] = {key: run for key, run in data[section].items() if run["status"] == "ready"}
+        for key, run in data[section].items():
+            ready.add(run.get("profile", key))
+            shared = confirmed_sizes(run.pop("shared", {}))
+            if shared:
+                run["shared"] = shared
+            else:
+                run["references"] = [ref for ref in run["references"]
+                                     if not ref["url"].endswith("/concurrency_sweep.json")]
+            scores = {size: score for size, score in run.pop("speedV1", {}).items() if size in shared}
+            if scores:
+                run["speedV1"] = scores
+
+    launches, published, models = set(), set(), set()
+    for tier in data["tiers"]:
+        picks = []
+        for pick in tier["picks"]:
+            launches.add(pick["launch"])
+            result = pick["result"]
+            if isinstance(result, dict):
+                pick["result"] = {link: key for link, key in result.items() if key in ready}
+                if not pick["result"]:
+                    continue
+            elif result not in ready:
+                continue
+            picks.append(pick)
+            published.add(pick["launch"])
+            models.add(pick["model"])
+        tier["picks"] = picks
+    for key in launches - published:
+        del data["install"][key]
+    data["models"] = {key: model for key, model in data["models"].items() if key in models}
+
+
 def public_content(path, content):
     """Only distribute evidence and installation instructions for released setups."""
     if path == "benchmarks/v1.json":
@@ -53,33 +104,19 @@ def public_content(path, content):
         for section in ("status", "speed", "quality"):
             data[section] = {k: v for k, v in data.get(section, {}).items() if k in ready}
         if "concurrency_sweep" in data:
-            data["concurrency_sweep"] = {k: v for k, v in data["concurrency_sweep"].items() if k in ready}
+            data["concurrency_sweep"] = {k: v for k, v in data["concurrency_sweep"].items()
+                                         if k in ready and keep_sweep(v)}
         models = {run["model"] for run in data["speed"].values()}
         if "variants" in data:
             data["variants"] = {k: v for k, v in data["variants"].items() if v["status"] == "ready"}
-            models.update(v["speed"]["model"] for v in data["variants"].values())
+            for variant in data["variants"].values():
+                models.add(variant["speed"]["model"])
+                if "concurrency_sweep" in variant and not keep_sweep(variant["concurrency_sweep"]):
+                    del variant["concurrency_sweep"]
         data["references"] = {k: v for k, v in data.get("references", {}).items() if k in models}
     elif path == "data/catalog.json":
         data = json.loads(content)
-        launches, published, models = set(), set(), set()
-        ready = set(data["benchmarks"]) | {run["profile"] for run in data.get("variants", {}).values()}
-        for tier in data["tiers"]:
-            for pick in tier["picks"]:
-                launches.add(pick["launch"])
-                result = pick["result"]
-                keys = [result] if isinstance(result, str) else result.values()
-                if any(k in ready for k in keys):
-                    published.add(pick["launch"])
-                    models.add(pick["model"])
-                else:
-                    keep = ("model", "result")
-                    for field in set(pick) - set(keep):
-                        del pick[field]
-        for key in launches - published:
-            del data["install"][key]
-        for key, model in data["models"].items():
-            if key not in models:
-                data["models"][key] = {k: model[k] for k in ("title", "type", "work") if k in model}
+        filter_catalog(data)
     else:
         return content
     return (json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()

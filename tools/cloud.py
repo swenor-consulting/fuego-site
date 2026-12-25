@@ -12,12 +12,58 @@ from benchmarks import (CONTEXT_SIZES, GRADER_REVISION,
 
 REGISTRY = "bench/results/cloud_v1.json"
 # The pinned short Rust request uses 103 input tokens on the released Muse setups.
-INPUT_TARGETS = {size: int(size) for size in CONTEXT_SIZES} | {"short": 103}
+INPUT_TARGETS = {size: int(size) for size in sorted(CONTEXT_SIZES, key=int)} | {"short": 103}
 MODELS = {
     "OpenAI": {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"},
     "Anthropic": {"claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"},
     "Google": {"gemini-4-neon", "gemini-4-carbon"},
 }
+
+
+# Standard uncached USD per million input and output tokens, and the longest
+# input for which we apply this rate. Pricing never changes chart eligibility.
+ANTHROPIC = "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing"
+OPENAI = "https://developers.openai.com/api/docs/pricing"
+GOOGLE = "https://aistudio.google.com/docs/pricing#"
+RATES = {
+    "claude-haiku-5-5": (0.10, 0.50, 100_000, ANTHROPIC),
+    "claude-sonnet-5-6": (2, 10, 1_000_000, ANTHROPIC),
+    "claude-opus-5-6": (4, 20, 1_000_000, ANTHROPIC),
+    "claude-fable-5-2": (8, 40, 1_000_000, ANTHROPIC),
+    "gpt-6-luna": (0.10, 0.50, 272_000, OPENAI),
+    "gpt-6.1-terra": (1, 5, 272_000, OPENAI),
+    "gpt-6.2-sol": (2, 10, 272_000, OPENAI),
+    "gpt-6.3-astra": (8, 40, 272_000, OPENAI),
+    "gemini-4-neon": (3, 15, 1_000_000, GOOGLE + "gemini-4-neon"),
+    "gemini-4-carbon": (4, 20, 1_000_000, GOOGLE + "gemini-4-carbon"),
+}
+
+
+def api_pricing(model, evaluation):
+    if model not in RATES:
+        return None
+    incoming, outgoing, limit, source = RATES[model]
+
+    def cost(inputs, outputs, copies=1):
+        # Keep rates in cents during multiplication, round only for display.
+        return (inputs * round(incoming * 100) + outputs * round(outgoing * 100)) * copies / 100_000_000
+
+    price = {"inputPerMillion": incoming, "outputPerMillion": outgoing,
+             "source": source, "checkedAt": "2026-12-25",
+             "perThousand": {size: cost(tokens, 256, 1000) for size, tokens in INPUT_TARGETS.items()
+                             if tokens <= limit}}
+    # Aggregates alone cannot price a run that crosses a provider's rate tier.
+    usage = evaluation.get("token_usage")
+    fields = ("requests", "reported", "input_tokens", "output_tokens", "max_input_tokens")
+    if (isinstance(usage, dict) and all(type(usage.get(k)) is int and usage[k] > 0 for k in fields)
+            and usage["requests"] == usage["reported"] == 240
+            and usage["max_input_tokens"] <= limit
+            and usage["max_input_tokens"] + 239 <= usage["input_tokens"] <= 240 * usage["max_input_tokens"]
+            and usage["output_tokens"] <= 180 * 512 + 60 * 768):  # FIRE v1 visible output budgets
+        inputs, visible = usage["input_tokens"], usage["output_tokens"]
+        thinking = evaluation["reasoning_usage"]["total_tokens"]
+        price.update(fireUsd=cost(inputs, visible + thinking), fireInput=inputs, fireVisible=visible)
+    return price
 
 
 def timestamp(value):
@@ -96,7 +142,7 @@ def reference(slug, entry, revision, protocol, harness):
             "version": next(iter(versions), None), "measuredAt": entry["measured_at"],
             "qualityAt": evaluation["measured_at"], "speedAt": speed["measured_at"],
             "qualityV1": fire_score(scores), "testSummary": test_summary(evaluation),
-            "timings": timings(speed, level),
+            "timings": timings(speed, level), "apiPricing": api_pricing(model, evaluation),
             "references": [{"label": "Quality run", "url": repo + revision + "/" + folder + "eval.json"},
                            {"label": "Speed run", "url": repo + revision + "/" + folder + "speed.json"},
                            {"label": "FIRE protocol", "url": repo + effort.MANIFEST_REVISION + "/" + effort.path(level)}]}
