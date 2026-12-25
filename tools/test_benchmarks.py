@@ -244,7 +244,8 @@ class OfficialResults(unittest.TestCase):
             self.assertNotIn("speedV1", run)
             self.assertEqual(run["hashes"]["speed"], self.report["speed"][key]["source"]["sha256"])
             self.assertEqual(run["hashes"]["eval"], self.report["quality"][key]["source"]["sha256"])
-            self.assertEqual(run["hashes"]["protocol"], b.PROTOCOL_SHA256)
+            self.assertEqual(run["hashes"]["protocol"], self.report["quality"][key]["index_v1"]["protocol_sha256"])
+            self.assertEqual(b.effort.version("none", run["hashes"]["protocol"]), run["qualityV1"].get("version", "1"))
             self.assertEqual(run.get("sharedAt"), src["measured_at"] if run.get("teamV2") else None)
             self.assertEqual(run["hashes"].get("shared"), src["sha256"] if run.get("teamV2") else None)
             for size in run["inputSizes"]:
@@ -793,6 +794,60 @@ class EffortVariants(unittest.TestCase):
             b.validate(self.report)
             b.verify_artifacts(self.report, self.build)
             return b.compile_catalog(self.report, self.catalog, self.build)
+
+    def test_v11_requires_verified_telemetry_and_separate_grader(self):
+        protocol = json.dumps(dict(json.loads(self.protocol), version="1.1")).encode()
+        digest = hashlib.sha256(protocol).hexdigest()
+        self.files[b.effort.path("low", "1.1")] = protocol
+        self.evaluation["index_v1"]["protocol_sha256"] = digest
+        self.evaluation.update(protocol_sha256=digest, truncated_count=dict.fromkeys(self.ids, 2),
+            token_usage=dict(requests=240, reported=240, input_tokens=42000,
+                             output_tokens=500000, max_input_tokens=900))
+        self.variant["quality"]["index_v1"]["protocol_sha256"] = digest
+        def load():
+            source = self.variant["quality"]["source"]
+            raw = json.dumps(self.evaluation).encode()
+            source["sha256"] = hashlib.sha256(raw).hexdigest()
+            self.files[source["artifact"]] = raw
+            with patch.dict(b.effort.V11_DIGESTS, low=digest), patch.object(
+                    b.effort, "V11_HARNESS_SHA256", hashlib.sha256(self.grader).hexdigest()):
+                return self.load()["variants"]["muse2-low"]
+        run = load()
+        self.assertEqual(run["qualityV1"]["version"], "1.1")
+        self.assertEqual(run["truncatedCount"], dict.fromkeys(self.ids, 2))
+        refs = {r["label"]:r["url"] for r in run["references"]}
+        self.assertIn(b.effort.V11_REVISION, refs["FIRE grader"])
+        self.assertTrue(refs["Quality protocol"].endswith("quality_v1_1_protocol_low.json"))
+        with patch.dict(self.variant["quality"]["truncated_count"], gpqa=5), self.assertRaisesRegex(
+                ValueError, "truncated_count"):
+            load()
+        for change in (dict(protocol_sha256=self.digest), dict(reasoning_effort="none"),
+                       dict(truncated_count=None), dict(token_usage=None), dict(reasoning_usage=None)):
+            with patch.dict(self.evaluation, change), self.assertRaises(ValueError):
+                load()
+        for field, change in (("truncated_count", dict(gpqa=61)), ("truncated_count", dict(gpqa=True)),
+                              ("truncated_count", dict(extra=0)), ("token_usage", dict(reported=239)),
+                              ("token_usage", dict(output_tokens=240*16384+1))):
+            with patch.dict(self.evaluation[field], change), self.assertRaises(ValueError):
+                load()
+        self.files[b.effort.path("low", "1.1")] += b" "
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            load()
+
+    def test_v11_off_combined_limit_and_effort_pins(self):
+        for level, digest in b.effort.V11_DIGESTS.items():
+            self.assertEqual(b.effort.version(level, digest), "1.1")
+            self.assertEqual(b.effort.version(level, b.effort.DIGESTS[level]), "1")
+            self.assertIsNone(b.effort.version("low" if level == "none" else "none", digest))
+        digest = b.effort.V11_DIGESTS["none"]
+        self.evaluation["index_v1"]["protocol_sha256"] = digest
+        self.evaluation.update(protocol_sha256=digest, reasoning_effort="none",
+            truncated_count=dict.fromkeys(self.ids, 0), token_usage=dict(requests=240, reported=240,
+            input_tokens=24000, output_tokens=4096*240, max_input_tokens=100))
+        b.eval_log(json.dumps(self.evaluation).encode())
+        self.evaluation["token_usage"]["output_tokens"] += 1
+        with self.assertRaisesRegex(ValueError, "token totals"):
+            b.eval_log(json.dumps(self.evaluation).encode())
 
     def test_independent_profile_with_zero_observed_thinking(self):
         catalog = self.load()

@@ -75,6 +75,8 @@ async function test() {
     assert.equal(await at('.plot-mark.tone-cloud').count(),defaults.length);
     assert.equal(await at('[name=sparks][value="8"]').isDisabled(),!data.tiers.find(t=>t.count===8).picks.length);
     assert.doesNotMatch(await at('body').innerText(),/pending|subscription|undefined|NaN/i);
+    assert.match(await at('#title').textContent(), /All Sparks\. Only Sparks\./);
+    assert.match(await at('.spark-focus').textContent(), /exclusively on NVIDIA DGX Spark/);
     assert.equal(await at('.principles h2').count(),3);
     await click('.principles a[href="#proof-table"]');
     await at('#proof-table[open]').waitFor();
@@ -120,9 +122,12 @@ async function test() {
     await check('length',32768);
     await check('view','team');
     assert.equal(await at('.tone-cloud.plot-mark').count(),0);
-    assert.equal(await at('#quality-limits').isVisible(),false);
+    const mixedTeam = size => new Set(local.filter(([,run]) => run.teamV2?.[size])
+      .map(([,run]) => run.qualityV1.version || '1')).size > 1;
+    assert.equal(await at('#quality-limits').isVisible(),mixedTeam(await at('[name=length]:checked').inputValue()));
     for (const size of [1024,8192]) {
       await check('length',size);
+      assert.equal(await at('#quality-limits').isVisible(),mixedTeam(size));
       for (const [key,run] of local) {
         const group = run.teamV2?.[size];
         assert.equal(await at(mark(key)).count(),group ? 1 : 0);
@@ -165,6 +170,10 @@ async function test() {
     const four = data.benchmarks.muse4;
     data.benchmarks['deep4-switch'] = {...structuredClone(four),model:'deep'};
     data.variants = { 'muse4-high': {...structuredClone(four),profile:'muse4',reasoningEffort:'high',isDefault:false} };
+    for (const run of [data.benchmarks['deep4-switch'], data.variants['muse4-high']]) {
+      run.qualityV1.version = '1.1';
+      run.truncatedCount = {gpqa:0,mmlu_pro:1,livecodebench:2,ifeval:3};
+    }
     const unverified = structuredClone(data.cloud.models[0]);
     unverified.slug = 'incomplete';
     unverified.modelId = 'incomplete';
@@ -177,6 +186,14 @@ async function test() {
     await click('[data-pick="deep4-switch"]');
     assert.match(await at('#recommend-title').innerText(),/DeepSeek/);
     assert.match(await at('#recommendation pre').innerText(),/deepseek/);
+    assert.match(await at('#quality-limits').innerText(), /different reply limits and grading rules/);
+    await click('[data-recommend-proof=quality]');
+    const quality = await at('.proof-quality').innerText();
+    assert.match(quality,/FIRE v1\.1/);
+    assert.match(quality,/4,096 tokens/);
+    assert.match(quality,/6 of 240/);
+    assert.match(quality,/LiveCodeBench · 2 cut off/);
+    await close();
     await page.reload();
     await at('#recommend-title').waitFor();
     assert.match(await at('#recommend-title').innerText(),/DeepSeek/);
@@ -186,6 +203,9 @@ async function test() {
     await click('#options-button');
     await check('effort','high');
     await click(mark('muse4-high'));
+    await click('[data-recommend-proof=quality]');
+    assert.match(await at('.proof-quality').innerText(),/16,384 tokens per answer, including thinking/);
+    await close();
     await click('[data-recommend-setup]');
     await click('#install-tab-1');
     assert.match(await at('#install').innerText(),/reasoning_effort.*high/);

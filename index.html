@@ -3,35 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fuego | Local AI for NVIDIA DGX Spark</title>
-  <meta name="description" content="Pick your NVIDIA DGX Sparks and model. Get the settings we’d run, compare real reply times and check the evidence behind every score.">
+  <title>Fuego | Local AI built exclusively for NVIDIA DGX Spark</title>
+  <meta name="description" content="Fuego runs exclusively on NVIDIA DGX Spark. Pick your Spark count and model, compare real results and get our best tested settings in one command.">
   <meta name="theme-color" content="#0a0a0b">
   <link rel="canonical" href="https://enfuego.dev/">
   <meta property="og:url" content="https://enfuego.dev/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Fuego">
-  <meta property="og:title" content="Fuego | Local AI for NVIDIA DGX Spark">
-  <meta property="og:description" content="Compare measured speed and quality, find a model for your Sparks and get setup instructions.">
+  <meta property="og:title" content="Fuego | Local AI built exclusively for NVIDIA DGX Spark">
+  <meta property="og:description" content="Fuego runs exclusively on NVIDIA DGX Spark. Pick your Spark count and model, compare real results and get our best tested settings in one command.">
   <meta property="og:image" content="https://enfuego.dev/assets/fuego-social.jpg">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Fuego, local AI for NVIDIA DGX Spark, beside a glowing orange flame.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Fuego | Local AI for NVIDIA DGX Spark">
-  <meta name="twitter:description" content="Compare measured speed and quality, find a model for your Sparks and get setup instructions.">
+  <meta name="twitter:title" content="Fuego | Local AI built exclusively for NVIDIA DGX Spark">
+  <meta name="twitter:description" content="Fuego runs exclusively on NVIDIA DGX Spark. Pick your Spark count and model, compare real results and get our best tested settings in one command.">
   <meta name="twitter:image" content="https://enfuego.dev/assets/fuego-social.png">
   <meta name="twitter:image:alt" content="Fuego, local AI for NVIDIA DGX Spark, beside a glowing orange flame.">
   <link rel="icon" href="assets/flame.svg" type="image/svg+xml">
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=26">
+  <link rel="stylesheet" href="styles.css?v=27">
   <link rel="stylesheet" href="proof.css?v=1">
   <link rel="stylesheet" href="recommendation.css?v=1">
-  <script src="proof.js?v=2" defer></script>
+  <script src="proof.js?v=3" defer></script>
   <script src="recommendation.js?v=1" defer></script>
-  <script src="app.js?v=30" defer></script>
+  <script src="app.js?v=31" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -84,8 +84,9 @@
     <div class="wrap">
       <section class="hero" aria-labelledby="title">
         <div class="intro">
-          <div class="kicker">Local AI for NVIDIA DGX Spark</div>
-          <h1 id="title">You can’t tame <span>the Fuego.</span></h1>
+          <div class="kicker">You can’t tame the Fuego.</div>
+          <h1 id="title">All Sparks. <span>Only Sparks.</span></h1>
+          <p class="spark-focus">Fuego runs exclusively on NVIDIA DGX Spark. That focus lets us tune each model for the GB10 chip, its unified memory and the way Sparks share work across a cluster.</p>
           <div class="principles">
             <div>
               <h2><svg class="icon" aria-hidden="true"><use href="#spark"/></svg>The setup we’d run</h2>
@@ -228,9 +229,10 @@
         <details id="method">
           <summary>How we test</summary>
           <div class="quality-method">
-            <h3>Quality Score · FIRE v1</h3>
+            <h3>Quality Score · FIRE</h3>
             <p>Every model gets the same 240 questions. Knowledge, reasoning, coding and following instructions each count for 25%. We average the four percentages. One more correct answer changes the score by about 0.4 points. Small differences can come down to the questions we picked.</p>
             <p><strong>Reply limits affected quality scores.</strong> In FIRE v1, local models had up to 512 tokens per answer or 768 for coding. Cloud clients didn’t enforce those limits. Some local answers were cut off, which can lower a score even when the model was on the right track.</p>
+            <p id="fire-update" hidden><strong>FIRE v1.1</strong> gives local models up to 4,096 tokens per answer with thinking off or 16,384 total tokens with thinking on. It also uses stricter rules to identify the final answer on multiple-choice questions. Open a quality score to see how many answers were cut off in each test. Compare quality scores within the same version.</p>
             <p>Open a score for the test breakdown and file checksums. The <a href="data/catalog.json">public results</a> include local and cloud measurements. The <a href="benchmarks/v1.json">Spark test records</a> include individual timing trials. Original run files and test scripts require access to the Fuego repository.</p>
             <h3>Solo Speed Score</h3>
             <p>We time three fresh requests from the moment you send the prompt until the whole answer arrives. For each, we divide the number of visible tokens by the elapsed seconds. The middle of those three rates is R. The score is 100 × R / (R + 50). At 50 tokens per second you earn 50 points. At 100 you earn 66.7.</p>

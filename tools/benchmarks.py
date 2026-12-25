@@ -270,6 +270,25 @@ def eval_payload(raw):
     return json.loads(lines[0] if lines else raw)
 
 
+def check_v11_telemetry(data, level):
+    usage = effort.usage(data, level)
+    tokens = data.get("token_usage")
+    fields = {"requests", "reported", "input_tokens", "output_tokens", "max_input_tokens"}
+    require(isinstance(tokens, dict) and set(tokens) == fields and
+            all(type(n) is int and n >= 0 for n in tokens.values()) and
+            tokens["requests"] == tokens["reported"] == 240,
+            "Need measured token usage for all 240 FIRE questions")
+    limit = 4096 if level == "none" else 16384
+    peak = tokens["max_input_tokens"]
+    require(peak > 0 and peak + 239 <= tokens["input_tokens"] <= peak * 240 and
+            usage["max_tokens"] <= limit and tokens["output_tokens"] + usage["total_tokens"] <= 240 * limit,
+            "Inconsistent FIRE v1.1 token totals")
+    cutoffs = data.get("truncated_count")
+    require(isinstance(cutoffs, dict) and set(cutoffs) == set(QUALITY_V1) and
+            all(type(n) is int and 0 <= n <= PROTOCOL_TOTALS[k] for k, n in cutoffs.items()),
+            "Need FIRE v1.1 truncation counts for each suite")
+
+
 def eval_log(raw, revision=None):
     data = eval_payload(raw)
     mode = data["mode"]
@@ -293,6 +312,14 @@ def eval_log(raw, revision=None):
     if "index_v1" in data:
         validate_index(data["index_v1"])
         result["index_v1"] = data["index_v1"]
+        digest = data["index_v1"]["protocol_sha256"]
+        if digest in effort.V11_DIGESTS.values():
+            level = data.get("reasoning_effort")
+            require(effort.version(level, digest) == "1.1" and data.get("protocol_sha256") == digest,
+                    "Mismatched FIRE v1.1 effort or protocol")
+            check_v11_telemetry(data, level)
+            for field in ("reasoning_effort", "reasoning_usage", "token_usage", "truncated_count"):
+                result[field] = data[field]
     if "exact_match_ar" in data:
         require(type(data["exact_match_ar"]) is bool, "Expected a parity boolean")
         result["exact_match_ar"] = data["exact_match_ar"]
@@ -441,6 +468,11 @@ def validate(report):
                 require(run["source"]["artifact"].startswith(f"bench/results/runs/{key}/"), "Wrong profile artifact")
             if section == "quality":
                 validate_evidence(run["source"], {"engine-report", "eval"})
+                if fields & {"token_usage", "truncated_count"}:
+                    require(effort.version(level, run.get("index_v1", {}).get("protocol_sha256")) == "1.1",
+                            "Unexpected FIRE v1.1 telemetry")
+                    check_v11_telemetry(run, level)
+                    fields -= {"token_usage", "truncated_count"}
                 if "reasoning_usage" in fields:
                     effort.usage(run, level)
                     fields.remove("reasoning_usage")
@@ -527,7 +559,10 @@ def check_ready(key, speed, quality, model, level="none"):
         check(record["source"].get("artifact") == path, f"expected {path}")
     check(revision and revision == quality["source"].get("revision"), "speed and quality builds differ")
     index = quality.get("index_v1", {})
-    check(index.get("protocol_sha256") == effort.DIGESTS[level], "missing or unreviewed FIRE v1 protocol")
+    release = effort.version(level, index.get("protocol_sha256"))
+    check(release, "missing or unreviewed FIRE v1 protocol")
+    if release == "1.1":
+        check_v11_telemetry(quality, level)
     check(index.get("quantization") == model["quantization"], "recipe and evaluated precision differ")
     for name, total in {**PROTOCOL_TOTALS, "gsm8k": 40, "humaneval": 20}.items():
         check(name in quality["scores"] and quality["scores"][name][1] == total, f"need {total} {name} results")
@@ -786,6 +821,7 @@ def verify_artifacts(report, revision):
         physical, level = ids[key]
         return report["status"].get(key) == "ready" and not (
             RUNS[physical][0] == "muse" and level == "none" and
+            report["quality"][key].get("index_v1", {}).get("protocol_sha256") == PROTOCOL_SHA256 and
             report["speed"][key]["source"]["revision"] in LEGACY_OFF_BUILDS)
 
     def read(path, commit):
@@ -811,7 +847,8 @@ def verify_artifacts(report, revision):
                 payload = json.loads(raw) if source["kind"] == "sse" else eval_payload(raw)
                 require(payload.get("engine_revision", source["revision"]) == source["revision"],
                         f"{key}: incorrect tested engine revision")
-                require(payload.get("protocol_sha256", effort.DIGESTS[level]) == effort.DIGESTS[level],
+                digest = report["quality"][key].get("index_v1", {}).get("protocol_sha256")
+                require(effort.version(level, digest) and payload.get("protocol_sha256", digest) == digest,
                         f"{key}: wrong artifact protocol")
             if source["kind"] == "engine-report":
                 speed, quality = readme_records(raw, source["revision"])
@@ -841,12 +878,15 @@ def verify_artifacts(report, revision):
                             run.update(reasoning_effort=level, reasoning_usage=usage)
                         else:
                             require("reasoning_usage" not in run, "Unverified reasoning usage")
+                    for field in ("reasoning_effort", "reasoning_usage", "token_usage", "truncated_count"):
+                        if field in expected:
+                            run.setdefault(field, expected[field])
                     require(run.get("exact_match_ar") == expected.get("exact_match_ar"), "Unverified parity")
                     require(run.get("index_v1") == expected.get("index_v1"), "Unverified variant metadata")
                     if "index_v1" in run:
                         digest = run["index_v1"]["protocol_sha256"]
                         protocol = effort.manifest(read, revision, level, digest)
-                        harness = read("scripts/eval_broad.py", GRADER_REVISION)
+                        harness = read("scripts/eval_broad.py", grader_revision(level, digest))
                         verify_fire_inputs(protocol, eval_payload(raw), harness)
             for field, value in expected.items():
                 if field != "source":
@@ -891,10 +931,15 @@ def test_summary(quality):
     return {"passed": passed, "total": total, "percent": f"{100 * passed / total:.1f}", "suites": suites}
 
 
+def grader_revision(level, digest):
+    return effort.V11_REVISION if effort.version(level, digest) == "1.1" else GRADER_REVISION
+
+
 def quality_index(quality, speed, level="none"):
     """Score only matching, complete releases. Diagnostics never affect the index."""
     metadata = quality.get("index_v1")
-    if not metadata or metadata["protocol_sha256"] != effort.DIGESTS[level]:
+    release = metadata and effort.version(level, metadata["protocol_sha256"])
+    if not release:
         return None
     if (quality.get("exact_match_ar") is not True or speed["source"]["kind"] != "sse"
             or not quality["source"].get("revision")
@@ -904,7 +949,8 @@ def quality_index(quality, speed, level="none"):
     if any(k not in results or results[k][1] != PROTOCOL_TOTALS.get(k) for k in QUALITY_V1):
         return None
 
-    return {**fire_score(results), "quantization": metadata["quantization"],
+    return {**fire_score(results), **({"version": release} if release == "1.1" else {}),
+            "quantization": metadata["quantization"],
             "weightsRevision": metadata["weights_revision"], "engineRevision": quality["source"]["revision"]}
 
 
@@ -1029,8 +1075,12 @@ def compile_catalog(report, catalog, revision=None):
                     results[key].setdefault("teamV2", {})[size] = score
                     results[key]["hashes"]["shared"] = shared["sha256"]
                     results[key]["sharedAt"] = shared["measured_at"]
-            links.append({"label": "FIRE grader", "url": repo + GRADER_REVISION + "/scripts/eval_broad.py"})
-            links.append({"label": "Quality protocol", "url": repo + revision + "/" + effort.path(level)})
+            release = index.get("version", "1")
+            if release == "1.1":
+                results[key]["truncatedCount"] = quality["truncated_count"]
+            grader = grader_revision(level, quality["index_v1"]["protocol_sha256"])
+            links.append({"label": "FIRE grader", "url": repo + grader + "/scripts/eval_broad.py"})
+            links.append({"label": "Quality protocol", "url": repo + revision + "/" + effort.path(level, release)})
     catalog["inProgress"] = {key: profile(key) for key in RUNS
                              if report.get("status", {}).get(key) == "tuning"}
     catalog["benchmarks"] = {k: r for k, r in results.items() if k in RUNS}
@@ -1106,23 +1156,28 @@ def candidate(key, revision, speed_raw, eval_raw):
     require(revision and re.fullmatch("[0-9a-f]{40}", revision), "Supply the tested binary commit")
     report = json.loads(REPORT.read_text())
     catalog = json.loads(CATALOG.read_text())
+    artifact = eval_payload(eval_raw)
+    digest = artifact["index_v1"]["protocol_sha256"]
+    require(json.loads(speed_raw).get("protocol_sha256", digest) == digest, "Wrong speed protocol")
     for section, name, (actual, record) in (
-            ("speed", "speed", speed_json(speed_raw, revision, ready=True)),
+            ("speed", "speed", speed_json(speed_raw, revision, ready=True,
+                                          telemetry=effort.version("none", digest) == "1.1")),
             ("quality", "eval", eval_log(eval_raw, revision))):
         require(actual == key, f"{key}: {name}.json belongs to {actual}")
         record["source"]["artifact"] = f"bench/results/runs/{key}/{name}.json"
         report[section][key] = record
     report.get("concurrency_sweep", {}).pop(key, None)
     report["status"][key] = "ready"
-    artifact = eval_payload(eval_raw)
     check_eval_identity(key, artifact)
     effort.check_level(artifact, "none", required=False)
     if "reasoning_usage" in artifact:
         effort.usage(artifact, "none")
     compile_catalog(report, catalog, revision)
-    protocol = engine_file(PROTOCOL_PATH, GRADER_REVISION)
-    require(hashlib.sha256(protocol).hexdigest() == PROTOCOL_SHA256, "Incorrect pinned protocol")
-    verify_fire_inputs(json.loads(protocol), artifact, engine_file("scripts/eval_broad.py", GRADER_REVISION))
+    grader = grader_revision("none", digest)
+    protocol = effort.manifest(engine_file, grader, "none", digest)
+    verify_fire_inputs(protocol, artifact, engine_file("scripts/eval_broad.py", grader))
+    for field in ("truncated_count", "token_usage", "reasoning_usage", "reasoning_effort"):
+        report["quality"][key].pop(field, None)
     # The registry stores only summary measurements. Reconstruct timings from the artifacts on pull.
     speed = report["speed"][key]
     for field in ("rust_request", "context_sweep"):

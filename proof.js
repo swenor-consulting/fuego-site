@@ -1,5 +1,9 @@
 'use strict';
 
+// Earlier records predate the explicit version field.
+const fireVersion = run => run.qualityV1.version === '1.1' ? 'FIRE v1.1' : 'FIRE v1';
+const fireDifference = 'FIRE v1 and v1.1 use different reply limits and grading rules.';
+
 // Compare only measurements at the selected input size, keeping each setup's own effort.
 function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
   const {run, model, setup, cloud} = row;
@@ -26,7 +30,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
     const fresh = local.inputSizes ? local.inputSizes[size]?.fresh : local;
     if (!fresh || ![fresh.soloScore, fresh.effectiveTps, local.qualityV1?.score].every(Number.isFinite) ||
         (fresh.promptTokens != null && Math.abs(fresh.promptTokens - Number(size)) > 32)) return '';
-    const heading = item => `<b>${escapeHTML(item.model.title)}</b><small>${escapeHTML(item.setup)}</small>`;
+    const heading = item => `<b>${escapeHTML(item.model.title)}</b><small>${escapeHTML(item.setup)} · ${fireVersion(item.run)}</small>`;
     const rows = [
       ['Quality', run.qualityV1.score.toFixed(1), local.qualityV1.score.toFixed(1)],
       ['Solo Speed', run.soloScore.toFixed(1), fresh.soloScore.toFixed(1)],
@@ -35,6 +39,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
     if (Number.isFinite(estimate)) rows.push(['Est. API fees', usd(estimate), '$0.00']);
     return `<div class="proof-compare">
       ${table('Compared with your Spark setup', [contextLabel(+size) + ' input', heading(row), heading(selectedLocal)], rows)}
+      ${fireVersion(run) !== fireVersion(local) ? `<p><b>${fireDifference}</b> Compare quality scores within the same version.</p>` : ''}
       ${Number.isFinite(estimate) ? '<p>Fees cover 1,000 uncached replies of 256 visible tokens each. Extra thinking tokens, hardware and electricity are separate.</p>' : ''}
     </div>`;
   }
@@ -44,11 +49,15 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
     const usage = run.reasoningUsage;
     const skills = Object.entries(run.qualityV1.categories);
     const correct = skills.reduce((sum, [name]) => sum + suites[name][0], 0);
-    return `<section class="proof-quality"><h4>Quality · FIRE v1</h4>
+    const ids = {'MMLU-Pro':'mmlu_pro', GPQA:'gpqa', IFEval:'ifeval', LiveCodeBench:'livecodebench'};
+    const cutoffs = run.qualityV1.version === '1.1' && run.truncatedCount;
+    const limit = row.effort === 'none' ? '4,096 tokens per answer' : '16,384 tokens per answer, including thinking';
+    return `<section class="proof-quality"><h4>Quality · ${fireVersion(run)}</h4>
       <p><b>${correct} of 240 correct.</b> Each skill counts for 25% of the score. One question changes the score by about 0.4 points.</p>
+      ${cutoffs ? `<p>The limit was ${limit}. <b>Answers cut off at the limit · ${Object.values(cutoffs).reduce((a,b) => a+b,0)} of 240</b></p>` : ''}
       ${skills.map(([name, skill]) => {
         const [passed, total] = suites[name];
-        return `<div class="proof-skill"><span>${escapeHTML(skill)} <small>${escapeHTML(name === 'GPQA' ? 'GPQA Diamond' : name)}</small></span>
+        return `<div class="proof-skill"><span>${escapeHTML(skill)} <small>${escapeHTML(name === 'GPQA' ? 'GPQA Diamond' : name)}${cutoffs ? ` · ${cutoffs[ids[name]]} cut off` : ''}</small></span>
           <b>${passed} / ${total}</b><progress aria-label="${escapeHTML(name)}" value="${passed}" max="${total}"></progress></div>`;
       }).join('')}
       ${usage ? `<p>${number(usage.total_tokens)} thinking tokens across the test. ${usage.nonzero} of ${usage.requests} answers used thinking tokens.</p>` : ''}

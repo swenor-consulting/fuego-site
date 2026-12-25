@@ -218,7 +218,9 @@ function comparison(entries, setup) {
   ).join('');
   const row = (label, render, note = '', className = '') =>
     `<tr class="${className}"><th scope="row">${label}${note ? `<small>${note}</small>` : ''}</th>${cells('td', render)}</tr>`;
-  const qualityRow = row('Quality', entry => testScore(entry), 'Answer quality out of 100. Select a score for details.');
+  const mixed = new Set(entries.map(entry => fireVersion(entry.run))).size > 1;
+  const qualityRow = row('Quality', entry => testScore(entry) + (mixed ? `<small>${fireVersion(entry.run)}</small>` : ''),
+    mixed ? fireDifference : 'Answer quality out of 100. Select a score for details.');
   const checks = ['GSM8K', 'HumanEval'].filter(suite => entries.every(e => e.run.testSummary?.suites[suite]))
     .map(suite => row(examples[suite], ({run}) => {
       const counts = run.testSummary?.suites[suite];
@@ -623,7 +625,7 @@ function scatter(rows, matchesSetup, team, comparing) {
     const points = new Map(rows.map(row => [row.effort, row]));
     const lines = orderedEfforts.slice(1).map((name, i) => {
       const a = points.get(orderedEfforts[i]), b = points.get(name);
-      if (!a || !b || effortFamily(a) !== effortFamily(b)) return '';
+      if (!a || !b || effortFamily(a) !== effortFamily(b) || fireVersion(a.run) !== fireVersion(b.run)) return '';
       return `<line x1="${a.run.speedScore}%" y1="${100 - a.run.qualityV1.score}%" x2="${b.run.speedScore}%" y2="${100 - b.run.qualityV1.score}%"/>`;
     }).join('');
     return `<svg class="effort-lines tone-${first.tone}" aria-hidden="true">${lines}</svg>`;
@@ -631,7 +633,7 @@ function scatter(rows, matchesSetup, team, comparing) {
   function mark(row) {
     const {run, model, key, setup, tone} = row;
     const x = run.speedScore, y = run.qualityV1.score;
-    const detail = `Quality ${y.toFixed(1)} · Speed ${x.toFixed(1)}`;
+    const detail = `Quality ${y.toFixed(1)} (${fireVersion(run)}) · Speed ${x.toFixed(1)}`;
     const info = row.cloud ? [cloudDate(run, false) + 'UTC', run.delivery === 'buffered' ? 'Buffered' : 'Streamed',
       ...(Number.isFinite(run.replyCost) ? [`Est. ${usd(run.replyCost)} per 1,000 replies`, apiRates(run.apiPricing)] : [])] :
       [contextLabel(row.capacity) + ' context limit', '$0/token in local API fees'];
@@ -739,6 +741,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     capacity:run.contextLimit, hardware:'Cloud', setup:'Cloud · Thinking ' + effortLabels[run.reasoningEffort]
   }));
   const allRows = profiles.concat(cloudRows);
+  get('#fire-update').hidden = !allRows.some(row => row.run.qualityV1?.version === '1.1');
   const sizes = get('#input-sizes'), views = get('#chart-view');
   const chips = get('#efforts'), focus = get('#level-focus');
   const supported = ['8192','1024','32768'];
@@ -883,7 +886,7 @@ function speedChart(data, choose, compare, changeInput, select) {
         get('#neighbors-list').innerHTML = nearby.map(point => {
           const item = allRows.find(p => p.key === point.dataset.result);
           return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
-            <span>Quality ${item.run.qualityV1.score} · Speed ${item.run.speedScore.toFixed(1)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
+            <span>Quality ${item.run.qualityV1.score} (${fireVersion(item.run)}) · Speed ${item.run.speedScore.toFixed(1)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
         }).join('');
         neighbors.showModal();
         return;
@@ -918,7 +921,10 @@ function speedChart(data, choose, compare, changeInput, select) {
       'Pick a dot for setup commands. Higher means better answers. Farther right means faster output.';
     get('#build-note').hidden = new Set(rows.filter(r => !r.cloud).map(r => r.run.qualityV1.engineRevision)).size < 2;
     get('#cloud-note').hidden = !withCloud;
-    get('#quality-limits').hidden = !withCloud || !rows.some(row => !row.cloud);
+    const mixed = new Set(rows.map(row => fireVersion(row.run))).size > 1;
+    const limits = get('#quality-limits');
+    limits.hidden = !mixed && !(withCloud && rows.some(row => !row.cloud));
+    limits.textContent = mixed ? fireDifference : 'Local and cloud tests used different reply limits';
     get('#proof-table summary span').textContent = rows.length + (rows.length === 1 ? ' result' : ' results');
     get('#proof-table').hidden = !rows.length;
     if (!rows.length) {
@@ -944,7 +950,7 @@ function speedChart(data, choose, compare, changeInput, select) {
         aria-label="${name} ${value.toFixed(1)} for ${escapeHTML(model.title)} · ${row.setup}">${value.toFixed(1)}${icon('arrow')}</button></td>`;
       return `<tr class="speed-row tone-${row.tone}${row===chosen ? ' on-setup' : ''}">
         <th scope="row"><button class="open-model" data-result="${key}"><span class="series-key"></span>${escapeHTML(model.title)}</button>
-          <small>${row.setup}${row.cloud ? ' · ' + run.delivery : ''}</small>
+          <small>${row.setup}${row.cloud ? ' · ' + run.delivery : ''}${mixed ? ' · ' + fireVersion(run) : ''}</small>
           ${row.cloud ? cloudDate(run) : ''}
           ${levels ? `<button class="level-link" data-levels="${key}">Compare levels ${icon('arrow')}</button>` : ''}</th>
         ${score('Quality','score',run.qualityV1.score)}${score('Speed','speed',run.speedScore)}

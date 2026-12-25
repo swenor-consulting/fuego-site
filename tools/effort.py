@@ -14,21 +14,49 @@ DIGESTS = {
     "enabled": "07789885967568fa74b31e90c777a787d74beb9a1b7fd27df6d1635671eba8f5",
 }
 
+V11_REVISION = "cc46a55d75d09b50f8d301fb275dc1820fe7e8f7"
+V11_HARNESS_SHA256 = "89940ae077025d3660f15368bf63d6e31d3cece357743137999ca330781dd4a2"
+V11_DIGESTS = {
+    "none": "cc9888bae8656d05a7fb06edb7f6562ee1ac6b213b2cb4d4cf789545545e11fc",
+    "low": "c87ab1a1fad4df724c3a9a88da9c87b182055f09c97ea4b45efd940dfc8ada69",
+    "medium": "21516cd253403e024f64ad474582c7e5aba69e28a1771297fb3121da83496c3f",
+    "high": "688869dc1ebaa46374b500913aa14d8cfa26f69af5413cf9c2e17ef63f283029",
+    "xhigh": "b12b36916b86a2414f5819432f68435856970b4e2446de43782e7006a924f19c",
+    "max": "4c39313afbfdae1ed99f9488c4d36cf47b8c8f6648fd5ed9d042940eadeff3b1",
+    "adaptive": "0007ee68629a307c3a4beb592c01ca4ffb7ae9359a6c3212512f3a9538ad30d8",
+    "enabled": "1222d5061d9c02801ded5e1353e46c9ecd7e1d942a8a9a8a3728bdd51a5dd999",
+}
 
-def path(level):
+
+def version(level, digest):
+    if level in DIGESTS and digest == DIGESTS[level]:
+        return "1"
+    if level in V11_DIGESTS and digest == V11_DIGESTS[level]:
+        return "1.1"
+    return None
+
+
+def path(level, release="1"):
     if level not in DIGESTS:
         raise ValueError("Unknown reasoning effort")
     suffix = "" if level == "none" else "_" + level
-    return f"bench/results/quality_v1_protocol{suffix}.json"
+    prefix = {"1": "quality_v1", "1.1": "quality_v1_1"}[release]
+    return f"bench/results/{prefix}_protocol{suffix}.json"
 
 
 def manifest(read, revision, level, digest):
-    raw = read(path(level), revision)
-    if digest != DIGESTS[level] or hashlib.sha256(raw).hexdigest() != digest:
+    release = version(level, digest)
+    if not release:
+        raise ValueError("Incorrect quality protocol checksum for " + level)
+    raw = read(path(level, release), revision)
+    if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Incorrect quality protocol checksum for " + level)
     protocol = json.loads(raw)
     if protocol["decoding"]["reasoning_effort"] != level:
         raise ValueError("Incorrect protocol reasoning effort")
+    if release == "1.1" and (protocol.get("version") != release or
+                             protocol.get("harness_sha256") != V11_HARNESS_SHA256):
+        raise ValueError("Unexpected FIRE v1.1 grader or version")
     return protocol
 
 
