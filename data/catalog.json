@@ -2286,7 +2286,7 @@
     }
   },
   "cloud": {
-    "revision": "cf839e9911b4fdba56e39796fde03a10a4399799",
+    "revision": "8c14c41285c1558466fdf0a5c516d3205dde5da1",
     "models": [
       {
         "slug": "claude-fable-5-2-adaptive",
@@ -2298,6 +2298,22 @@
           "total_tokens": 49584,
           "max_tokens": 7245
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1699943.792,
+          "mean_ms": 7083.099,
+          "median_ms": 3841.178,
+          "p90_ms": 15800.502,
+          "by_suite_mean_ms": {
+            "gpqa": 5748.035,
+            "mmlu_pro": 3583.653,
+            "ifeval": 11619.487,
+            "livecodebench": 7381.221
+          },
+          "score": 58.537388327492565
+        },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
         "maker": "Anthropic",
@@ -2305,7 +2321,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "b6859691cff9223213637cc378f5c927b174c658a85d1e42108c493c53eac2dd",
+          "eval": "303397359e1133285b221314b7469d34d25afc3aa338683cc400e90c01108ad7",
           "speed": "f3fe14a2ed55b5f1034f438edfdabb43525dbb74ac9532acffaa92cd90f22fc3",
           "protocol": "6b69ab3e20ab155fd5053ecfb0bcb14f78f575ddf56a667f514a9aa2aaa647c3"
         },
@@ -2501,11 +2517,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-adaptive/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-adaptive/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-adaptive/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-adaptive/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -2523,6 +2539,22 @@
           "total_tokens": 100160,
           "max_tokens": 12091
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 2207059.819,
+          "mean_ms": 9196.083,
+          "median_ms": 5204.342,
+          "p90_ms": 17909.929,
+          "by_suite_mean_ms": {
+            "gpqa": 7880.483,
+            "mmlu_pro": 4910.637,
+            "ifeval": 13144.707,
+            "livecodebench": 10848.503
+          },
+          "score": 52.093961044031744
+        },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
         "maker": "Anthropic",
@@ -2530,7 +2562,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "f560f7b30167594a40e528af9256bff65d40469fa305ab583d8753680e77ce3e",
+          "eval": "836535add80dffb9fea93ed00ec8ba38b852314bb55fcd8ca47f3e6b64b11888",
           "speed": "903411a09aab27043b1294758bebaa83bad54725ba568f6dba4cdf679396984c",
           "protocol": "6165754852a7e36f5569692630abaf32f2a6bbb91f86612b768c9d44efb1c411"
         },
@@ -2726,11 +2758,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-high/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-high/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-high/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-high/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -2748,6 +2780,22 @@
           "total_tokens": 23059,
           "max_tokens": 11340
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1498203.151,
+          "mean_ms": 6242.513,
+          "median_ms": 3804.265,
+          "p90_ms": 14101.844,
+          "by_suite_mean_ms": {
+            "gpqa": 4372.745,
+            "mmlu_pro": 3470.776,
+            "ifeval": 10117.779,
+            "livecodebench": 7008.753
+          },
+          "score": 61.5668277439581
+        },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
         "maker": "Anthropic",
@@ -2755,7 +2803,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "a581985bb7b40f81952e6ac1953fbade3d2de88197ae4d243fc9217ef9471e81",
+          "eval": "6cf3c1c77ae651b233178a1cec6042b61da1099e3a1b23736637d95fc495eb88",
           "speed": "b74044524af942af49b7c6e90e6a0dee0e8b7abf41de4fac41c091b9d8f455c3",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -2951,11 +2999,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -2973,6 +3021,22 @@
           "total_tokens": 44912,
           "max_tokens": 6482
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1667680.794,
+          "mean_ms": 6948.67,
+          "median_ms": 4012.748,
+          "p90_ms": 15830.225,
+          "by_suite_mean_ms": {
+            "gpqa": 5473.903,
+            "mmlu_pro": 3617.308,
+            "ifeval": 11512.108,
+            "livecodebench": 7191.361
+          },
+          "score": 59.001679777823284
+        },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
         "maker": "Anthropic",
@@ -2980,7 +3044,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "7a6a559ac5b38bd550a3a1ea9404d96e4a47931537536261e8c4a7596d3b400c",
+          "eval": "5f964174a21eefcf71786a489102ab3dafa3cd8a677c505f54494a3b3de25963",
           "speed": "f9b5865055b3239b113b2aa795c9bf2dfa244dd96ce28a8f86822927eee05827",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -3176,11 +3240,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-fable-5-2-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-fable-5-2-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -3198,6 +3262,22 @@
           "total_tokens": 157460,
           "max_tokens": 18934
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1470701.541,
+          "mean_ms": 6127.923,
+          "median_ms": 3624.7,
+          "p90_ms": 10449.335,
+          "by_suite_mean_ms": {
+            "gpqa": 4817.967,
+            "mmlu_pro": 3652.421,
+            "ifeval": 5579.734,
+            "livecodebench": 10461.571
+          },
+          "score": 62.00426428127169
+        },
         "modelId": "claude-haiku-5-5",
         "title": "Claude Haiku 5.5",
         "maker": "Anthropic",
@@ -3205,7 +3285,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "4f4c806db43190f1a7a221c3a66822b4d8a706363aafcf2d7b9fe3797a8bc706",
+          "eval": "429261baca6ff7204826dd403b8287e27128fe2e2ceba19a386ba77f9359066a",
           "speed": "f53ac5909b685eb1266d9abe1625a42a16fc0684bc5732ef10ae9115ae8781ed",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -3401,11 +3481,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-haiku-5-5-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-haiku-5-5-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-haiku-5-5-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-haiku-5-5-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -3423,6 +3503,22 @@
           "total_tokens": 263221,
           "max_tokens": 27089
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1882767.897,
+          "mean_ms": 7844.866,
+          "median_ms": 4494.57,
+          "p90_ms": 12429.386,
+          "by_suite_mean_ms": {
+            "gpqa": 7909.897,
+            "mmlu_pro": 4010.1,
+            "ifeval": 7044.594,
+            "livecodebench": 12414.874
+          },
+          "score": 56.0385267112681
+        },
         "modelId": "claude-haiku-5-5",
         "title": "Claude Haiku 5.5",
         "maker": "Anthropic",
@@ -3430,7 +3526,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "47062921c60096c8394ea32c8c4ef30c01c9afe1f8f773e1bb42cd6a7fe3e8c2",
+          "eval": "171b145db7c1470a48c730a6ff9f0cce4cfef3449016cf71e7e69ade22542a44",
           "speed": "d7cfe5b821917748360f56c32006a3867366418fb5da3296e9a2cb10e09f5780",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -3626,11 +3722,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-haiku-5-5-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-haiku-5-5-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-haiku-5-5-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-haiku-5-5-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -3648,6 +3744,22 @@
           "total_tokens": 0,
           "max_tokens": 0
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 853938.097,
+          "mean_ms": 3558.075,
+          "median_ms": 2686.718,
+          "p90_ms": 6570.715,
+          "by_suite_mean_ms": {
+            "gpqa": 3381.905,
+            "mmlu_pro": 2527.912,
+            "ifeval": 4709.396,
+            "livecodebench": 3613.089
+          },
+          "score": 73.75678331916588
+        },
         "modelId": "claude-haiku-5-5",
         "title": "Claude Haiku 5.5",
         "maker": "Anthropic",
@@ -3655,7 +3767,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "026a60bd9490ec51b1506f18a00fba15d484ef7cb3394d84492993b514878f91",
+          "eval": "891359720fea58588a83e078092ff015d4f1fdc61b09271d4b1495b6b98cf43a",
           "speed": "f8fc6825c3eef2dc99851a5dbc2cbbe58d334ba3a91bab19b3544a8195eeaee8",
           "protocol": "4348240469357cc5c931d14f881af06a4b3e6640c7cce7c7f09063c836c34ff0"
         },
@@ -3851,11 +3963,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -3873,6 +3985,22 @@
           "total_tokens": 17062,
           "max_tokens": 3022
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1582607.477,
+          "mean_ms": 6594.198,
+          "median_ms": 5300.804,
+          "p90_ms": 11372.155,
+          "by_suite_mean_ms": {
+            "gpqa": 6640.868,
+            "mmlu_pro": 5023.129,
+            "ifeval": 8647.255,
+            "livecodebench": 6065.54
+          },
+          "score": 60.26202652276416
+        },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
         "maker": "Anthropic",
@@ -3880,7 +4008,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "2f5a49cd4353da00687c170dc190abee366403f891df2c9a5d353ff546cc437d",
+          "eval": "9df1747866b60fd8431d0e66f9461fc970ad4a8f09780db9a0e5fbcbc9c7627c",
           "speed": "8efd58cca5e4f27f2c589d5714a1628a4f11db35764d656e89564dfe6c857b38",
           "protocol": "6b69ab3e20ab155fd5053ecfb0bcb14f78f575ddf56a667f514a9aa2aaa647c3"
         },
@@ -4076,11 +4204,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-adaptive/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-adaptive/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-adaptive/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-adaptive/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -4098,6 +4226,22 @@
           "total_tokens": 39987,
           "max_tokens": 3460
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1675645.805,
+          "mean_ms": 6981.858,
+          "median_ms": 5171.643,
+          "p90_ms": 12908.888,
+          "by_suite_mean_ms": {
+            "gpqa": 6554.681,
+            "mmlu_pro": 5445.87,
+            "ifeval": 9683.684,
+            "livecodebench": 6243.196
+          },
+          "score": 58.88637156193392
+        },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
         "maker": "Anthropic",
@@ -4105,7 +4249,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "a64273d0054789cf6098ae18e18eb7fff653ea2f6b7d7cec0b4164ec7db6eade",
+          "eval": "a1a414a57881fa6b930cd7921cbd17a892858ce98fdc18664a2f88feb44c6e97",
           "speed": "51c859e3446be4988bf733b62c0378f1d4996f539e670c325c575606602612b9",
           "protocol": "6165754852a7e36f5569692630abaf32f2a6bbb91f86612b768c9d44efb1c411"
         },
@@ -4301,11 +4445,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-high/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-high/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-high/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-high/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -4323,6 +4467,22 @@
           "total_tokens": 9973,
           "max_tokens": 2173
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1502697.468,
+          "mean_ms": 6261.239,
+          "median_ms": 5184.728,
+          "p90_ms": 11103.294,
+          "by_suite_mean_ms": {
+            "gpqa": 6244.53,
+            "mmlu_pro": 4798.198,
+            "ifeval": 8344.939,
+            "livecodebench": 5657.29
+          },
+          "score": 61.49592906174001
+        },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
         "maker": "Anthropic",
@@ -4330,7 +4490,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "065b15c60b6e9560acc6ab3c32437a6b04c705aaaef8fee426ef819dbd7a6e86",
+          "eval": "3462eeb25a6580d02bf1a0b9d83cbcadbcf4dfebb23ae3537e5508ce2837db3a",
           "speed": "be8afbd45a35ff2283c7f202a0fa23f415c353d197afe3801206c2ffae9bf372",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -4526,11 +4686,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -4548,6 +4708,22 @@
           "total_tokens": 14247,
           "max_tokens": 2612
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1542235.009,
+          "mean_ms": 6425.979,
+          "median_ms": 5123.533,
+          "p90_ms": 11382.974,
+          "by_suite_mean_ms": {
+            "gpqa": 6108.096,
+            "mmlu_pro": 5035.916,
+            "ifeval": 8913.635,
+            "livecodebench": 5646.27
+          },
+          "score": 60.87917195072513
+        },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
         "maker": "Anthropic",
@@ -4555,7 +4731,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "4dc4b9c58c7989c8e0ca23ab7edf176439c62de564dd868e003ee900bf763c43",
+          "eval": "f908200161b40b043df46b44ec4c4042f0c4e9b576df0b44e2dc4ebe68b4cfb2",
           "speed": "b0ddb6a7ea8938c8849e8fcdf16415c0beae4bb7227c9f604ae304a3a7709d73",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -4751,11 +4927,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-opus-5-6-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-opus-5-6-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -4773,6 +4949,22 @@
           "total_tokens": 41556,
           "max_tokens": 4303
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1349153.531,
+          "mean_ms": 5621.473,
+          "median_ms": 4216.385,
+          "p90_ms": 10128.766,
+          "by_suite_mean_ms": {
+            "gpqa": 5754.904,
+            "mmlu_pro": 4035.956,
+            "ifeval": 7489.983,
+            "livecodebench": 5205.049
+          },
+          "score": 64.01444985373658
+        },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
         "maker": "Anthropic",
@@ -4780,7 +4972,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "86deab4953e3825974348cf7633b36dc17f89b0be8e0826d88b40de1c31679a8",
+          "eval": "27279b5a50592b4bbe8a098e0ae6eff2434d064df0d31fa9c99c721b1804ab9b",
           "speed": "eb4c33768405b710263829060fd06dab62edf9e43ad344f2cf383f4dd0ecc598",
           "protocol": "6b69ab3e20ab155fd5053ecfb0bcb14f78f575ddf56a667f514a9aa2aaa647c3"
         },
@@ -4976,11 +5168,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-adaptive/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-adaptive/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-adaptive/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-adaptive/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -4998,6 +5190,22 @@
           "total_tokens": 85095,
           "max_tokens": 5581
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1595295.009,
+          "mean_ms": 6647.063,
+          "median_ms": 4890.905,
+          "p90_ms": 12425.018,
+          "by_suite_mean_ms": {
+            "gpqa": 6430.263,
+            "mmlu_pro": 4564.749,
+            "ifeval": 9243.068,
+            "livecodebench": 6350.171
+          },
+          "score": 60.07065630736184
+        },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
         "maker": "Anthropic",
@@ -5005,7 +5213,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "c24986a133f5ba3d3801446e66180d49e09bcc45bffbcdbf41b77f38acdbc4ba",
+          "eval": "48f089d231837a6ecd947b8edb86c5e38f4398dd30cd840de3843a8c38d8ab80",
           "speed": "c3b7a9878e8b2d23b6a01f16ae969a06d9515ed500754fd780041dea98a3242d",
           "protocol": "6165754852a7e36f5569692630abaf32f2a6bbb91f86612b768c9d44efb1c411"
         },
@@ -5201,11 +5409,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-high/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-high/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-high/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-high/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -5223,6 +5431,22 @@
           "total_tokens": 26117,
           "max_tokens": 2973
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1228963.63,
+          "mean_ms": 5120.682,
+          "median_ms": 3974.282,
+          "p90_ms": 9222.046,
+          "by_suite_mean_ms": {
+            "gpqa": 5123.263,
+            "mmlu_pro": 3871.374,
+            "ifeval": 6626.038,
+            "livecodebench": 4862.053
+          },
+          "score": 66.13458308295883
+        },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
         "maker": "Anthropic",
@@ -5230,7 +5454,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "323990c3ff986a6b22d9cb312f43364f361367547445fabff2a5730669fba71e",
+          "eval": "9d4d2412065904661181b7b6128a4be8239131b0ad65b5f303a8e560c7e0ebe7",
           "speed": "a0683012b8d67cadf24cc5484e44dcbffb4cd2204fd850fbdc41b2c6271f63f0",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -5426,11 +5650,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -5448,6 +5672,22 @@
           "total_tokens": 41022,
           "max_tokens": 2870
         },
+        "solveTime": {
+          "clock": "claude_launch_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1335713.594,
+          "mean_ms": 5565.473,
+          "median_ms": 4475.576,
+          "p90_ms": 9855.462,
+          "by_suite_mean_ms": {
+            "gpqa": 5620.216,
+            "mmlu_pro": 4016.124,
+            "ifeval": 7463.717,
+            "livecodebench": 5161.835
+          },
+          "score": 64.24475504213717
+        },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
         "maker": "Anthropic",
@@ -5455,7 +5695,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "fbcaea35eda17278ff934d96c92d5ef2ad93053af953b8f03625c9c5e4d2e403",
+          "eval": "f524997f282c84fc8fe76d6b8ecb842664d0d9d536541426e538921a79e03b68",
           "speed": "17bad1c44e6ce97da928b860e77bf31e768304d4b93de7becf10d0fba60e1892",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -5651,11 +5891,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/claude-sonnet-5-6-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/claude-sonnet-5-6-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -5673,6 +5913,22 @@
           "total_tokens": 90349,
           "max_tokens": 6111
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 2926104.853,
+          "mean_ms": 12192.104,
+          "median_ms": 6992.767,
+          "p90_ms": 24940.925,
+          "by_suite_mean_ms": {
+            "gpqa": 13257.074,
+            "mmlu_pro": 6932.228,
+            "ifeval": 8812.547,
+            "livecodebench": 19766.565
+          },
+          "score": 45.061072172336615
+        },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
         "maker": "OpenAI",
@@ -5680,7 +5936,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "88d7aea5326e38fb68a8432510c507c49bcb0a2fb2c68918f6e6693a3609bfce",
+          "eval": "ce468bd8a31143ef533635e205b293d02b30d06787774aa9126edab55ca1e80c",
           "speed": "79af58eee7401ce46145d44a46c589b94da3f148a331008987ae067ad2b2e921",
           "protocol": "6165754852a7e36f5569692630abaf32f2a6bbb91f86612b768c9d44efb1c411"
         },
@@ -5805,11 +6061,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-high/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-high/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-high/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-high/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -5827,6 +6083,22 @@
           "total_tokens": 0,
           "max_tokens": 0
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1313156.43,
+          "mean_ms": 5471.485,
+          "median_ms": 4404.418,
+          "p90_ms": 8581.008,
+          "by_suite_mean_ms": {
+            "gpqa": 4293.281,
+            "mmlu_pro": 3548.313,
+            "ifeval": 6795.277,
+            "livecodebench": 7249.07
+          },
+          "score": 64.63503664968165
+        },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
         "maker": "OpenAI",
@@ -5834,7 +6106,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "64221a9b132da0835e469792dc144b1cb9ee8408f281baaf2af1888d17d2411a",
+          "eval": "50aa406678546f6d0e44e30c2fc342e0ea0dc5373f811f2a5302a6da5a75412d",
           "speed": "50a74db069f706e369052ffc9ad839c9d1c0741cc71a427909d77035eaa28bce",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -5959,11 +6231,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -5981,6 +6253,22 @@
           "total_tokens": 17692,
           "max_tokens": 1458
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1651955.83,
+          "mean_ms": 6883.149,
+          "median_ms": 4863.521,
+          "p90_ms": 12349.633,
+          "by_suite_mean_ms": {
+            "gpqa": 6166.65,
+            "mmlu_pro": 4683.231,
+            "ifeval": 7007.094,
+            "livecodebench": 9675.622
+          },
+          "score": 59.23065655583564
+        },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
         "maker": "OpenAI",
@@ -5988,7 +6276,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "50d847a3db042c5aad56c676b23fd73dfd9c975b38966b7c5b72ab8fd3a5a1ad",
+          "eval": "7647ebaa0791b7204c81271567d45cd91337829589e4aac62005666b8eb70579",
           "speed": "44c92d88cb5041b8d5f92c27dda793923c0712764b0693b2297a7d091448e873",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -6113,11 +6401,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -6135,6 +6423,22 @@
           "total_tokens": 0,
           "max_tokens": 0
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1383276.515,
+          "mean_ms": 5763.652,
+          "median_ms": 4528.058,
+          "p90_ms": 9213.493,
+          "by_suite_mean_ms": {
+            "gpqa": 4317.231,
+            "mmlu_pro": 3686.188,
+            "ifeval": 6772.432,
+            "livecodebench": 8278.757
+          },
+          "score": 63.43707663680979
+        },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
         "maker": "OpenAI",
@@ -6142,7 +6446,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "9e7163d420bc4f65dae7273a13f4b45bea8b040f994695fbcdc4baa717c6e959",
+          "eval": "63d29e071ffb395d968ebd80a6ea8a6689520e4b6effe44ea632bad7304cb7b5",
           "speed": "3b45fa225056c221dba3266e75044e4af03d6cce1d351ecbc9a6ef5d6107851a",
           "protocol": "4348240469357cc5c931d14f881af06a4b3e6640c7cce7c7f09063c836c34ff0"
         },
@@ -6267,11 +6571,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-none/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-none/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6-luna-none/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6-luna-none/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -6289,6 +6593,22 @@
           "total_tokens": 29759,
           "max_tokens": 4882
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 2043755.904,
+          "mean_ms": 8515.65,
+          "median_ms": 6142.618,
+          "p90_ms": 13384.154,
+          "by_suite_mean_ms": {
+            "gpqa": 7968.054,
+            "mmlu_pro": 6983.798,
+            "ifeval": 8763.156,
+            "livecodebench": 10347.59
+          },
+          "score": 54.00836589587727
+        },
         "modelId": "gpt-6.1-terra",
         "title": "GPT 6.1 Terra",
         "maker": "OpenAI",
@@ -6296,7 +6616,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "cfd7bf4b1cc7f4f34a56c9d5d42ebac19f427f35eda6b034778e4c947677d37e",
+          "eval": "a631af90274c9f94c91403f896b2a32c8c8dde91ce70813d3b90c588dc3768d8",
           "speed": "937e820393684dbd936be0bea8f10ef685b887244f41c90f60ee0caeab82b7cb",
           "protocol": "6165754852a7e36f5569692630abaf32f2a6bbb91f86612b768c9d44efb1c411"
         },
@@ -6421,11 +6741,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.1-terra-high/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.1-terra-high/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.1-terra-high/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.1-terra-high/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -6443,6 +6763,22 @@
           "total_tokens": 9147,
           "max_tokens": 790
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1582925.656,
+          "mean_ms": 6595.524,
+          "median_ms": 5329.805,
+          "p90_ms": 11148.894,
+          "by_suite_mean_ms": {
+            "gpqa": 5950.707,
+            "mmlu_pro": 4767.683,
+            "ifeval": 7870.857,
+            "livecodebench": 7792.847
+          },
+          "score": 60.25721152281783
+        },
         "modelId": "gpt-6.1-terra",
         "title": "GPT 6.1 Terra",
         "maker": "OpenAI",
@@ -6450,7 +6786,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "7604fee2b8bdaa6a0d68097fcab9441e7aace5bf3f0565432822d123ab2ccd73",
+          "eval": "1f25a7dcb175df88661f398f4c60bfb366eb5b92d468194c63bf37c2ed65e823",
           "speed": "5c259475394f915dfa92aa4e51cb13c14d9229b4b40571f55ac61b91c120f518",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -6575,11 +6911,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.1-terra-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.1-terra-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.1-terra-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.1-terra-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -6597,6 +6933,22 @@
           "total_tokens": 19312,
           "max_tokens": 1220
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1833449.099,
+          "mean_ms": 7639.371,
+          "median_ms": 5990.268,
+          "p90_ms": 13233.783,
+          "by_suite_mean_ms": {
+            "gpqa": 7525.668,
+            "mmlu_pro": 5394.141,
+            "ifeval": 8377.168,
+            "livecodebench": 9260.509
+          },
+          "score": 56.69136388139918
+        },
         "modelId": "gpt-6.1-terra",
         "title": "GPT 6.1 Terra",
         "maker": "OpenAI",
@@ -6604,7 +6956,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "fedaeef49a8bef3880ae1fc9d0bba806553722584eb81dc20c1d1e471e19e127",
+          "eval": "bf73a93ccf6bbfb751b29015124e8633e4c227acebc2d0bc132e807efab53b08",
           "speed": "be4948cdf1042c037a694c090bf0d5c3f92e0d51e4292cb193c00e0bd90d83df",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -6729,11 +7081,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.1-terra-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.1-terra-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.1-terra-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.1-terra-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -6751,6 +7103,22 @@
           "total_tokens": 45570,
           "max_tokens": 4421
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 2446602.048,
+          "mean_ms": 10194.175,
+          "median_ms": 6492.345,
+          "p90_ms": 19838.169,
+          "by_suite_mean_ms": {
+            "gpqa": 8077.55,
+            "mmlu_pro": 5955.848,
+            "ifeval": 11565.774,
+            "livecodebench": 15177.528
+          },
+          "score": 49.51923017404771
+        },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
         "maker": "OpenAI",
@@ -6758,7 +7126,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "254e78ac062d05d7e7c0fb719e09e6713abba3ccc737b7c43e836826b1c67162",
+          "eval": "f538e5821a155fa2786a01fd1929cdc15e8b7de506e5d2afc810ed055c72a488",
           "speed": "f350f5b74c4a1d37dc18d3570e95ff7ae335a82d5a27d1d28b590aacf597dad9",
           "protocol": "6165754852a7e36f5569692630abaf32f2a6bbb91f86612b768c9d44efb1c411"
         },
@@ -6883,11 +7251,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-high/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-high/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-high/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-high/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -6905,6 +7273,22 @@
           "total_tokens": 7576,
           "max_tokens": 1704
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1670303.984,
+          "mean_ms": 6959.6,
+          "median_ms": 5193.761,
+          "p90_ms": 11483.881,
+          "by_suite_mean_ms": {
+            "gpqa": 5448.637,
+            "mmlu_pro": 3888.124,
+            "ifeval": 9256.631,
+            "livecodebench": 9245.007
+          },
+          "score": 58.963654803179324
+        },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
         "maker": "OpenAI",
@@ -6912,7 +7296,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "54566e161bcbb7dbbf73ef6136b73f2e663d7d3fc10c0cfd1e3d570b399d3d86",
+          "eval": "517b9764e825438dfc0326af97f58ecc14fbf7bc6b32843463747d5872d6775f",
           "speed": "7087074a87ca8ec58085322d3305edc12d49407e26ebe44e53939211a549c41e",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -7037,11 +7421,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -7059,6 +7443,22 @@
           "total_tokens": 20828,
           "max_tokens": 3250
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 1966503.697,
+          "mean_ms": 8193.765,
+          "median_ms": 5706.319,
+          "p90_ms": 15010.189,
+          "by_suite_mean_ms": {
+            "gpqa": 6433.197,
+            "mmlu_pro": 4660.728,
+            "ifeval": 9491.085,
+            "livecodebench": 12190.052
+          },
+          "score": 54.96388460552283
+        },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
         "maker": "OpenAI",
@@ -7066,7 +7466,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "ca3b90e6ca9ab529a50e80ff03ef2024ecef401b6cd9d4feb222bab588337e88",
+          "eval": "ac851891ab940111c440e829350ceb3df23a6d9c04554dee2fa27fc2abcccdd5",
           "speed": "f0cd0b65e082a5574189d6b3fbfad78d39b0c995f5d69607b59d44a93abfeabb",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -7191,11 +7591,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -7213,6 +7613,22 @@
           "total_tokens": 74669,
           "max_tokens": 6183
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 3060740.908,
+          "mean_ms": 12753.087,
+          "median_ms": 7470.958,
+          "p90_ms": 24724.561,
+          "by_suite_mean_ms": {
+            "gpqa": 9953.129,
+            "mmlu_pro": 6406.631,
+            "ifeval": 14925.355,
+            "livecodebench": 19727.233
+          },
+          "score": 43.9500802682291
+        },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
         "maker": "OpenAI",
@@ -7220,7 +7636,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "6932bef3cb5ad2f92bf3dce40b2f5a5fdb8b9e78c9acdc07d8edb5929de35124",
+          "eval": "6e0b32bed09acd817587c8b6276ecf53820e7cdb91f58ef6a824c4144e76b929",
           "speed": "e8eae1f97ff72259900fedd3bbdabe1fa5579e76388099980a25e51cbe293100",
           "protocol": "f674ea3da9d7f331b8d88a72699de0dbafc81e0f7903a7c837130b15ef791062"
         },
@@ -7345,11 +7761,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-xhigh/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-xhigh/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.2-sol-xhigh/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.2-sol-xhigh/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -7367,6 +7783,22 @@
           "total_tokens": 35454,
           "max_tokens": 4594
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 3103594.11,
+          "mean_ms": 12931.642,
+          "median_ms": 7645.539,
+          "p90_ms": 27448.605,
+          "by_suite_mean_ms": {
+            "gpqa": 9231.839,
+            "mmlu_pro": 6556.868,
+            "ifeval": 22836.309,
+            "livecodebench": 13101.553
+          },
+          "score": 43.607867242999866
+        },
         "modelId": "gpt-6.3-astra",
         "title": "GPT 6.3 Astra",
         "maker": "OpenAI",
@@ -7374,7 +7806,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "ed74f8582a4fa64f6bce21ff0e6c431ba18d1b9c21146621cf1fa29ca25451fd",
+          "eval": "855fed2d1e7ea261c4b43b0bd2dab00a1d036d8cd6199e908331296e371a6fa3",
           "speed": "0d4945fc5cb0465ab0aa8d6105cb383afdf1e7977558aebfe9e18b05ff142831",
           "protocol": "6165754852a7e36f5569692630abaf32f2a6bbb91f86612b768c9d44efb1c411"
         },
@@ -7499,11 +7931,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.3-astra-high/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.3-astra-high/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.3-astra-high/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.3-astra-high/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -7521,6 +7953,22 @@
           "total_tokens": 3654,
           "max_tokens": 846
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 2155628.21,
+          "mean_ms": 8981.784,
+          "median_ms": 6466.355,
+          "p90_ms": 15303.123,
+          "by_suite_mean_ms": {
+            "gpqa": 6954.287,
+            "mmlu_pro": 4692.396,
+            "ifeval": 15047.532,
+            "livecodebench": 9232.921
+          },
+          "score": 52.68208720529114
+        },
         "modelId": "gpt-6.3-astra",
         "title": "GPT 6.3 Astra",
         "maker": "OpenAI",
@@ -7528,7 +7976,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "5586eaada72704048da58f8517e5b85199c03f4d38d56eebae249fa9645a67d8",
+          "eval": "2e2ec9e538eee181e8968275ed7df1be4e154bceae8c607a280daf78f2d68b28",
           "speed": "660217a9cf7d327e5a071cba82245424c7c4777c946e765cd892787906322e82",
           "protocol": "832e1c036f529cf72399af2bbd3e433642a21063c9df4dc7f564f27ec2cb5a81"
         },
@@ -7653,11 +8101,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.3-astra-low/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.3-astra-low/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.3-astra-low/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.3-astra-low/speed.json"
           },
           {
             "label": "FIRE protocol",
@@ -7675,6 +8123,22 @@
           "total_tokens": 6985,
           "max_tokens": 1335
         },
+        "solveTime": {
+          "clock": "codex_turn_to_exit",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 2356119.891,
+          "mean_ms": 9817.166,
+          "median_ms": 6842.431,
+          "p90_ms": 18403.297,
+          "by_suite_mean_ms": {
+            "gpqa": 7532.403,
+            "mmlu_pro": 5212.599,
+            "ifeval": 16530.652,
+            "livecodebench": 9993.011
+          },
+          "score": 50.46130208527295
+        },
         "modelId": "gpt-6.3-astra",
         "title": "GPT 6.3 Astra",
         "maker": "OpenAI",
@@ -7682,7 +8146,7 @@
         "contextLimit": null,
         "contextSource": null,
         "hashes": {
-          "eval": "f4553ec7055da475dd98f31df9f9ed919f4d0b8639f985846fbd06b151fa6935",
+          "eval": "c1c92efbf5fbcee72610b115e50288eb24aef9ab0e2a1c65117eec729f079fab",
           "speed": "544b5ae4cbfe1083ddbaf057b30e6d1a4a89f198a93554dbcb9cfdb2d5fce460",
           "protocol": "26b32742a16aa0431868d315b05b802cbc42e9a72a96f3860b59afb2ae13d40c"
         },
@@ -7807,11 +8271,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.3-astra-medium/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.3-astra-medium/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/cf839e9911b4fdba56e39796fde03a10a4399799/bench/results/runs/cloud/gpt-6.3-astra-medium/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/8c14c41285c1558466fdf0a5c516d3205dde5da1/bench/results/runs/cloud/gpt-6.3-astra-medium/speed.json"
           },
           {
             "label": "FIRE protocol",
