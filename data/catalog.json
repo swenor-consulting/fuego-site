@@ -1290,5 +1290,98 @@
       "sparks": 4,
       "topology": "ring"
     }
+  },
+  "cloud": {
+    "revision": "b45ec73381f2b715acf4fe209f9e99474b91cad3",
+    "models": [
+      {
+        "slug": "claude-haiku-5-5-none",
+        "reasoningEffort": "none",
+        "reasoningUsage": {
+          "requests": 240,
+          "reported": 240,
+          "nonzero": 0,
+          "total_tokens": 0,
+          "max_tokens": 0
+        },
+        "modelId": "claude-haiku-5-5",
+        "title": "Claude Haiku 5.5",
+        "maker": "Anthropic",
+        "version": "claude-haiku-5-5",
+        "measuredAt": "2026-12-25T05:27:57Z",
+        "qualityAt": "2026-12-25T05:27:57Z",
+        "speedAt": "2026-12-25T05:12:12Z",
+        "qualityV1": {
+          "score": 70.8,
+          "range": [
+            54,
+            83
+          ],
+          "categories": {
+            "MMLU-Pro": "Knowledge",
+            "GPQA": "Reasoning",
+            "LiveCodeBench": "Coding",
+            "IFEval": "Following instructions"
+          }
+        },
+        "testSummary": {
+          "passed": 170,
+          "total": 240,
+          "percent": "70.8",
+          "suites": {
+            "GPQA": [
+              43,
+              60
+            ],
+            "MMLU-Pro": [
+              37,
+              60
+            ],
+            "IFEval": [
+              44,
+              60
+            ],
+            "LiveCodeBench": [
+              46,
+              60
+            ]
+          }
+        },
+        "timings": {
+          "1024": {
+            "replyMs": 1847.75,
+            "firstTokenMs": 696.26,
+            "decode": 207.64,
+            "promptTokens": 1027
+          },
+          "8192": {
+            "replyMs": 2003.54,
+            "firstTokenMs": 706.45,
+            "decode": 191.83,
+            "promptTokens": 8167
+          },
+          "32768": {
+            "replyMs": 1876.59,
+            "firstTokenMs": 673.28,
+            "decode": 210.5,
+            "promptTokens": 32783
+          }
+        },
+        "references": [
+          {
+            "label": "Quality run",
+            "url": "https://github.com/swenor-consulting/fuego/blob/b45ec73381f2b715acf4fe209f9e99474b91cad3/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
+          },
+          {
+            "label": "Speed run",
+            "url": "https://github.com/swenor-consulting/fuego/blob/b45ec73381f2b715acf4fe209f9e99474b91cad3/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
+          },
+          {
+            "label": "FIRE protocol",
+            "url": "https://github.com/swenor-consulting/fuego/blob/dbf67071b08826c7d4eafbd7afe963b97714c6c6/bench/results/quality_v1_protocol.json"
+          }
+        ]
+      }
+    ]
   }
 }
