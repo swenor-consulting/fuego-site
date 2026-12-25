@@ -471,6 +471,18 @@
         "quantization": "NVFP4",
         "weightsRevision": "10be8b0abc62ea899ac715f7d9ad29517b203604",
         "engineRevision": "ab576fa69cc48257f9cf3b1e0bce8cb37d309808"
+      },
+      "speedV1": {
+        "8192": {
+          "score": 35.6,
+          "components": {
+            "soloWait": 24.648026186063024,
+            "loadedWait": 24.653434346671663,
+            "writing": 55.51997153278178,
+            "output": 26.383157651734077,
+            "capacity": 35.60029239513239
+          }
+        }
       }
     },
     "muse4": {
@@ -914,6 +926,18 @@
         "quantization": "NVFP4",
         "weightsRevision": "10be8b0abc62ea899ac715f7d9ad29517b203604",
         "engineRevision": "949a7f0131be04e5971aac006130ddaf66b24d58"
+      },
+      "speedV1": {
+        "1024": {
+          "score": 70.3,
+          "components": {
+            "soloWait": 83.00477277443453,
+            "loadedWait": 35.5559874949592,
+            "writing": 65.0545149566676,
+            "output": 76.33128233304453,
+            "capacity": 80.77848645485045
+          }
+        }
       }
     }
   },

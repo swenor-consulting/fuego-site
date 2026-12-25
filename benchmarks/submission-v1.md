@@ -84,7 +84,14 @@ The importer preserves the raw peak in `bestUsers`. Each point records `meanWeig
 | Usable output | 35% | Highest median total multiplied by its mean credit |
 | Agent capacity | 10% | Diminishing credit for the highest effective agent count |
 
-Keep these weights fixed across setups. Do not redistribute missing weights. Full Speed Score publication requires a complete sweep and fixed reference rates for the two throughput inputs. Until those rates are calibrated, the chart uses measured seconds for a 256-token reply. FIRE is independent of speed.
+These v1 weights and half-credit points are fixed for every model, topology, input length and test date. They are reference targets, independent of the current leaderboard. One writer at 50 tok/s and two such writers sharing 100 tok/s set the scale.
+
+- Each wait in seconds earns `100 / (1 + seconds)`. A 250 ms wait earns 80 points and one second earns 50.
+- Solo writing earns `100 * tok_s / (tok_s + 50)`.
+- Adjusted group output earns `100 * usable_tok_s / (usable_tok_s + 100)`.
+- Use the effective agent capacity curve above. Sum the five weighted scores at full precision, then round to one decimal.
+
+Publish `speedV1[size]` only with verified FIRE, fresh solo measurements and a matching confirmed group sweep for that setup and size. A confirmed decline or repeated capacity rejection qualifies. A safety stop leaves the observations and solo reply time available without a Speed Score. Never redistribute missing weights or borrow another size’s measurements. FIRE is independent of speed.
 
 ## Cloud references
 

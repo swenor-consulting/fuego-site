@@ -19,6 +19,7 @@ ENGINE = "repos/swenor-consulting/fuego"
 RUNS = {"muse1": ("muse", 1, "local"), "muse2": ("muse", 2, "switch"),
         "muse2-ring": ("muse", 2, "ring"), "muse4": ("muse", 4, "switch"), "deep4-switch": ("deep", 4, "switch"),
         "deep4-ring": ("deep", 4, "ring")}
+SERVER_MODELS = {"muse": "muse-glimmer-1.5-30b-nvfp4", "deep": "deepseek-v4.1-flash"}
 WORKLOADS = {"code_rust": "Rust code", "code_python": "Python code", "chat_tech": "Technical chat",
              "json_struct": "JSON", "agentic_edit": "Agent edits"}
 SUITES = {"gsm8k": "GSM8K", "humaneval": "HumanEval",
@@ -90,6 +91,10 @@ WAIT_BUDGET_MS = {"1024": 2000, "8192": 5000, "32768": 15000}
 WRITING_TARGET = 10.0
 CONTEXT_SIZES = frozenset(WAIT_BUDGET_MS)
 MIN_DECLINE_AGENTS = 8
+# Fixed v1 half-credit points. Never normalize against the models on the page.
+SOLO_REFERENCE_TPS = 50
+SHARED_REFERENCE_TPS = 100
+SPEED_WEIGHTS = {"soloWait": 15, "loadedWait": 10, "writing": 30, "output": 35, "capacity": 10}
 
 
 def check_sweep(sweep):
@@ -164,12 +169,12 @@ def speed_json(raw, revision=None, *, ready=False):
     modes = {s["timings"]["mode"] for s in samples.values()}
     require(len(modes) == 1, "Mixed engine modes")
     mode = modes.pop()
-    if data["model"] == "muse-glimmer-1.5-30b-nvfp4":
+    if data["model"] == SERVER_MODELS["muse"]:
         match = re.fullmatch(r"tp([124])-dflash2", mode)
         require(match, "Expected Muse DFlash-2")
         key = muse_profile(match[1], data.get("topology"))
     else:
-        require(data["model"] == "deepseek-v4.1-flash", "Unexpected server model")
+        require(data["model"] == SERVER_MODELS["deep"], "Unexpected server model")
         match = re.fullmatch(r"ds1214-tp4-(switch|ring)-dspark", mode)
         require(match, "Expected Fuego DSpark on four Sparks")
         key = "deep4-" + match[1]
@@ -479,7 +484,7 @@ def check_timing(trial, rate, label):
 
 def check_eval_identity(key, data):
     model, sparks, topology = RUNS[key]
-    expected = "muse-glimmer-1.5-30b-nvfp4" if model == "muse" else "deepseek-v4.1-flash"
+    expected = SERVER_MODELS[model]
     mode = f"tp{sparks}-dflash2" if model == "muse" else f"ds1214-tp4-{topology}-dspark"
     require(data.get("model") == expected and data.get("mode") == mode and data.get("topology") == topology,
             f"{key}: evaluation model, mode or connection differs from speed run")
@@ -514,6 +519,29 @@ def productive_v1(points, budget_ms, stop):
             "capacityScore": None if stop == "safety_limit" else capacity_score(agents)}
 
 
+def speed_index(fresh, shared):
+    """Only a confirmed load sweep at the same input size can earn all five components."""
+    if not fresh or not fresh.get("replyMs") or not shared or shared["stop"] not in ("decline", "capacity_exceeded"):
+        return None
+    best = shared["productiveV1"]
+    if best["capacityScore"] is None:
+        return None
+    solo_wait = positive(fresh["firstTokenMs"])
+    loaded_wait = positive(best["meanFirstMs"])
+    writing = positive(float(fresh["decode"]))
+    total = positive(best["total"])
+    components = {
+        "soloWait": 100 / (1 + solo_wait / 1000),
+        "loadedWait": 100 / (1 + loaded_wait / 1000),
+        "writing": 100 * writing / (writing + SOLO_REFERENCE_TPS),
+        "output": 100 * total / (total + SHARED_REFERENCE_TPS),
+        "capacity": capacity_score(best["agents"]),
+    }
+    require(components["capacity"] == best["capacityScore"], "Inconsistent capacity score")
+    points = math.fsum(components[k] * weight / 100 for k, weight in SPEED_WEIGHTS.items())
+    return {"score": round(points, 1), "components": components}
+
+
 def shared_measurements(key, raw, speed):
     """Verify the load sweep and export only timings from complete batches."""
     def check(condition, message):
@@ -522,7 +550,7 @@ def shared_measurements(key, raw, speed):
     data = json.loads(raw)
     check(data["version"] == 1 and data["setup"] == key and data["topology"] == speed["topology"]
           and data["engine_revision"] == speed["source"]["revision"] == speed["context_sweep"]["revision"]
-          and data["model"] == "muse-glimmer-1.5-30b-nvfp4" and speed["model"] == "muse",
+          and speed["model"] == RUNS[key][0] and data["model"] == SERVER_MODELS[speed["model"]],
           "wrong model, build or setup")
     check(data["output_budget"] == 256 and data["reasoning_effort"] == "none", "wrong generation settings")
     slots = count(data["max_concurrent_slots"])
@@ -842,6 +870,11 @@ def compile_catalog(report, catalog, revision=None):
             require(index["quantization"] == catalog["models"][run["model"]]["quantization"],
                     "Mismatched recipe and evaluated model quantization")
             results[key]["qualityV1"] = index
+            for size, test in results[key].get("shared", {}).items():
+                timings = results[key]["inputSizes"][size]
+                score = speed_index(timings["fresh"], test)
+                if score is not None:
+                    results[key].setdefault("speedV1", {})[size] = score
             links.append({"label": "FIRE grader", "url": repo + GRADER_REVISION + "/scripts/eval_broad.py"})
             links.append({"label": "Quality protocol", "url": repo + revision + "/" + PROTOCOL_PATH})
     catalog["inProgress"] = {key: profile(key) for key in RUNS

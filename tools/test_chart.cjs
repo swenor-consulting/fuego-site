@@ -88,15 +88,63 @@ async function test() {
       }
     }
     const shared = setups[1].shared[8192];
+    // Only the profile with complete solo and confirmed shared evidence belongs on this axis.
+    const score = {score: 55.2, components: {soloWait: 90.909, loadedWait: 88.889,
+      writing: 50, output: 42.857, capacity: 26.43856}};
+    setups[1].speedV1 = {1024: score};
+    setups[1].shared[1024] = {...shared, productiveV1: {...shared.productiveV1, waitBudgetMs: 2000}};
+    for (const width of [1280, 905, 768, 390, 320]) {
+      await page.setViewportSize({width, height: 950});
+      await load();
+      assert(await page.locator('[name=view][value=score]').isChecked());
+      assert(await page.locator('[name=length][value="1024"]').isChecked());
+      assert.equal(await page.locator('.plot-mark').count(), 1);
+      assert.equal(await page.locator('.plot-mark').getAttribute('data-x'), '55.2');
+      assert.deepEqual(await page.locator('.plot-x span').allTextContents(), ['0','20','40','60','80','100']);
+      assert.equal(await page.locator('.speed-row').first().locator('.open-model').getAttribute('data-result'), 'muse4');
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.locator('.speed-row [data-breakdown]').click();
+      assert.equal(await page.locator('.speed-parts li').count(), 5);
+      assert.match(await page.locator('#speed-data').innerText(), /55.2 \/ 100/);
+      assert(await page.locator('#speed-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+      await page.keyboard.press('Escape');
+      await page.locator('.speed-row button.wait-value').first().click();
+      assert.equal(await page.locator('.speed-parts').count(), 0);
+      await page.keyboard.press('Escape');
+      await page.locator('[name=length][value="32768"]').check();
+      assert(await page.locator('[name=view][value=score]').isDisabled());
+      assert.equal(await page.locator('.plot-mark').count(), 2);
+      await page.locator('[name=length][value="1024"]').check();
+      assert(await page.locator('[name=view][value=score]').isChecked());
+      await page.locator('[name=view][value=reply]').check();
+      assert.equal(await page.locator('.plot-mark').count(), 2);
+      assert.match(page.url(), /view=reply/);
+      await page.reload();
+      await page.waitForSelector('.plot-mark');
+      assert(await page.locator('[name=view][value=reply]').isChecked());
+      await page.locator('[name=view][value=score]').check();
+      await page.locator('.plot-mark').press('Enter');
+      assert.match(page.url(), /sparks=4.*model=muse.*input=1024/);
+      assert(await page.locator('#install').isVisible());
+      assert(await page.locator('#models [data-breakdown]').isVisible());
+    }
+    delete score.components.output;
+    await load();
+    assert.equal(await page.locator('[data-breakdown]').count(), 0);
+    delete setups[1].shared[1024];
+    score.components.output = 42.857;
+    setups[1].speedV1 = {8192: score};
     shared.stop = 'safety_limit';
     Object.assign(shared.productiveV1, {bestUsers: 1, total: 50, capacityScore: null});
     for (const p of shared.points.slice(1)) p.usableTotal = 40;
     await load();
     await page.locator('[data-speed="muse4"]').click();
     await page.locator('.load-test summary').click();
-    assert.match(await page.locator('.load-test').innerText(), /safety limit of 4 agents/);
+    assert.match(await page.locator('#speed-data').innerText(), /safety limit of 4 agents/);
     assert.doesNotMatch(await page.locator('.load-test').innerText(), /Agent capacity score|NaN|undefined/);
     assert.equal(await page.locator('.load-track').count(), 0);
+    assert.equal(await page.locator('[data-breakdown]').count(), 0);
+    delete setups[1].speedV1;
     await page.keyboard.press('Escape');
     for (const field of ['qualityV1', 'replyMs', 'firstTokenMs', 'decode']) {
       const record = field === 'qualityV1' ? setups[0] : setups[0].inputSizes['8192'].fresh;

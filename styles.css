@@ -657,7 +657,10 @@ body:has(dialog[open]) {overflow:hidden}
 #speed-guide {color:var(--secondary);font-size:15px;margin:10px 0 20px}
 .input-bar,#input-sizes,.segments {display:flex;align-items:center;gap:12px}
 .input-bar {margin:0 0 16px;flex-wrap:wrap;gap:12px 18px;color:var(--secondary);font-size:13px}
-#input-sizes {margin:0}
+#input-sizes,#chart-view {margin:0}
+#chart-view label {padding:0 17px}
+#chart-view label:has(:disabled) {color:var(--muted);background:none}
+#chart-view input:disabled {cursor:default}
 #input-sizes legend {float:left;margin:0;font:550 14px Inter,sans-serif;text-transform:none;letter-spacing:0}
 .segments {gap:2px;padding:3px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
 .segments label {position:relative;min-width:54px;line-height:34px;text-align:center;font-weight:550;border-radius:8px}
@@ -711,6 +714,8 @@ body:has(dialog[open]) {overflow:hidden}
   background-size:20% 20%,20% 20%,10px 10px}
 @media(max-width:620px){
   .input-bar {justify-content:space-between}
+  #chart-view {width:100%}
+  #chart-view label {flex:1;padding:0}
   #input-sizes {width:100%;justify-content:space-between}
   #input-sizes label {min-width:clamp(43px,15vw,58px)}
   .input-bar {gap:10px}
@@ -788,8 +793,8 @@ body:has(dialog[open]) {overflow:hidden}
   .speed-row .score-button {font-size:13px;padding:2px 4px}
   .rate-value:before,.wait-value:before,.speed-row>:is(.fire-pending,.score-button):before {content:"Speed";display:block;font:12px/1.5 Inter,sans-serif;color:var(--secondary);margin-bottom:3px;width:100%;letter-spacing:0}
   .rate-value:before {content:attr(data-name)}
-  .wait-value:before {content:"First text"}
-  .speed-row>:is(.fire-pending,.score-button):before {content:"Quality";color:var(--fire);text-align:right}
+  .wait-value:before {content:attr(data-name)}
+  .speed-row>:is(.fire-pending,.score-button):before {content:"FIRE Score";color:var(--fire);text-align:right}
 }
 @media(max-width:620px){
   .mark-label {left:50%;top:calc(100% - 4px);transform:translateX(-50%);text-align:center}
@@ -797,6 +802,11 @@ body:has(dialog[open]) {overflow:hidden}
   .mark-title {display:none}
   .mark-label b {font-size:11px;margin-top:1px}
   .plot-field .mark-label {display:none}
+  .plot-field .plot-mark:only-of-type:not(.tone-cloud) .mark-label:not([hidden]) {
+    display:block;left:calc(100% + 4px);top:50%;transform:translateY(-50%);text-align:left
+  }
+  .plot-field .plot-mark:only-of-type:not(.tone-cloud) .mark-label.label-left {left:auto;right:calc(100% + 4px);text-align:right}
+  .plot-field .plot-mark:only-of-type .mark-label b {font:500 11px/1.4 Inter,sans-serif}
   .graph-cap {row-gap:12px}
   .mark-tip {font-size:11px;white-space:normal;width:155px}
   .plot-key {font-size:11px}
@@ -855,4 +865,27 @@ button.rate-value:hover {border-color:var(--point)}
 @media(max-width:390px) {
   .load-test table {font-size:12px}
   .load-test td:last-child {max-width:62px;overflow-wrap:anywhere}
+}
+
+
+/* Five contributions to the same fixed 100-point scale. */
+.speed-parts {list-style:none;margin:18px 0 24px;padding:0}
+.speed-parts li {display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;margin:14px 0;font-size:14px}
+.speed-parts small {display:block;color:var(--secondary);font-size:13px;margin-top:3px}
+.speed-parts b {font:500 14px var(--mono)}
+.speed-parts progress {grid-column:1/-1;height:5px;--ink:var(--fire);border-radius:5px;overflow:hidden}
+.speed-label .observed {color:var(--point)}
+.speed-row .rate-value.unscored {font:500 13px Inter,sans-serif;letter-spacing:0;color:var(--secondary)}
+.speed-row button.wait-value {position:relative;grid-column:4;grid-row:1;justify-self:end;min-height:36px;background:none;border:0;padding:0;color:var(--text);text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:4px}
+.speed-row button.wait-value:hover {color:var(--fire)}
+@media(max-width:900px) {
+  .speed-row button.wait-value {display:block;grid-column:3;grid-row:2;justify-self:start;min-height:0;padding:2px 0}
+  .speed-row .rate-value.unscored {padding:2px 0}
+}
+@media(min-width:901px) {
+  .answer-facts:has([data-breakdown]) {grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(max-width:900px) {
+  .speed-row .wait-spacer {grid-column:3;grid-row:2}
+  .speed-row .rate-value[data-breakdown] .icon {display:none}
 }

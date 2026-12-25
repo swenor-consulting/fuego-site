@@ -10,6 +10,36 @@ import cloud
 from release import cloud_update, public_content
 
 
+class SpeedScore(unittest.TestCase):
+    def setUp(self):
+        self.solo = dict(replyMs=6100, firstTokenMs=1000, decode="50")
+        self.best = dict(total=100, meanFirstMs=1000, agents=1, capacityScore=0)
+        self.shared = dict(stop="decline", productiveV1=self.best)
+
+    def test_fixed_half_credit_and_zero_capacity(self):
+        result = b.speed_index(self.solo, self.shared)
+        self.assertEqual(result["components"], dict(soloWait=50, loadedWait=50, writing=50, output=50, capacity=0))
+        self.assertEqual(result["score"], 45.0)
+
+    def test_weights_and_precision(self):
+        self.solo.update(firstTokenMs=250, decode="67.43")
+        self.best.update(meanFirstMs=3156.52, total=72.321, agents=2.77, capacityScore=b.capacity_score(2.77))
+        self.shared["stop"] = "capacity_exceeded"
+        result = b.speed_index(self.solo, self.shared)
+        self.assertEqual(result["components"]["soloWait"], 80)
+        self.assertAlmostEqual(result["components"]["output"], 100 * 72.321 / 172.321)
+        self.assertEqual(result["score"], round(12 + 10/4.15652 + 30*67.43/117.43 +
+                                                35*72.321/172.321 + .1*b.capacity_score(2.77), 1))
+
+    def test_no_partial_or_unconfirmed_score(self):
+        self.assertIsNone(b.speed_index(self.solo, None))
+        self.assertIsNone(b.speed_index(None, self.shared))
+        self.assertIsNone(b.speed_index(dict(self.solo, replyMs=None), self.shared))
+        self.assertIsNone(b.speed_index(self.solo, dict(self.shared, stop="safety_limit")))
+        self.best["capacityScore"] = None
+        self.assertIsNone(b.speed_index(self.solo, self.shared))
+
+
 class OfficialResults(unittest.TestCase):
     def setUp(self):
         self.report = json.loads(b.REPORT.read_text())
@@ -172,6 +202,10 @@ class OfficialResults(unittest.TestCase):
                 continue
             run = self.catalog["benchmarks"][key]
             self.assertEqual(run["shared"], src["measurements"])
+            for size, result in run["inputSizes"].items():
+                shared = run["shared"].get(size)
+                self.assertEqual(run.get("speedV1", {}).get(size), b.speed_index(result["fresh"], shared))
+                self.assertEqual(size in run.get("speedV1", {}), bool(shared and shared["stop"] != "safety_limit"))
             for size, shared in run["shared"].items():
                 budget = {"1024": 2000, "8192": 5000, "32768": 15000}[size]
                 self.assertEqual(shared["productiveV1"], b.productive_v1(shared["points"], budget, shared["stop"]))
