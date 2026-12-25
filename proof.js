@@ -1,0 +1,161 @@
+'use strict';
+
+// Compare only measurements at the selected input size, keeping each setup's own effort.
+function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
+  const {run, model, setup, cloud} = row;
+  const capacity = row.capacity ?? run.contextLimit;
+  const group = run.teamV2?.[size];
+  const dialog = document.querySelector('#speed-dialog');
+  const number = n => n.toLocaleString('en-US');
+  const rate = n => Number(n).toFixed(2) + ' tok/s';
+  const usd = n => '$' + n.toFixed(2);
+  const estimate = run.apiPricing?.perThousand?.[size] ?? run.replyCost;
+  const link = (url, label) => `<a href="${escapeHTML(url).replaceAll('"', '&quot;')}">${escapeHTML(label)}</a>`;
+  const facts = items => `<dl class="proof-facts">${items.filter(Boolean).map(([label, value]) =>
+    `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+  const score = (name, value) => `<div><span>${name}</span><strong>${value.toFixed(1)}</strong> / 100</div>`;
+  const table = (caption, headings, rows) => `<table>
+    <caption>${caption}</caption>
+    <thead><tr>${headings.map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([label, ...values]) => `<tr><th scope="row">${label}</th>${values.map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table>`;
+
+  function compareLocal() {
+    if (!cloud || team || !selectedLocal || selectedLocal.cloud || selectedLocal.missing) return '';
+    const local = selectedLocal.run;
+    const fresh = local.inputSizes ? local.inputSizes[size]?.fresh : local;
+    if (!fresh || ![fresh.soloScore, fresh.effectiveTps, local.qualityV1?.score].every(Number.isFinite) ||
+        (fresh.promptTokens != null && Math.abs(fresh.promptTokens - Number(size)) > 32)) return '';
+    const heading = item => `<b>${escapeHTML(item.model.title)}</b><small>${escapeHTML(item.setup)}</small>`;
+    const rows = [
+      ['Quality', run.qualityV1.score.toFixed(1), local.qualityV1.score.toFixed(1)],
+      ['Solo Speed', run.soloScore.toFixed(1), fresh.soloScore.toFixed(1)],
+      ['Overall tok/s', run.effectiveTps.toFixed(2), fresh.effectiveTps.toFixed(2)]
+    ];
+    if (Number.isFinite(estimate)) rows.push(['Est. API fees', usd(estimate), '$0.00']);
+    return `<div class="proof-compare">
+      ${table('Compared with your Spark setup', [contextLabel(+size) + ' input', heading(row), heading(selectedLocal)], rows)}
+      ${Number.isFinite(estimate) ? '<p>Fees cover 1,000 uncached replies of 256 visible tokens each. Extra thinking tokens, hardware and electricity are separate.</p>' : ''}
+    </div>`;
+  }
+
+  function qualityProof() {
+    const {suites} = run.testSummary;
+    const usage = run.reasoningUsage;
+    const skills = Object.entries(run.qualityV1.categories);
+    const correct = skills.reduce((sum, [name]) => sum + suites[name][0], 0);
+    return `<section class="proof-quality"><h4>Quality · FIRE v1</h4>
+      <p><b>${correct} of 240 correct.</b> Each skill counts for 25% of the score. One question changes the score by about 0.4 points.</p>
+      ${skills.map(([name, skill]) => {
+        const [passed, total] = suites[name];
+        return `<div class="proof-skill"><span>${escapeHTML(skill)} <small>${escapeHTML(name === 'GPQA' ? 'GPQA Diamond' : name)}</small></span>
+          <b>${passed} / ${total}</b><progress aria-label="${escapeHTML(name)}" value="${passed}" max="${total}"></progress></div>`;
+      }).join('')}
+      ${usage ? `<p>${number(usage.total_tokens)} thinking tokens across the test. ${usage.nonzero} of ${usage.requests} answers used thinking tokens.</p>` : ''}
+    </section>`;
+  }
+
+  function soloProof() {
+    const streamed = run.delivery !== 'buffered';
+    const variable = run.trials?.some(t => t.completionTokens !== 256);
+    const responsive = group?.users === 1 ? '1 person' : group?.users + ' people';
+    return `<section class="proof-solo"><h4>${team ? 'One person' : 'Solo speed'} · ${streamed ? 'Streamed' : 'Buffered'}</h4>
+      <p><b>${rate(run.effectiveTps)} overall.</b> We divide visible tokens by the full time from sending the prompt to receiving the last token, including any thinking. We show the median of three trials for each measurement.</p>
+      ${facts([
+        ['Time to finish', replyLabel(run.actualMs)],
+        ['Visible reply', number(run.completionTokens) + ' tokens'],
+        streamed && ['First visible text', waitLabel(run.firstTokenMs)],
+        streamed && ['Writing speed', rate(run.decode)],
+        ['Input tokens', number(run.promptTokens)],
+        Number.isFinite(run.reasoningTokens) && ['Thinking tokens', number(run.reasoningTokens)],
+        capacity && ['Context limit', number(capacity) + ' tokens']
+      ])}
+      ${!streamed ? '<p>The reply arrived all at once. Only the full time was measurable.</p>' :
+        variable ? `<p><b>Estimated time for 256 tokens · ${replyLabel(run.replyMs)}</b><br>For each trial we add the wait for the first token to the time to write 255 more. We show the median estimate. The score uses actual reply lengths.</p>` : ''}
+      ${run.trials ? table('Token counts by reply', ['Reply', 'Input', 'Visible', 'Thinking'],
+        run.trials.map((t, i) => [i + 1, number(t.promptTokens), number(t.completionTokens), number(t.reasoningTokens)])) : ''}
+      ${run.trials ? table('Measured times', streamed ? ['Reply', 'First text', 'Writing', 'Finish'] : ['Reply', 'Finish'],
+        run.trials.map((t, i) => streamed ? [i + 1, waitLabel(t.firstTokenMs), rate(t.decode), replyLabel(t.actualMs)] :
+          [i + 1, replyLabel(t.actualMs)])) : ''}
+      ${team ? '' : '<p>Solo Speed = 100 × overall rate / (overall rate + 50). A rate of 50 tokens per second earns 50 points.</p>'}
+      ${!team && group ? `<p>${group.users ? `<b>Largest responsive group tested · ${responsive}.</b> Total output was ${rate(group.goodput)}.` :
+        '<b>No group met both Team targets.</b>'} Each reply had to start within ${waitLabel(group.waitBudgetMs)} and write at least 10 tokens per second.</p>` : ''}
+    </section>`;
+  }
+
+  function teamProof() {
+    const {points, slots, rejected, stop} = run.shared[size];
+    const {users, goodput, waitBudgetMs} = group;
+    const best = points.find(p => p.users === users);
+    const mark = p => p === best ? `<strong>${p.users}</strong>` : p.users;
+    return `<section class="proof-team"><h4>Team speed · v2</h4>
+      <p>${best ? `<b>${users} ${users === 1 ? 'person' : 'people'} at ${rate(goodput)} total.</b> This was the largest responsive group we tested.` :
+        '<b>No group met both targets.</b>'} Every reply across three rounds had to start within ${waitLabel(waitBudgetMs)} and write at least 10 tokens per second.</p>
+      ${best ? facts([
+        ['Per person', rate(goodput / users)],
+        ['Average wait', waitLabel(best.meanFirstMs)],
+        ['Slowest start', waitLabel(best.slowestFirstMs)],
+        ['Slowest finish', replyLabel(best.slowestMs)]
+      ]) : ''}
+      <p>This setup has ${slots} slots. The score excludes larger groups because they cannot all run at once.${stop === 'safety_limit' ? ' Testing stopped at the safety limit. The score describes the groups tested, without claiming a maximum.' : ''}</p>
+      ${table('Output · tokens per second', ['People', 'On target', 'Total', 'Per person'],
+        points.map(p => [mark(p), `${p.responsive}/${p.requests}`, p.total.toFixed(2), (p.total / p.users).toFixed(2)]))}
+      <p>On target counts replies that met both targets. Total is the middle rate across three rounds. Per person divides that total by the group size.</p>
+      ${table('Wait for first text and writing speed', ['People', 'Mean wait', 'Slowest', 'Mean rate'],
+        points.map(p => [mark(p), waitLabel(p.meanFirstMs), waitLabel(p.slowestFirstMs), rate(p.meanDecode)]))}
+      ${table('Time to finish', ['People', 'Median', 'Slowest'],
+        points.map(p => [mark(p), replyLabel(p.typicalMs), replyLabel(p.slowestMs)]))}
+      ${rejected?.length ? `<p>The server declined groups of ${rejected.join(', ')}.</p>` : ''}
+      <p>Team Speed awards up to 60 points for the total rate and 40 for the group size. We use the largest responsive group for both.</p>
+      <p class="proof-formula">60 × rate / (rate + 100) + 40 × people / (people + 4)</p>
+    </section>`;
+  }
+
+  function costProof() {
+    if (!cloud) return `<section><h4>Local cost</h4><p><b>$0/token in API fees.</b> Hardware and electricity are separate.</p></section>`;
+    const price = run.apiPricing;
+    if (!price || !Number.isFinite(estimate)) return '';
+    return `<section class="api-costs"><h4>Estimated API fees</h4>
+      <p><b>${usd(estimate)} per 1,000 replies.</b> Each uses ${number(+size)} uncached input tokens and 256 visible output tokens. Extra thinking tokens are excluded.</p>
+      <p>${usd(price.inputPerMillion)} per million input tokens and ${usd(price.outputPerMillion)} per million output tokens.
+        ${link(price.source, 'Published rates')} checked ${escapeHTML(price.checkedAt)}.</p>
+      ${Number.isFinite(price.fireUsd) ? `<p><b>$${price.fireUsd.toFixed(4)} for the FIRE test.</b> Across 240 questions we measured ${number(price.fireInput)} input, ${number(price.fireVisible)} visible output and ${number(run.reasoningUsage.total_tokens)} thinking tokens.</p>` : ''}
+    </section>`;
+  }
+
+  function records() {
+    const names = {eval: 'Quality', protocol: 'Protocol', speed: 'Speed', shared: 'Team'};
+    const hashes = Object.entries(run.hashes || {}).map(([key, value]) => [names[key], value]);
+    const sources = run.references.map(({url, label}) => link(url, label));
+    if (!cloud) sources.unshift(link('benchmarks/v1.json', 'Public test data'));
+    if (run.contextSource) sources.push(link(run.contextSource, 'Context limit'));
+    const revisions = [['Model', run.modelId], ['Version', run.version !== run.modelId && run.version],
+      ['Engine', run.qualityV1.engineRevision], ['Weights', run.qualityV1.weightsRevision]];
+    const codes = items => items.filter(([, value]) => value).map(([name, value]) =>
+      `<div class="proof-code">${name}<code>${escapeHTML(value)}</code></div>`).join('');
+    return `<section><h4>Test records</h4>
+      ${sources.length ? `<div class="proof-links">${sources.join('')}</div>` : ''}
+      ${codes(revisions)}${hashes.length ? `<h5>File hashes · SHA-256</h5>${codes(hashes)}` : ''}
+    </section>`;
+  }
+
+  const qualityAt = (run.qualityAt || run.measuredAt)?.slice(0, 10);
+  const speedAt = (run.speedAt || run.measuredAt)?.slice(0, 10);
+  const sharedAt = group && run.sharedAt?.slice(0, 10);
+  const dates = sharedAt && sharedAt !== speedAt ? 'Quality ' + qualityAt + ' · Solo ' + speedAt + ' · Team ' + sharedAt :
+    qualityAt === speedAt ? qualityAt && 'Tested ' + qualityAt : 'Quality ' + qualityAt + ' · Speed ' + speedAt;
+  dialog.classList.add('proof-dialog');
+  dialog.querySelector('.kicker').textContent = 'Test details';
+  dialog.querySelector('#speed-close').setAttribute('aria-label', 'Close test details');
+  dialog.querySelector('#speed-name').textContent = model.title;
+  dialog.querySelector('#speed-context').textContent = [setup, contextLabel(+size) + ' input', dates && dates + ' UTC'].filter(Boolean).join(' · ');
+  const speed = (team ? teamProof() : '') + soloProof();
+  const quality = qualityProof();
+  dialog.querySelector('#speed-data').innerHTML = `<div class="proof-scores">
+    ${score('Quality', run.qualityV1.score)}${score(team ? 'Team Speed' : 'Solo Speed', team ? group.score : run.soloScore)}
+  </div>${compareLocal()}${focus === 'quality' ? quality + speed : speed + quality}${costProof()}${records()}
+    <button type="button" class="proof-close">Back to comparison</button>`;
+  dialog.querySelector('.proof-close').onclick = () => dialog.close();
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}

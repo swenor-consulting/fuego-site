@@ -12,10 +12,10 @@ import tempfile
 import time
 
 import cloud
-from benchmarks import CATALOG, COVERAGE, ENGINE, REPORT, ROOT
+from benchmarks import CATALOG, COVERAGE, ENGINE, REPORT, ROOT, team_eligible
 
 CARDS = ["assets/fuego-social.jpg", "assets/fuego-social.png"]
-PUBLIC = CARDS + ["index.html", "styles.css", "app.js", "theme.js", "_headers", "data/catalog.json", "benchmarks/v1.json"]
+PUBLIC = CARDS + ["index.html", "styles.css", "proof.css", "proof.js", "recommendation.css", "recommendation.js", "app.js", "theme.js", "_headers", "data/catalog.json", "benchmarks/v1.json"]
 PUBLIC += sorted("assets/" + p.name for p in (ROOT / "assets").iterdir()
                  if p.suffix in {".woff2", ".svg", ".webp"} or p.name.endswith("-LICENSE.txt"))
 
@@ -45,14 +45,14 @@ def cloud_update(revision, existing):
         return existing, f"Cloud update rejected at {revision}: {error}"
 
 
-def confirmed_sizes(measurements):
+def team_sizes(measurements):
     return {size: result for size, result in measurements.items()
-            if result["stop"] in ("decline", "capacity_exceeded")}
+            if team_eligible(result)}
 
 
 def keep_sweep(source):
-    """Keep the original evidence link and digest only if at least one size is confirmed."""
-    source["measurements"] = confirmed_sizes(source["measurements"])
+    """Keep the original evidence link and digest only if at least one size has Team coverage."""
+    source["measurements"] = team_sizes(source["measurements"])
     return bool(source["measurements"])
 
 
@@ -65,15 +65,17 @@ def filter_catalog(data):
         data[section] = {key: run for key, run in data[section].items() if run["status"] == "ready"}
         for key, run in data[section].items():
             ready.add(run.get("profile", key))
-            shared = confirmed_sizes(run.pop("shared", {}))
+            shared = team_sizes(run.pop("shared", {}))
             if shared:
                 run["shared"] = shared
             else:
                 run["references"] = [ref for ref in run["references"]
                                      if not ref["url"].endswith("/concurrency_sweep.json")]
-            scores = {size: score for size, score in run.pop("speedV1", {}).items() if size in shared}
+                run.get("hashes", {}).pop("shared", None)
+                run.pop("sharedAt", None)
+            scores = {size: score for size, score in run.pop("teamV2", {}).items() if size in shared}
             if scores:
-                run["speedV1"] = scores
+                run["teamV2"] = scores
 
     launches, published, models = set(), set(), set()
     for tier in data["tiers"]:
@@ -123,7 +125,7 @@ def public_content(path, content):
 
 
 def matches_live():
-    for path in ("data/catalog.json", "benchmarks/v1.json", "index.html", "theme.js", "app.js", "styles.css", *CARDS):
+    for path in ("data/catalog.json", "benchmarks/v1.json", "index.html", "theme.js", "app.js", "styles.css", "proof.css", "proof.js", "recommendation.css", "recommendation.js", *CARDS):
         url = "https://enfuego.dev/" + ("" if path == "index.html" else path)
         content = subprocess.check_output(["curl", "-fsSL", "--max-time", "20", "--retry", "2", url])
         if content != public_content(path, (ROOT / path).read_bytes()):
@@ -176,7 +178,7 @@ def release(force):
         tmp.replace(CATALOG)
     run(sys.executable, "-B", "tools/benchmarks.py", "--check")
     run(sys.executable, "-B", "tools/test_benchmarks.py")
-    for script in ("theme.js", "app.js"):
+    for script in ("theme.js", "proof.js", "recommendation.js", "app.js"):
         run("node", "--check", script)
     if not shutil.which("wrangler"):
         raise SystemExit("Wrangler is required for publication")

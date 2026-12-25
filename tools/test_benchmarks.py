@@ -12,32 +12,39 @@ from release import cloud_update, public_content
 
 class SpeedScore(unittest.TestCase):
     def setUp(self):
-        self.solo = dict(replyMs=6100, firstTokenMs=1000, decode="50")
-        self.best = dict(total=100, meanFirstMs=1000, agents=1, capacityScore=0)
-        self.shared = dict(stop="decline", productiveV1=self.best)
+        self.points = [dict(users=c, responsive=3*c, total=25*c) for c in (1, 2, 4, 8)]
+        self.shared = dict(stop="safety_limit", points=self.points, slots=4, rejected=[])
 
-    def test_fixed_half_credit_and_zero_capacity(self):
-        result = b.speed_index(self.solo, self.shared)
-        self.assertEqual(result["components"], dict(soloWait=50, loadedWait=50, writing=50, output=50, capacity=0))
-        self.assertEqual(result["score"], 45.0)
+    def test_fixed_half_credit_and_queue_exclusion(self):
+        self.assertEqual(b.solo_score(50), 50)
+        self.assertEqual(b.team_index("1024", self.shared),
+                         dict(score=50, users=4, goodput=100, waitBudgetMs=2000))
 
-    def test_weights_and_precision(self):
-        self.solo.update(firstTokenMs=250, decode="67.43")
-        self.best.update(meanFirstMs=3156.52, total=72.321, agents=2.77, capacityScore=b.capacity_score(2.77))
-        self.shared["stop"] = "capacity_exceeded"
-        result = b.speed_index(self.solo, self.shared)
-        self.assertEqual(result["components"]["soloWait"], 80)
-        self.assertAlmostEqual(result["components"]["output"], 100 * 72.321 / 172.321)
-        self.assertEqual(result["score"], round(12 + 10/4.15652 + 30*67.43/117.43 +
-                                                35*72.321/172.321 + .1*b.capacity_score(2.77), 1))
+    def test_largest_all_pass_group_and_its_own_throughput(self):
+        self.points[2]["responsive"] -= 1
+        self.points[0]["total"] = 150
+        self.assertEqual(b.team_index("8192", self.shared),
+                         dict(score=33.3, users=2, goodput=50, waitBudgetMs=5000))
+        for point in self.points:
+            point["responsive"] -= 1
+        self.assertEqual(b.team_index("32768", self.shared),
+                         dict(score=0, users=0, goodput=0, waitBudgetMs=15000))
 
-    def test_no_partial_or_unconfirmed_score(self):
-        self.assertIsNone(b.speed_index(self.solo, None))
-        self.assertIsNone(b.speed_index(None, self.shared))
-        self.assertIsNone(b.speed_index(dict(self.solo, replyMs=None), self.shared))
-        self.assertIsNone(b.speed_index(self.solo, dict(self.shared, stop="safety_limit")))
-        self.best["capacityScore"] = None
-        self.assertIsNone(b.speed_index(self.solo, self.shared))
+    def test_coverage_or_explicit_capacity(self):
+        self.assertIsNone(b.team_index("1024", None))
+        self.points.pop()
+        self.assertIsNone(b.team_index("1024", self.shared))
+        self.shared.update(stop="capacity_exceeded", rejected=[8])
+        self.assertEqual(b.team_index("1024", self.shared)["score"], 50)
+
+    def test_useful_stop_checks_both_bests_over_consecutive_doublings(self):
+        points = [dict(users=c, usableTotal=u, effectiveAgents=a)
+                  for c,u,a in [(1, 100, 1), (2, 98, 2), (3, 150, 3), (4, 95, 2.06), (8, 95, 2.06)]]
+        self.assertEqual(b.useful_stop(points), 8)
+        for change in (dict(usableTotal=95.01), dict(effectiveAgents=2.061)):
+            with patch.dict(points[-2], change):
+                self.assertIsNone(b.useful_stop(points))
+        self.assertIsNone(b.useful_stop(points[:4]))
 
 
 class OfficialResults(unittest.TestCase):
@@ -111,7 +118,9 @@ class OfficialResults(unittest.TestCase):
                                   "setup": "muse1", "topology": "local"}}
         groups = b.context_sweep(data, "muse1")["sizes"]
         self.assertEqual(b.sweep_summary(groups)["8192"]["fresh"],
-                         {"firstTokenMs": 2, "replyMs": 50000, "decode": "8", "promptTokens": 8192, "cachedTokens": 0})
+                         {"firstTokenMs": 2, "replyMs": 50000, "decode": "8", "promptTokens": 8192, "cachedTokens": 0,
+                          "actualMs": 50000, "effectiveTps": 5.12, "completionTokens": 256,
+                          "reasoningTokens": None, "soloScore": 9.3})
         self.assertNotIn("prompt_id", str(groups))
         nested = deepcopy(data)
         nested["model"] = "muse-glimmer-1.5-30b-nvfp4"
@@ -232,17 +241,24 @@ class OfficialResults(unittest.TestCase):
                 continue
             run = self.catalog["benchmarks"][key]
             self.assertEqual(run["shared"], src["measurements"])
-            for size, result in run["inputSizes"].items():
+            self.assertNotIn("speedV1", run)
+            self.assertEqual(run["hashes"]["speed"], self.report["speed"][key]["source"]["sha256"])
+            self.assertEqual(run["hashes"]["eval"], self.report["quality"][key]["source"]["sha256"])
+            self.assertEqual(run["hashes"]["protocol"], b.PROTOCOL_SHA256)
+            self.assertEqual(run.get("sharedAt"), src["measured_at"] if run.get("teamV2") else None)
+            self.assertEqual(run["hashes"].get("shared"), src["sha256"] if run.get("teamV2") else None)
+            for size in run["inputSizes"]:
                 shared = run["shared"].get(size)
-                self.assertEqual(run.get("speedV1", {}).get(size), b.speed_index(result["fresh"], shared))
-                self.assertEqual(size in run.get("speedV1", {}), bool(shared and shared["stop"] != "safety_limit"))
+                self.assertEqual(run.get("teamV2", {}).get(size), b.team_index(size, shared))
             for size, shared in run["shared"].items():
                 budget = {"1024": 2000, "8192": 5000, "32768": 15000}[size]
                 self.assertEqual(shared["productiveV1"], b.productive_v1(shared["points"], budget, shared["stop"]))
                 for point in shared["points"]:
                     self.assertEqual(point["requests"], point["users"] * 3)
                     self.assertTrue(0 < point["meanWeight"] <= 1)
-                    self.assertEqual(point["effectiveAgents"], point["users"] * point["meanWeight"])
+                    self.assertTrue(0 < point["capacityWeight"] <= point["meanWeight"])
+                    self.assertTrue(0 <= point["responsive"] <= point["requests"])
+                    self.assertEqual(point["effectiveAgents"], point["users"] * point["capacityWeight"])
                     self.assertEqual(point["usableTotal"], point["total"] * point["meanWeight"])
             broken = deepcopy(self.report)
             del broken["speed"][key]["source"]["revision"]
@@ -250,25 +266,29 @@ class OfficialResults(unittest.TestCase):
                 b.validate(broken)
 
     def test_public_filters_group_results_independently_of_solo_and_effort(self):
-        for confirmed in (None, "decline", "capacity_exceeded"):
+        for confirmed in (None, "decline", "safety_limit", "capacity_exceeded", "useful_decline"):
             with self.subTest(confirmed=confirmed):
-                shared = {"8192": {"stop": "safety_limit"}}
+                points = [dict(users=n) for n in (1, 2, 4, 8)]
+                shared = {"8192": dict(stop="safety_limit", points=points[:2])}
                 if confirmed:
-                    shared["1024"] = {"stop": confirmed}
+                    shared["1024"] = dict(stop=confirmed, points=points)
                 sweep = dict(measurements=shared, artifact="runs/test/concurrency_sweep.json")
                 self.report["concurrency_sweep"] = {"muse1": sweep}
                 self.report["variants"] = {"muse1-low": dict(profile="muse1", status="ready",
                     speed={"model": "muse"}, concurrency_sweep=sweep)}
                 run = self.catalog["benchmarks"]["muse1"]
                 refs = [dict(url="runs/test/speed.json"), dict(url=sweep["artifact"])]
-                run.update(shared=shared, speedV1={size: {"score": 50} for size in shared}, references=refs)
+                run.update(shared=shared, teamV2={size: {"score": 50} for size in shared}, references=refs,
+                           hashes={"shared": "e" * 64}, sharedAt="2026-12-24T00:00:00Z")
                 self.catalog["variants"] = {"muse1-low": dict(run, profile="muse1")}
                 public = json.loads(public_content("data/catalog.json", json.dumps(self.catalog)))
                 report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
                 expected = {"1024": shared["1024"]} if confirmed else {}
                 for item in (public["benchmarks"]["muse1"], public["variants"]["muse1-low"]):
                     self.assertEqual(item.get("shared", {}), expected)
-                    self.assertEqual(set(item.get("speedV1", {})), set(expected))
+                    self.assertEqual(set(item.get("teamV2", {})), set(expected))
+                    self.assertEqual("shared" in item["hashes"], bool(confirmed))
+                    self.assertEqual("sharedAt" in item, bool(confirmed))
                     self.assertEqual(item["references"], refs if confirmed else refs[:1])
                     self.assertEqual(item["inputSizes"], run["inputSizes"])
                 self.assertEqual("muse1" in report["concurrency_sweep"], bool(confirmed))
@@ -471,7 +491,7 @@ class SharedUse(unittest.TestCase):
         self.assertEqual(best, dict(users=24, total=24*256/5, typicalMs=2661.5, slowestMs=2673,
                                     meanFirstMs=111.5, typicalFirstMs=111.5, slowestFirstMs=123,
                                     meanDecode=100, requests=72, meanWeight=1.0,
-                                    effectiveAgents=24, usableTotal=24*256/5))
+                                    capacityWeight=1, responsive=72, effectiveAgents=24, usableTotal=24*256/5))
         score = result["productiveV1"]
         self.assertEqual(score["agents"], 32)
         self.assertEqual(score["capacityScore"], 90)
@@ -520,7 +540,8 @@ class SharedUse(unittest.TestCase):
             trial.update(ttft_ms=wait, decode_tps=rate, total_ms=wait + 255000 / rate)
         solo = self.measure()["points"][0]
         self.assertAlmostEqual(solo["meanWeight"], (1 + .5 + .25) / 3)
-        self.assertEqual(solo["effectiveAgents"], solo["meanWeight"])
+        self.assertAlmostEqual(solo["effectiveAgents"], (1 + .25 + .125) / 3)
+        self.assertEqual(solo["responsive"], 1)
 
     def test_adjusted_peak_and_capacity_are_independent(self):
         # Preserve the peak at 24, but make the two largest groups slower to start.
@@ -537,9 +558,9 @@ class SharedUse(unittest.TestCase):
         self.assertEqual(score["bestUsers"], 20)
         self.assertEqual(score["meanFirstMs"], 109.5)
         self.assertEqual(score["total"], 20 * 256 / 10)
-        self.assertEqual(result["points"][-2]["effectiveAgents"], 15)
-        self.assertEqual(score["capacityUsers"], 32)
-        self.assertAlmostEqual(score["agents"], 32 * 2 / 3)
+        self.assertEqual(result["points"][-2]["effectiveAgents"], 24 * (.625 ** 2))
+        self.assertEqual(score["capacityUsers"], 20)
+        self.assertEqual(score["agents"], 20)
 
     def test_fractional_capacity_and_usable_tie(self):
         points = [dict(users=4, usableTotal=40, meanFirstMs=5000, effectiveAgents=3.25),
@@ -665,6 +686,49 @@ class SharedUse(unittest.TestCase):
         self.assertEqual(observed["productiveV1"]["agents"], 16)
         self.assertIsNone(observed["productiveV1"]["capacityScore"])
 
+    def test_natural_stops_use_actual_visible_tokens(self):
+        for repeat in self.levels["8"]["repeats"]:
+            req = repeat["requests"][0]
+            req.update(completion_tokens=64, finish_reason="stop", total_ms=req["ttft_ms"] + 630)
+        point = self.measure()["points"][3]
+        self.assertEqual(point["total"], (7*256 + 64) / 5)
+        self.assertEqual(point["responsive"], 24)
+        for change in (dict(completion_tokens=63, total_ms=req["ttft_ms"] + 620),
+                       dict(completion_tokens=257, total_ms=req["ttft_ms"] + 2560),
+                       dict(finish_reason="length"), dict(finish_reason="error"), dict(decode_tps=99)):
+            with patch.dict(req, change), self.assertRaises(ValueError):
+                self.measure()
+
+    def test_useful_stop_no_raw_recheck_or_midpoint(self):
+        self.keep_through(8)
+        self.sweep.update(stop_rule="useful_v1.1", stop_reason="useful_decline", peak_concurrency=2)
+        for level in ("4", "8"):
+            for repeat in self.levels[level]["repeats"]:
+                repeat["wall_ms"] = 30000
+                for req in repeat["requests"]:
+                    req.update(ttft_ms=15000, total_ms=17550)
+        group = self.measure()
+        self.assertEqual(group["stopRule"], "useful_v1.1")
+        self.assertEqual(b.team_index("8192", group)["users"], 2)
+        for change in (dict(stop_rule="unknown"), dict(stop_reason="decline"),
+                       dict(stop_reason="safety_limit", peak_confirmed=False)):
+            with patch.dict(self.sweep, change), self.assertRaises(ValueError):
+                self.measure()
+        del self.levels["4"]
+        with self.assertRaisesRegex(ValueError, "missing completed"):
+            self.measure()
+
+    def test_useful_stop_requires_two_real_drops(self):
+        self.keep_through(8)
+        self.sweep.update(stop_rule="useful_v1.1", stop_reason="useful_decline", peak_concurrency=8)
+        with self.assertRaisesRegex(ValueError, "inconsistent useful"):
+            self.measure()
+        self.sweep.update(stop_reason="safety_limit", peak_confirmed=False)
+        self.assertEqual(b.team_index("8192", self.measure())["users"], 8)
+        self.levels["8"] = dict(status="capacity_exceeded", confirmed=True, reason="server_capacity")
+        self.sweep.update(stop_reason="capacity_exceeded", peak_confirmed=True, peak_concurrency=4)
+        self.assertEqual(b.team_index("8192", self.measure())["users"], 4)
+
     def test_reject_bad_sweeps(self):
         repeat = self.levels["2"]["repeats"][0]
         for item, change in [(self.data, {"engine_revision": "f"*40}), (self.data, {"setup": "muse1"}),
@@ -736,7 +800,8 @@ class EffortVariants(unittest.TestCase):
         run = catalog["variants"]["muse2-low"]
         self.assertEqual((run["profile"], run["reasoningEffort"]), ("muse2", "low"))
         self.assertEqual(run["reasoningUsage"]["total_tokens"], 0)
-        self.assertNotIn("speedV1", run)
+        self.assertNotIn("teamV2", run)
+        self.assertEqual(run["inputSizes"]["8192"]["fresh"]["reasoningTokens"], 0)
         published = json.loads(public_content("data/catalog.json", json.dumps(catalog)))
         self.assertIn("peer", published["install"])
         self.assertEqual(set(published["models"]), {"muse"})
@@ -745,6 +810,15 @@ class EffortVariants(unittest.TestCase):
         report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
         self.assertEqual(list(report["variants"]), ["muse2-low"])
         self.assertIn("muse", report["references"])
+
+    def test_explicit_defaults_unique_per_profile(self):
+        self.variant["is_default"] = True
+        self.assertTrue(self.load()["variants"]["muse2-low"]["isDefault"])
+        with patch.dict(self.report["variants"]["muse2-high"], is_default=True), self.assertRaisesRegex(
+                ValueError, "Multiple default"):
+            self.load()
+        with patch.dict(self.variant, is_default=1), self.assertRaisesRegex(ValueError, "is_default"):
+            self.load()
 
     def test_no_cross_effort_or_duplicate_evidence(self):
         for change in (dict(reasoning_effort="none"), dict(reasoning_effort="medium"),
@@ -756,6 +830,11 @@ class EffortVariants(unittest.TestCase):
         with patch.dict(self.variant["quality"]["source"], artifact="bench/results/runs/muse2/eval.json"):
             with self.assertRaisesRegex(ValueError, "Wrong profile artifact"):
                 self.load()
+
+    def test_reports_exact_trial_missing_telemetry(self):
+        del self.speed["context_sweep"]["sizes"]["8192"]["followup"][2]["reasoning_tokens"]
+        with self.assertRaisesRegex(ValueError, "muse2: 8192 followup trial 3: .*reasoning tokens"):
+            b.speed_json(json.dumps(self.speed).encode(), ready=True, effort_level="low", telemetry=True)
 
     def test_nested_timing_and_digest_mismatch(self):
         for obj, change in ((self.speed, dict(reasoning_effort="none")),
@@ -820,12 +899,20 @@ class CloudPricing(unittest.TestCase):
                 self.assertAlmostEqual(price["perThousand"]["1024"], .2304)
 
     def test_fire_requires_one_known_pricing_tier(self):
-        for model, limit in ((self.haiku, 100000), ("gpt-6.3-astra", 272000)):
+        for model, limit in ((self.haiku, 100000), ("gemini-4-carbon", 1000000)):
             with self.subTest(model=model):
-                self.usage.update(input_tokens=400000, max_input_tokens=limit)
+                self.usage.update(input_tokens=limit + 400000, max_input_tokens=limit)
                 self.assertIn("fireUsd", cloud.api_pricing(model, self.evaluation))
                 self.usage["max_input_tokens"] += 1
                 self.assertNotIn("fireUsd", cloud.api_pricing(model, self.evaluation))
+
+    def test_codex_instructions_excluded_from_fire_estimates(self):
+        self.usage.update(input_tokens=1690000, max_input_tokens=8599)
+        for model in cloud.MODELS["OpenAI"]:
+            with self.subTest(model=model):
+                price = cloud.api_pricing(model, self.evaluation)
+                self.assertFalse({"fireUsd", "fireInput", "fireVisible"} & price.keys())
+                self.assertGreater(price["perThousand"]["8192"], 0)
 
 
 class CloudReferences(unittest.TestCase):
@@ -867,6 +954,7 @@ class CloudReferences(unittest.TestCase):
 
     def test_cloud_scores_and_dates(self):
         self.evaluation["private_text"] = "never export this"
+        self.speed["sizes"]["8192"]["fresh"][0]["private_text"] = "never export this"
         snapshot, error = self.load()
         self.assertIsNone(error)
         item, = snapshot["models"]
@@ -874,11 +962,77 @@ class CloudReferences(unittest.TestCase):
         self.assertEqual(item["testSummary"]["total"], 240)
         self.assertEqual(item["speedAt"], self.speed["measured_at"])
         self.assertEqual(item["qualityAt"], self.evaluation["measured_at"])
-        self.assertEqual(item["timings"], {"8192": dict(firstTokenMs=200, replyMs=5300, decode=50, promptTokens=8192)})
+        self.assertIs(item["isDefault"], False)
+        self.assertIsNone(item["contextLimit"])
+        self.assertIsNone(item["contextSource"])
+        self.assertEqual(item["hashes"], {
+            "eval": hashlib.sha256(json.dumps(self.evaluation).encode()).hexdigest(),
+            "speed": hashlib.sha256(json.dumps(self.speed).encode()).hexdigest(),
+            "protocol": self.digest})
+        trials = [dict(firstTokenMs=i, replyMs=5100+i, actualMs=5100+i, decode=50, promptTokens=8192,
+                       completionTokens=256, reasoningTokens=0, effectiveTps=256000/(5100+i)) for i in (300, 100, 200)]
+        self.assertEqual(item["timings"], {"8192": dict(trials[2], trials=trials, delivery="streamed", soloScore=49.1)})
         self.assertAlmostEqual(item["apiPricing"]["perThousand"]["8192"], 37.888)
         self.assertNotIn("fireUsd", item["apiPricing"])
         self.assertNotIn("private_text", str(snapshot))
         self.assertNotIn("launch", item)
+
+    def test_cloud_default_and_context_provenance(self):
+        source = "https://ai.google.dev/gemini-api/docs/models#context"
+        self.entry.update(is_default=True, context_limit=1000000, context_source_url=source)
+        snapshot, error = self.load()
+        self.assertIsNone(error)
+        item, = snapshot["models"]
+        self.assertIs(item["isDefault"], True)
+        self.assertEqual(item["contextLimit"], 1000000)
+        self.assertEqual(item["contextSource"], source)
+        for field in ("context_limit", "context_source_url"):
+            with self.subTest(missing=field), patch.dict(self.entry):
+                del self.entry[field]
+                self.assertIn("Cloud update rejected", self.load()[1])
+        for field, invalid in (
+                ("is_default", [None, 1, "true"]), ("context_limit", [None, True, 0, 8192.5]),
+                ("context_source_url", [None, "http://ai.google.dev/docs", "https://ai.google.dev.evil.test/docs",
+                                        "https://ai.google.dev@evil.test/docs", 'https://ai.google.dev/docs" onclick="',
+                                        "https://platform.claude.com/docs"])):
+            for value in invalid:
+                with self.subTest(field=field, value=value), patch.dict(self.entry, {field: value}):
+                    self.assertIn("Cloud update rejected", self.load()[1])
+
+    def test_buffered_and_streamed_score_the_same_end_to_end_rates(self):
+        trials = self.speed["sizes"]["8192"]["fresh"]
+        for trial, visible, ms in zip(trials, (80, 300, 256), (1000, 1600, 1551)):
+            trial.update(completion_tokens=visible, total_ms=ms,
+                         decode_tps=(visible - 1) * 1000 / (ms - trial["ttft_ms"]))
+        streamed = cloud.timings(self.speed)["8192"]
+        self.entry.update(provider="OpenAI", display_name="Luna")
+        for obj in (self.entry, self.speed, self.evaluation):
+            obj["model_id"] = "gpt-6-luna"
+        for trial in trials:
+            trial["delivery"] = "buffered"
+            del trial["ttft_ms"], trial["decode_tps"]
+        snapshot, error = self.load()
+        self.assertIsNone(error)
+        timing = snapshot["models"][0]["timings"]["8192"]
+        self.assertEqual(timing["delivery"], "buffered")
+        self.assertEqual(timing["actualMs"], 1551)
+        self.assertEqual([t["effectiveTps"] for t in timing["trials"]], [80, 187.5, 256000/1551])
+        self.assertEqual(timing["effectiveTps"], 256000/1551)
+        self.assertEqual(timing["soloScore"], 76.8)  # Prematurely rounding the rate gives 76.7.
+        self.assertEqual(timing["soloScore"], streamed["soloScore"])
+        for row in [timing, *timing["trials"]]:
+            self.assertFalse({"firstTokenMs", "decode", "replyMs"} & row.keys())
+        for field, value in (("ttft_ms", None), ("decode_tps", None), ("ttft_ms", 100), ("decode_tps", 50),
+                             ("delivery", "streamed"), ("token_source", "estimated"), ("reasoning_tokens", 1),
+                             ("total_ms", 0), ("total_ms", float("inf")), ("completion_tokens", 79)):
+            with self.subTest(field=field, value=value), patch.dict(trials[1], {field: value}):
+                with self.assertRaises(ValueError):
+                    cloud.timings(self.speed)
+        for trial in trials:
+            trial["prompt_tokens"] = 1024
+        self.speed["sizes"] = {"1024": {"fresh": trials}}
+        with self.assertRaisesRegex(ValueError, "Codex client overhead"):
+            cloud.timings(self.speed)
 
     def test_diagnostics_never_become_chart_points(self):
         self.entry.update(status="tuning", observations_sha256="c"*64)
@@ -887,11 +1041,56 @@ class CloudReferences(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(snapshot["models"], [])
 
+    def test_cloud_standardizes_each_stream_before_taking_median(self):
+        self.speed["max_tokens"] = 512
+        trials = self.speed["sizes"]["8192"]["fresh"]
+        for trial, visible, rate, reason in zip(trials, (80, 300, 256), (100, 50, 25), ("stop", "end_turn", "length")):
+            trial.update(completion_tokens=visible, decode_tps=rate, finish_reason=reason,
+                         total_ms=trial["ttft_ms"] + (visible - 1) * 1000 / rate)
+        snapshot, error = self.load()
+        self.assertIsNone(error)
+        timing = snapshot["models"][0]["timings"]["8192"]
+        self.assertEqual([t["replyMs"] for t in timing["trials"]], [2850, 5200, 10400])
+        self.assertEqual([t["actualMs"] for t in timing["trials"]], [1090, 6080, 10400])
+        self.assertEqual(timing["actualMs"], 6080)
+        self.assertEqual(timing["effectiveTps"], 300000/6080)  # Median of trial rates, not median length/time.
+        self.assertEqual(timing["replyMs"], 5200)
+        self.assertNotEqual(timing["replyMs"], timing["firstTokenMs"] + 255000 / timing["decode"])
+        self.assertEqual(timing["completionTokens"], 256)
+        del self.speed["max_tokens"]
+        self.assertEqual(cloud.timings(self.speed)["8192"], timing)
+
+    def test_cloud_uses_unrounded_stream_time_and_excludes_thinking_from_length(self):
+        self.speed["reasoning_effort"] = "low"
+        for trial, thinking in zip(self.speed["sizes"]["8192"]["fresh"], (7, 0, 111)):
+            trial.update(completion_tokens=110, reasoning_tokens=thinking, finish_reason="max_tokens",
+                         total_ms=trial["ttft_ms"] + 1234, decode_tps=round(109000 / 1234, 2))
+        timing = cloud.timings(self.speed, "low")["8192"]
+        self.assertAlmostEqual(timing["replyMs"], 200 + 1234 * 255 / 109)
+        self.assertEqual(timing["reasoningTokens"], 7)
+        self.assertEqual(timing["completionTokens"], 110)
+        self.assertEqual([t["reasoningTokens"] for t in timing["trials"]], [7, 0, 111])
+
+    def test_cloud_natural_length_boundaries_and_finish_reason(self):
+        trial = self.speed["sizes"]["8192"]["fresh"][0]
+        trial.update(completion_tokens=79, total_ms=trial["ttft_ms"] + 78 * 20)
+        with self.assertRaisesRegex(ValueError, "at least 80 visible tokens"):
+            cloud.timings(self.speed)
+        trial.update(completion_tokens=80, total_ms=trial["ttft_ms"] + 79 * 20)
+        for limit in (0, 79, True, 256.0, None):
+            with self.subTest(limit=limit), patch.dict(self.speed, max_tokens=limit), self.assertRaises(ValueError):
+                cloud.timings(self.speed)
+        for reason in ("error", "tool_use", "content_filter", None):
+            with self.subTest(reason=reason), patch.dict(trial, finish_reason=reason), self.assertRaises(ValueError):
+                cloud.timings(self.speed)
+        with patch.dict(self.speed, output_budget=512), self.assertRaisesRegex(ValueError, "Wrong output budget"):
+            cloud.timings(self.speed)
+
     def test_cloud_trial_requires_observed_stream_and_usage(self):
         trial = self.speed["sizes"]["8192"]["fresh"][1]
         for field, bad in (("delivery", "buffered"), ("token_source", "estimated"),
                            ("reasoning_tokens", 5), ("reasoning_tokens", False),
-                           ("reasoning_tokens", None), ("completion_tokens", 220),
+                           ("reasoning_tokens", None), ("completion_tokens", 256.0),
                            ("completion_tokens", 320), ("prompt_tokens", 8225)):
             with self.subTest(field=field, value=bad), patch.dict(trial, {field: bad}):
                 with self.assertRaises(ValueError):
@@ -937,6 +1136,11 @@ class CloudReferences(unittest.TestCase):
             models = cloud.compile_cloud("a"*40)["models"]
             self.assertEqual([m["reasoningEffort"] for m in models], ["none", "low"])
             self.assertEqual(models[1]["reasoningUsage"]["total_tokens"], 17)
+            entry["is_default"] = True
+            self.assertEqual([m["isDefault"] for m in cloud.compile_cloud("a"*40)["models"]], [False, True])
+            with patch.dict(registry["models"]["carbon"], is_default=True):
+                with self.assertRaisesRegex(ValueError, "Duplicate cloud model default"):
+                    cloud.compile_cloud("a"*40)
             registry["models"]["duplicate"] = registry["models"]["carbon"]
             with self.assertRaisesRegex(ValueError, "Duplicate"):
                 cloud.compile_cloud("a"*40)
@@ -951,6 +1155,7 @@ class CloudReferences(unittest.TestCase):
         for trial in group["fresh"]:
             trial["prompt_tokens"] = 135
         self.assertEqual(cloud.timings(self.speed)["short"]["promptTokens"], 135)
+        self.assertIn("Need a measured", self.load()[1])
 
     def test_reject_cloud_changes_without_replacing_verified_data(self):
         previous = {"revision": "b"*40, "models": []}

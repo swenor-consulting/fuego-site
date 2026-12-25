@@ -26,8 +26,12 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=24">
-  <script src="app.js?v=27" defer></script>
+  <link rel="stylesheet" href="styles.css?v=25">
+  <link rel="stylesheet" href="proof.css?v=1">
+  <link rel="stylesheet" href="recommendation.css?v=1">
+  <script src="proof.js?v=1" defer></script>
+  <script src="recommendation.js?v=1" defer></script>
+  <script src="app.js?v=28" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -81,8 +85,8 @@
       <section class="hero" aria-labelledby="title">
         <div class="intro">
           <div class="kicker">Local AI for NVIDIA DGX Spark</div>
-          <h1 id="title">You bring the Sparks.<br>We bring the <span>Fuego.</span></h1>
-          <p>Find a model for your hardware, compare performance and run it locally with Fuego.</p>
+          <h1 id="title">What to run on <span>your Sparks</span></h1>
+          <p>Choose a model or start with our pick. Copy the settings we tested.</p>
         </div>
         <div class="art">
           <img src="assets/ember.webp" width="1360" height="1160" alt="" fetchpriority="high">
@@ -94,8 +98,7 @@
       <noscript>Enable JavaScript for speed playback and setup recipes, or <a href="data/catalog.json">read the full catalog</a>.</noscript>
       <div id="error" role="alert" hidden>Could not load the <a href="data/catalog.json">benchmark and recipe catalog</a>. Reload the page to try again.</div>
       <section id="configurator" class="block interactive" aria-labelledby="config-title">
-        <div class="kicker">01 / Your hardware</div>
-        <h2 id="config-title" tabindex="-1">How many Sparks do you have?</h2>
+        <h2 id="config-title" tabindex="-1">Choose your hardware</h2>
         <fieldset>
           <legend class="sr">Number of DGX Sparks</legend>
           <div id="tiers" class="choices"></div>
@@ -106,48 +109,56 @@
           <p id="hardware" class="caption"></p>
         </fieldset>
         <p class="sr" id="selection" role="status"></p>
+        <div id="model-picks" role="group" aria-label="Choose a model"></div>
         <section id="speeds" aria-labelledby="speeds-title">
-          <div class="kicker">02 / Choose a model</div>
           <div class="speed-heading">
-            <h2 id="speeds-title" tabindex="-1"><span>Models</span> and setup</h2>
-            <div class="chart-switches tone-cloud">
-              <label><input type="checkbox" id="my-setup"> <span id="scope-name">My setup only</span></label>
-              <label><input type="checkbox" id="show-cloud" aria-controls="cloud-note fire-chart speed-plot"> Show cloud models</label>
-            </div>
+            <h2 id="speeds-title" tabindex="-1"><span>Quality Score</span> vs. Speed Score</h2>
+            <button type="button" id="options-button" aria-controls="comparison-options" aria-expanded="false">Adjust comparison</button>
           </div>
           <p id="speed-guide" role="status"></p>
-          <div class="filters" hidden>
-            <input id="speed-search" type="search" placeholder="Search models, makers or tasks" aria-label="Search models, makers or tasks">
-          </div>
-          <div class="input-bar">
-            <fieldset id="chart-view">
-              <legend class="sr">Compare FIRE Score with</legend>
-              <div class="segments">
-                <label><input type="radio" name="view" value="score" checked>Speed Score</label>
-                <label><input type="radio" name="view" value="reply">Reply time</label>
+          <div id="comparison-options" hidden>
+            <div class="input-bar">
+              <fieldset id="chart-view">
+                <legend class="sr">Who is using the model?</legend>
+                <div class="segments">
+                  <label><input type="radio" name="view" value="solo" checked>Solo</label>
+                  <label><input type="radio" name="view" value="team">Team</label>
+                </div>
+              </fieldset>
+              <fieldset id="input-sizes">
+                <legend>Input size</legend>
+                <div class="segments">
+                  <label><input type="radio" name="length" value="1024">1K</label>
+                  <label><input type="radio" name="length" value="8192" checked>8K</label>
+                  <label><input type="radio" name="length" value="32768">32K</label>
+                </div>
+              </fieldset>
+              <div class="chart-switches tone-cloud">
+                <label><input type="checkbox" id="my-setup"> My setup only</label>
+                <label><input type="checkbox" id="show-cloud" checked> Cloud models</label>
               </div>
+            </div>
+            <fieldset id="thinking">
+              <legend>Thinking</legend>
+              <div id="efforts" class="segments"></div>
             </fieldset>
-            <fieldset id="input-sizes">
-              <legend>Input size</legend>
-              <div class="segments">
-                <label><input type="radio" name="length" value="short">Short</label>
-                <label><input type="radio" name="length" value="1024" checked>1K</label>
-                <label><input type="radio" name="length" value="8192">8K</label>
-                <label><input type="radio" name="length" value="32768">32K</label>
-              </div>
-            </fieldset>
+            <div class="filters" hidden>
+              <input id="speed-search" type="search" placeholder="Search models, makers or tasks" aria-label="Search models, makers or tasks">
+            </div>
           </div>
-          <fieldset id="thinking">
-            <legend>Thinking</legend>
-            <div id="efforts" class="segments"></div>
-          </fieldset>
           <div id="level-focus" hidden>
             <span role="status"></span><button type="button">Back to all models</button>
           </div>
           <p id="input-note" role="status"></p>
-          <p id="cloud-note" class="tone-cloud" role="status" hidden></p>
-          <div id="fire-chart" hidden></div>
-          <div id="speed-plot"></div>
+          <div class="benchmark-pair">
+            <div id="fire-chart" hidden></div>
+            <section id="recommendation" aria-label="Fuego’s recommendation"></section>
+          </div>
+          <details id="proof-table">
+            <summary>Proof table <span></span></summary>
+            <div id="speed-plot"></div>
+            <p id="cloud-note" class="caption" hidden>Estimated API fees cover 1,000 uncached replies with 256 visible tokens each. Extra thinking tokens, local hardware and electricity cost extra.</p>
+          </details>
           <p id="build-note" class="caption" hidden>These tests used different versions of Fuego. Small score differences may come from the software or the setup.</p>
           <dialog id="neighbors" aria-labelledby="neighbors-title">
             <div class="score-panel">
@@ -167,22 +178,6 @@
               <div id="speed-data"></div>
             </div>
           </dialog>
-          <dialog id="score-dialog" aria-labelledby="score-name" aria-describedby="score-setup score-total">
-            <div class="score-panel">
-              <button type="button" id="score-close" aria-label="Close test results" autofocus>
-                <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
-              </button>
-              <div class="kicker">Test results</div>
-              <h3 id="score-name"></h3>
-              <p id="score-setup"></p>
-              <p id="score-total"></p>
-              <div id="cloud-timing" class="tone-cloud" hidden></div>
-              <ul id="score-tests"></ul>
-              <p id="score-note" class="caption"></p>
-              <details id="score-details"><summary>Test details and sources</summary><div></div></details>
-              <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
-            </div>
-          </dialog>
           <div class="chart-links">
             <a href="#fire"><img src="assets/flame.svg" width="16" height="19" alt=""> How is FIRE scored?</a>
             <a href="#method">How is speed scored?</a>
@@ -190,7 +185,7 @@
           </div>
         </section>
         <section id="models" aria-labelledby="models-title" hidden>
-          <div class="kicker">03 / Model details</div>
+          <div class="kicker">02 / Model details</div>
           <h2 id="models-title" tabindex="-1"></h2>
           <div id="comparison"></div>
         </section>
@@ -216,43 +211,22 @@
       <section class="learn" aria-label="About Fuego">
         <details id="method">
           <summary>How we test</summary>
-          <div class="method">
-            <div><h3>When a reply starts</h3><p>We time the wait between sending a prompt and receiving the first piece of text, called a token. We measure the wait and writing speed on the same request with one user. Your app may take longer to display it.</p>
-              <h3>Reply time</h3><p>We measure the time from sending the first question to receiving the full reply. Fewer seconds means a faster reply. Each reply in this view is exactly 256 tokens, roughly 190 words in English. Code and other languages vary. Shorter replies do not qualify.</p>
-              <h3>How fast it writes</h3><p>We measure how many tokens the model writes per second on a coding task. Playback estimates how long the same sample would take at that rate, excluding the initial wait. Short uses the coding test. At 1K, 8K and 32K input tokens, we report the median of three requests for each timing. The size refers to the first prompt. The first question reuses only the 68-token system header. A follow-up adds the previous answer and a new question, reusing the conversation. The test asks for Python code.</p></div>
-            <div><h3>How much fits</h3><p>We assume each Spark is dedicated to Fuego. The operating system and the model use part of its installed memory. Test input is the text we send. The recipe’s context limit covers your messages, files and the reply. We tested Muse prompts up to 32K with a 36K server limit. Larger inputs have no verified timings. We estimate English word counts at roughly three words per four tokens. Code and other languages can vary widely.</p></div>
-            <div><h3>How often it gets things right</h3><p>We show how many problems each setup solved. Short math and coding tests help us catch mistakes. Once tuning is complete, we check speed and answer quality, verify the sources and confirm the faster version produces the same answers as standard decoding on our test prompts.</p></div>
-          </div>
           <div class="quality-method">
-            <h3>FIRE Score v1</h3>
-            <p>The score gives equal weight to knowledge (MMLU-Pro), reasoning (GPQA Diamond), coding (LiveCodeBench) and following instructions (IFEval). We average the four percentages to get a score out of 100. Context limits, speed and the shorter math and coding checks stay separate.</p>
-            <p>We show a score only when the exact model version has completed the same four tests on that setup. The range shows how much the score might vary with a different set of questions. Small differences can be inconclusive.</p>
-          </div>
-          <div class="quality-method">
+            <h3>Quality Score · FIRE v1</h3>
+            <p>Every model gets the same 240 questions. Knowledge, reasoning, coding and following instructions each count for 25%. We average the four percentages. One more correct answer changes the score by about 0.4 points. Small differences can come down to the questions we picked.</p>
+            <h3>Solo Speed Score</h3>
+            <p>We time three fresh requests from the moment you send the prompt until the whole answer arrives. For each, we divide the number of visible tokens by the elapsed seconds. The middle of those three rates is R. The score is 100 × R / (R + 50). At 50 tokens per second you earn 50 points. At 100 you earn 66.7.</p>
+            <p>The clock includes reading, thinking, network delays and writing. Local replies contain 256 visible tokens. Cloud replies can finish naturally with at least 80. Longer replies spread the initial wait across more tokens. Different models can also split the same words into different numbers of tokens. Open a point for the actual lengths and times.</p>
+            <p>For streamed replies we can time the first text and the rest of the answer separately. For a 256-token estimate we add the time to write 255 more tokens to each initial wait and take the middle result. Buffered replies arrive all at once, so we show only the full timing. Estimates never affect scores.</p>
+            <h3>Team Speed Score · v2</h3>
+            <p>How many people can share one local setup and still get a responsive answer? We test groups of 1, 2, 4 and 8 before counting a result, unless the server confirms a smaller capacity. We also test larger groups where possible. We count only groups that fit in the server’s active slots.</p>
+            <p>Every reply in three rounds must start within 2 seconds at 1K, 5 seconds at 8K or 15 seconds at 32K, including time in line. Each must write at least 10 tokens per second. We use the largest tested group that passes both checks, C. For each round, we divide all visible output tokens by the time until the last reply finishes. G is the middle of those three rates.</p>
+            <p>Team Speed = 60 × G / (G + 100) + 40 × C / (C + 4). Four people sharing 100 tokens per second earn 50 points. A completed test with no qualifying group earns zero. The score describes the groups tested. A safety limit can end a test before the absolute maximum is known.</p>
+            <h3>Thinking and input size</h3>
+            <p>Default shows the tested starting setting for each model. If a default has yet to be verified, we label the tested alternative. Off disables thinking. Auto lets the model decide. Levels can work differently across providers. Compare levels shows one setup at a time. Lines join adjacent settings only for a verified common version.</p>
+            <p>Input size counts everything we send, including client instructions, within 32 tokens of the target. The context limit covers the full conversation and reply. We pair each timing with the same model and thinking setting used for quality. Cloud dates are in UTC because providers can change their models over time.</p>
             <h3>Estimated API fees</h3>
-            <p>In Reply time, turn on Show cloud models to compare the cost of 1,000 replies. We use the selected input size (1,024, 8,192 or 32,768 tokens, or 103 for Short) and 256 visible output tokens per reply. We apply standard US dollar rates without caching or batch discounts. Extra thinking tokens can raise the price.</p>
-            <p>Open a cloud result for the provider’s rates and the date we checked them. The separate FIRE estimate uses measured input, visible output and thinking tokens for all 240 questions. Local Sparks have no per-token API fee. Hardware and electricity still cost money.</p>
-          </div>
-          <div class="quality-method">
-            <h3>Thinking levels</h3>
-            <p>Some models spend extra time working through a question before answering. Off shows tests with thinking disabled. Other levels show the setting used for the whole test, even if a particular answer needed no extra tokens. Auto lets the model decide. On means the model offers a simple switch. The same level can work differently across providers.</p>
-            <p>Compare levels shows one setup at a time. Lines join neighboring settings only when we can verify the same model version and setup. Each point needs its own quality and timing tests. The clock starts when you send the question. We count only the visible answer toward the 256 tokens.</p>
-          </div>
-          <div class="quality-method">
-            <h3>Speed Score v1</h3>
-            <p>How quickly does one person get an answer, and how well does the setup keep up when several agents ask at once? We score both at the input size you select. Higher is better.</p>
-            <p>For one person, the wait for the first text counts for 15% and writing speed for 30%. For a group, the best output adjusted for responsiveness counts for 35%, the average starting wait at that load for 10%, and effective agent capacity for 10%.</p>
-            <p>Each wait earns 100 divided by (1 + seconds). One second earns 50 points. For writing and group output, we use 100 × rate / (rate + reference rate). We fixed the halfway marks at 50 tokens per second for one writer and 100 for the group, equivalent to two such writers. These benchmarks stay fixed as new models arrive.</p>
-            <p>We weight all five results before rounding to one decimal. A Speed Score requires all five measurements and a confirmed group test at the selected input size. Reply time compares completed single-user tests separately.</p>
-          </div>
-          <div class="quality-method">
-            <h3>How many agents can work at once?</h3>
-            <p>We test 1, 2, 4 and 8 agents whenever capacity and safety limits allow. A slowdown at 2 or 4 can hide a gain at 8. From 8 onward, we keep doubling until a second test confirms that total output has stopped improving.</p>
-            <p>A reply earns full credit if it starts within 2 seconds for a 1K prompt, 5 seconds for 8K or 15 seconds for 32K, and writes at least 10 tokens per second. The wait includes time in line.</p>
-            <p>Each reply earns partial credit as it slows down. Taking twice the target time to start earns half the wait credit. Writing at half the target speed earns half the writing credit. We multiply the two, so a reply that does both earns 25%.</p>
-            <p>We multiply the average credit by the measured total to get adjusted output, and by the group size to get effective agents. For example, four agents averaging 75% credit count as three effective agents. The fastest adjusted output and the highest effective count can come from different groups.</p>
-            <p>Capacity starts at zero points for one effective agent or less. Each doubling earns 20 points up to 16 effective agents. Each doubling after that earns half the remaining points.</p>
-            <p>Select a Speed Score or a reply time to see the measured groups. Agent capacity has no effect on FIRE.</p>
+            <p>We apply published US dollar rates to 1,000 uncached requests at the selected input size and 256 visible output tokens each. Thinking can cost extra. When available, the separate FIRE estimate uses measured input, output and thinking tokens from the full test. Local Sparks have no per-token API fee. Hardware and electricity still cost money.</p>
           </div>
           <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
         </details>

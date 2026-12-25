@@ -8,7 +8,7 @@ from statistics import median
 
 from benchmarks import (CONTEXT_SIZES, GRADER_REVISION,
                         PROTOCOL_TOTALS, check_timing, count, engine_file, fire_score, positive,
-                        require, test_summary, validate_counts, verify_fire_inputs)
+                        require, solo_score, test_summary, validate_counts, verify_fire_inputs)
 
 REGISTRY = "bench/results/cloud_v1.json"
 # The pinned short Rust request uses 103 input tokens on the released Muse setups.
@@ -17,6 +17,13 @@ MODELS = {
     "OpenAI": {"gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"},
     "Anthropic": {"claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"},
     "Google": {"gemini-4-neon", "gemini-4-carbon"},
+}
+CONTEXT_DOCS = {
+    "OpenAI": {"openai.com", "developers.openai.com", "platform.openai.com", "help.openai.com"},
+    "Anthropic": {"anthropic.com", "www.anthropic.com", "docs.anthropic.com", "platform.claude.com",
+                  "docs.claude.com", "support.claude.com", "claude.com"},
+    "Google": {"ai.google.dev", "aistudio.google.com", "cloud.google.com", "docs.cloud.google.com",
+               "deepmind.google", "developers.google.com"},
 }
 
 
@@ -52,6 +59,10 @@ def api_pricing(model, evaluation):
              "source": source, "checkedAt": "2026-12-25",
              "perThousand": {size: cost(tokens, 256, 1000) for size, tokens in INPUT_TARGETS.items()
                              if tokens <= limit}}
+    # Codex adds thousands of client instructions to every question. Billing
+    # those as API inputs would overstate the cost of the FIRE prompts.
+    if model in MODELS["OpenAI"]:
+        return price
     # Aggregates alone cannot price a run that crosses a provider's rate tier.
     usage = evaluation.get("token_usage")
     fields = ("requests", "reported", "input_tokens", "output_tokens", "max_input_tokens")
@@ -73,30 +84,53 @@ def timestamp(value):
 
 
 def timings(speed, level="none"):
-    require(type(speed["output_budget"]) is int and speed["output_budget"] == 256, "Wrong output budget")
+    # output_budget is the stream comparison length. Only max_tokens limits generation.
+    target = count(speed["output_budget"])
+    require(target == 256, "Wrong output budget")
+    limit = count(speed["max_tokens"]) if "max_tokens" in speed else None
     sizes = speed["sizes"]
     require(isinstance(sizes, dict) and sizes and set(sizes) <= INPUT_TARGETS.keys(), "Invalid input sizes")
+    if speed.get("model_id") in MODELS["OpenAI"]:
+        require(set(sizes) <= {"8192", "32768"}, "Codex client overhead exceeds the smaller input sizes")
     results = {}
     for size, turns in sizes.items():
         trials = turns["fresh"]
         require(isinstance(trials, list) and len(trials) == 3, f"{size}: need three new requests")
-        ids = set()
+        ids, measured = set(), []
+        delivery = trials[0].get("delivery")
+        require(delivery in ("streamed", "buffered"), f"{size}: invalid delivery")
         for i, trial in enumerate(trials, 1):
             label = f"{size} request {i}"
             prompt = trial["prompt_id"]
             require(isinstance(prompt, str) and prompt.strip() and prompt not in ids, label + ": invalid prompt ID")
             ids.add(prompt)
-            require(trial.get("delivery") == "streamed", label + ": need a streamed reply")
+            require(trial.get("delivery") == delivery, label + ": inconsistent delivery")
             require(trial.get("token_source") == "provider", label + ": need provider token counts")
             effort.trial(trial, level)
             tokens = count(trial["prompt_tokens"])
             require(abs(tokens - INPUT_TARGETS[size]) <= 32, label + ": wrong input length")
-            require(count(trial["completion_tokens"]) == 256, label + ": need exactly 256 visible tokens")
-            require(positive(trial["total_ms"]) > positive(trial["ttft_ms"]), label + ": invalid elapsed time")
-            check_timing({**trial, "output": 256}, positive(trial["decode_tps"]), label)
-        results[size] = {field: median(t[key] for t in trials) for field, key in (
-            ("replyMs", "total_ms"), ("firstTokenMs", "ttft_ms"),
-            ("decode", "decode_tps"), ("promptTokens", "prompt_tokens"))}
+            visible = count(trial["completion_tokens"])
+            require(visible >= 80, label + ": need at least 80 visible tokens")
+            require(limit is None or visible <= limit, label + ": reply exceeds max_tokens")
+            if "finish_reason" in trial:
+                require(trial["finish_reason"] in ("stop", "length", "end_turn", "max_tokens"),
+                        label + ": incomplete reply")
+            elapsed = positive(trial["total_ms"])
+            sample = {"actualMs": elapsed, "promptTokens": tokens, "completionTokens": visible,
+                      "reasoningTokens": trial["reasoning_tokens"], "effectiveTps": positive(1000 * visible / elapsed)}
+            if delivery == "buffered":
+                require("ttft_ms" not in trial and "decode_tps" not in trial,
+                        label + ": buffered delivery cannot measure first token or writing speed")
+            else:
+                wait, rate = positive(trial["ttft_ms"]), positive(trial["decode_tps"])
+                require(elapsed > wait, label + ": invalid elapsed time")
+                check_timing({**trial, "output": visible}, rate, label)
+                # Scale only the stream after the first token, without rounding the rate.
+                standardized = elapsed if visible == target else wait + (elapsed - wait) * (target - 1) / (visible - 1)
+                sample.update(replyMs=standardized, firstTokenMs=wait, decode=rate)
+            measured.append(sample)
+        summary = {field: median(t[field] for t in measured) for field in measured[0]}
+        results[size] = dict(summary, delivery=delivery, trials=measured, soloScore=solo_score(summary["effectiveTps"]))
     return results
 
 
@@ -106,6 +140,14 @@ def reference(slug, entry, revision, protocol, harness):
     level = entry["reasoning_effort"]
     require(entry["protocol_sha256"] == effort.DIGESTS[level], "Wrong cloud effort protocol")
     require(model in MODELS.get(provider, ()), "Unknown cloud model or provider")
+    default = entry.get("is_default", False)
+    require(type(default) is bool, "Invalid is_default flag")
+    context_limit, source = None, None
+    if "context_limit" in entry or "context_source_url" in entry:
+        context_limit = count(entry.get("context_limit"))
+        source = entry.get("context_source_url")
+        match = isinstance(source, str) and re.fullmatch(r"https://([a-z0-9.-]+)/[A-Za-z0-9._~:/?#%=&+-]+", source)
+        require(match and match[1] in CONTEXT_DOCS[provider], "Expected official context documentation")
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()+-]{0,59}", entry["display_name"]), "Invalid display name")
     folder = f"bench/results/runs/cloud/{slug}/"
 
@@ -115,6 +157,8 @@ def reference(slug, entry, revision, protocol, harness):
         return json.loads(raw)
 
     evaluation, speed = artifact("eval"), artifact("speed")
+    require(isinstance(speed["sizes"], dict) and set(speed["sizes"]).intersection(CONTEXT_SIZES),
+            "Need a measured 1K, 8K or 32K input")
     versions = set()
     for item in (entry, evaluation, speed):
         effort.check_level(item, level)
@@ -139,6 +183,8 @@ def reference(slug, entry, revision, protocol, harness):
     repo = "https://github.com/swenor-consulting/fuego/blob/"
     return {"slug": slug, "reasoningEffort": level, "reasoningUsage": usage,
             "modelId": model, "title": entry["display_name"], "maker": provider,
+            "isDefault": default, "contextLimit": context_limit, "contextSource": source,
+            "hashes": {kind: entry[kind + "_sha256"] for kind in ("eval", "speed", "protocol")},
             "version": next(iter(versions), None), "measuredAt": entry["measured_at"],
             "qualityAt": evaluation["measured_at"], "speedAt": speed["measured_at"],
             "qualityV1": fire_score(scores), "testSummary": test_summary(evaluation),
@@ -155,6 +201,7 @@ def compile_cloud(revision):
     protocols = {}
     harness = engine_file("scripts/eval_broad.py", GRADER_REVISION)
     models = {}
+    defaults = set()
     for slug, entry in registry["models"].items():
         require(entry["status"] in ("planned", "tuning", "ready"), "Invalid cloud status")
         if entry["status"] != "ready":
@@ -166,6 +213,9 @@ def compile_cloud(revision):
             result = reference(slug, entry, revision, protocols[level], harness)
             identity = (result["maker"], result["modelId"], result["version"], level)
             require(identity not in models, "Duplicate cloud model and effort")
+            if result["isDefault"]:
+                require(identity[:2] not in defaults, "Duplicate cloud model default")
+                defaults.add(identity[:2])
             models[identity] = result
         except (ValueError, KeyError, TypeError) as error:
             raise ValueError(f"{slug}: {error}") from error

@@ -1,8 +1,8 @@
 # Fuego benchmark submission v1
 
-Follow the [Fuego testing protocol](https://github.com/swenor-consulting/fuego/blob/main/bench/TESTING_PROTOCOL.md) to collect results. Use this checklist to submit them to the website. Stages 1 through 3 qualify a setup for single-user results. Stage 4 is required to publish shared-use measurements.
+Follow the [Fuego testing protocol](https://github.com/swenor-consulting/fuego/blob/main/bench/TESTING_PROTOCOL.md) to collect results. Use this checklist to submit them to the website. Local stages 1 through 3 qualify a setup for Solo. Add stage 4 for Team. [Cloud submissions](#cloud-references) qualify for Solo.
 
-One submission covers one model, one Spark count, one connection and one Fuego build. A low result is valid. Missing evidence, competing workloads or a different test procedure invalidate the comparison. Keep incomplete work in `tuning`.
+Each local submission covers one model, one thinking level, one Spark count, one connection and one Fuego build. A low result is valid. Missing evidence, competing workloads or a different test procedure invalidate the comparison. Keep incomplete work in `tuning`.
 
 ## Copy this run sheet
 
@@ -31,10 +31,12 @@ python3 -B tools/benchmarks.py --candidate muse2 \
 | --- | --- |
 | Identity | Same model, Spark count, mode, topology and engine revision across speed, sweep and evaluation. The registry records the tested binary commit. |
 | Speed | Five timed streaming workloads with 256 output tokens each, four prefill sizes, concurrency at 1 and 4, and prefix reuse. |
-| Context | Use `context_sweep.sizes` with 1024, 8192 and 32768. Each length has three fresh requests and three follow-ups. Set `output_budget` to 256 and `reasoning_effort` to `none`. Include model, setup, topology and engine_revision. |
+| Context | Use `context_sweep.sizes` with 1024, 8192 and 32768. Each length has three fresh requests and three follow-ups. Set `output_budget` to 256 and `reasoning_effort` to the tested setting, using `none` for Off. Include `model`, `setup`, `topology` and `engine_revision`. |
 | Timing | Each request contains a prompt ID, input, cached and output token counts, first-token time, decode rate and elapsed time. Require 256 output tokens and room in the recipe. The rate must agree with the final 255 tokens divided by seconds after the first token, allowing for rounding. |
 | Parity | Require `exact_match_ar=true`, `parity_matched=5` and `parity_total=5`. These compare each setup to its own greedy output. |
 | Quality | Require 60 results each for MMLU-Pro, GPQA Diamond, LiveCodeBench and IFEval. Verify the protocol, task lists, grader, weight revision metadata and precision. Keep 40 GSM8K and 20 HumanEval diagnostics separate. |
+
+Fresh prompts start uncached, except for Muse's fixed 68-token header. Pair each follow-up with its original request. Muse reuses the prompt and reply within four tokens. DeepSeek restores the prompt on an even token boundary, dropping at most two tokens, then processes the reply and new question. The follow-up adds at most 128 tokens.
 
 The importer reads the original flat sweep format too. The initial Muse 1 sweep recorded a checkout that changed only grading files. The importer recognizes that exact [reviewed difference](https://github.com/swenor-consulting/fuego/compare/84e1536f7ac36b5fcf2739fa78116143b8d37e3e...65de0e11f3e45d6d1406004877955b3894d763e6) by both commits and the archived file checksum.
 
@@ -46,52 +48,56 @@ Use the full commit containing the registry and artifacts. This may differ from 
 python3 -B tools/benchmarks.py --preflight "$REGISTRY_SHA"
 ```
 
-A nonzero exit rejects the submission without writing site files. For example, `muse2: 8192 fresh trial 2 needs exactly 256 output tokens` identifies the request to investigate. Correct the source or collect the missing measurements. Do not fill gaps with results from another run. The publication command repeats these checks against the actual registry and source files before deployment.
+A nonzero exit rejects the submission without writing site files. Investigate the reported request and correct the source or collect the missing measurements. Do not fill gaps with results from another run. The publication command repeats these checks against the actual registry and source files before deployment.
+
+## Quality Score and Solo Speed Score
+
+FIRE v1 gives equal weight to four 60-question suites. Average MMLU-Pro accuracy, GPQA Diamond accuracy, LiveCodeBench pass@1 and IFEval strict prompt accuracy. Multiply by 100 and round once to one decimal. Use the reviewed task IDs and grader for the selected effort. Speed, price and hardware do not affect quality.
+
+Solo uses three fresh trials for each input size. The chart opens at 8K. Measure 1K, 8K and 32K as 1,024, 8,192 and 32,768 input tokens, allowing 32 tokens either way. Follow-ups and short diagnostic requests never contribute to Solo.
+
+1. For each request calculate `1000 * completion_tokens / total_ms`. Count only visible output tokens. Start timing at submission and include queueing, thinking, client overhead and delivery through the last visible token.
+2. Take the median of the three unrounded rates to get `R`. Dividing median length by median duration can produce a different answer.
+3. Calculate `100 * R / (50 + R)` and round once to one decimal. A rate of 50 visible tokens per elapsed second earns 50 points.
+
+Apply the same calculation to local, streamed cloud and buffered cloud results. Separately report actual length and elapsed time. Streamed trials also support a measured first-text wait, writing rate and standardized 256-token estimate. The estimate never enters the score.
 
 ## Shared use
 
-The optional top-level `concurrency_sweep` maps each profile to the artifact path, SHA-256, tested build and UTC measurement time. The importer checks the separate `concurrency_sweep.json` against the approved model, connection, build, context length and fresh single-user trials. Use the same task mix, input size and 256-token output budget at each load. The earlier 128-token mixed-task diagnostics cannot establish a peak.
+The optional local registry map `concurrency_sweep` links each profile to `concurrency_sweep.json` using `artifact`, `sha256`, tested `revision` and UTC `measured_at`. The artifact has `version` 1 and records `setup`, `model`, `topology`, `engine_revision`, `reasoning_effort`, `output_budget` 256, `max_seq`, `max_concurrent_slots` and `sizes`. Match the speed and quality build, weights, connection, context limit and thinking level. Keep the same task mix at each load.
 
-Test 1, 2, 4 and 8 simultaneous requests when safe. Compare each doubling against the best earlier doubling. If total output drops or ties, repeat that level with three fresh batches. Keep the first pass in `recheck_initial_repeats`, the second in `repeats` and set `rechecked` to true. Use a distinct prompt ID for every request across both passes and all levels. For fresh Muse prompts, only zero or 68 cached tokens are allowed.
+Each `sizes.<size>` records `levels`, `stop_reason`, `peak_concurrency` and `peak_confirmed`. Add `stop_rule` for the new collection rule below. Use the following evidence at each tested load.
 
-At 2 and 4 agents, continue after a confirmed dip or tie. Keep the best earlier result as the comparison point. From 8 agents onward, double again whenever the final pass beats the previous best. Stop doubling when the recheck confirms a dip or tie. Refine the gap between the best doubling and its nearest tested doubling on each side, including a rejected upper boundary. Test each midpoint where an integer fits.
+- At 1 user set `status` to `ok` and `source` to `context_sweep_anchor`. Use the three verified fresh trials from the same stage 3 artifact. Each has 256 visible output tokens.
+- At each higher completed count `c`, set `status` to `ok`. Include three batches in `repeats`, numbered 1, 2 and 3 in `repeat`. Record `wall_ms` from simultaneous release through the last completion. The `requests` list must contain all `c` slots exactly once, numbered from 0.
+- Each request needs `ok=true`, `slot`, a distinct sanitized `prompt_id`, `prompt_tokens` within 32 of the target, `cached_prefix_tokens` of 0 or the fixed 68-token Muse header, `completion_tokens`, `reasoning_tokens`, `ttft_ms`, `decode_tps` and `total_ms`. Include time in the queue. Check that the input and full 256-token budget fit the context limit.
+- Stage 4 allows 64 through 256 visible tokens with `finish_reason="stop"`. A length limit requires all 256 tokens. Legacy full-length requests may omit the finish reason. Keep the original stage 3 and anchor requirements. Compute writing speed from the tokens after first text divided by the remaining seconds.
+- A reproducible capacity rejection requires two independent, explicit server refusals. Record only `{"status":"capacity_exceeded","reason":"server_capacity","confirmed":true}` at that count. It has no speed. Network failures, short or malformed replies and missing usage invalidate a batch. Resume interrupted measurements before publication. Omit unattempted counts.
 
-A confirmed capacity rejection or a safety limit may stop the sweep before 8 agents. Resume interrupted batches before publication. Record the reason for stopping and omit unattempted counts. A safety stop cannot establish a maximum. Set `peak_confirmed` to false for a safety stop and true for a confirmed decline, tie or capacity limit.
+At each level calculate `1000 * sum(completion_tokens) / wall_ms` for each batch and take the median of the three unrounded rates. For the solo anchor use each trial's own elapsed time. Record the load with the highest raw median as `peak_concurrency`, including tested intermediate loads and resolving exact ties toward fewer users. This count can differ from the responsive group used for Team.
 
-Only two independent, explicit server capacity rejections qualify for `{"status":"capacity_exceeded","reason":"server_capacity","confirmed":true}`. A rejected level has no speed. Discard runs with network errors, invalid token counts or missing usage data. Never publish raw exceptions.
+### Collecting with useful_v1.1
 
-Each completed level has three batches. For each batch divide all output tokens by the seconds from launch to the last completed response, including queue time. Rank by the median of the unrounded rates, including the intermediate counts. Break exact ties in favor of fewer users. Per person is this rate divided by the number of simultaneous requests. It describes an average over the entire batch. Individual writing speed is measured after first text. Report the median and slowest individual completion times to expose delays. None of these measures affect FIRE.
+Set `sizes.<size>.stop_rule` to `useful_v1.1`. Test 1, 2, 4 and 8 simultaneous users where safe, then double until a stopping condition applies. Keep every tested level. The following adjustments decide when to stop collecting measurements. Team scoring uses its own pass criteria below.
 
-## Productive concurrency v1
+1. Set the first-text budget `B` to 2,000 ms at 1K, 5,000 ms at 8K or 15,000 ms at 32K.
+2. For each request set `writing = min(1, decode_tps / 10)` and `wait = min(1, B / ttft_ms)`. Pool all `3 * c` requests from the three final batches.
+3. Calculate useful output as the raw median group rate times `mean(writing * wait)`. Calculate effective capacity as `c * mean(writing * wait * wait)`. The extra wait factor reduces the credit earned by long queues.
+4. Compare each doubling to the best earlier values for output and capacity independently. A doubling qualifies for stopping if useful output is at most 95% of its earlier best **and** capacity is at most 103% of its earlier best. Stop at the first doubling of 8 or more where both this and the preceding doubling qualify. Record `stop_reason="useful_decline"`. Intermediate loads can earn Team credit but do not prove a decline.
+5. A confirmed rejection ends doubling with `capacity_exceeded`. If the safe limit arrives first use `safety_limit`. Set `peak_confirmed` to false for a safety limit and true for either other stop. A useful decline confirms the collection rule. It does not establish a maximum raw rate.
 
-Use the [engine protocol](https://github.com/swenor-consulting/fuego/blob/main/bench/TESTING_PROTOCOL.md) for collection. The website derives these results from checked requests for each setup and input size independently. A future cloud submission needs the same per-request evidence to qualify. A subscription limit alone tells us nothing about responsiveness.
+### Legacy sweeps
 
-1. Set the wait budget to 2,000 ms for 1,024 input tokens, 5,000 ms for 8,192 or 15,000 ms for 32,768. Include queue time. A faster solo run leaves these targets unchanged.
-2. For each completed level, including solo, pool all requests in the three final repeats. Keep any initial recheck pass for audit only. For each request compute `writing = min(1, max(0, decode_tps / 10))` and `wait = min(1, budget_ms / max(ttft_ms, 0.000001))`. Its credit is `writing * wait`.
-3. Take the arithmetic mean of the individual credits. Multiply that mean by the number of concurrent agents to get the effective agent count and by the median total tok/s to get usable throughput. Round only for display.
-4. Use the highest usable throughput, breaking exact ties toward fewer agents. Take the arithmetic mean wait for first text at that same level. Independently select the highest effective agent count across all levels.
-5. For an effective count `n <= 1`, capacity earns zero. For `1 < n <= 16` it earns `20 * log2(n)`. Above 16 it earns `100 - 320 / n`. Use fractional counts directly. Missing evidence or a safety stop yields no capacity score.
+Leave `stop_rule` absent on original raw-throughput sweeps. Preserve their actual stop reason and evidence. If a doubling ties or drops below the best earlier raw median, collect three new batches. Preserve the first pass in `recheck_initial_repeats`, set `rechecked` to true and put the second pass in `repeats`. Use distinct prompts across passes. Continue through 8 where safe. From 8 onward a confirmed tie or drop ends doubling with `stop_reason="decline"`. Test the integer midpoint on either side of the best doubling where available, including a rejected upper boundary. Capacity and safety stops retain their original meaning. Never rewrite a legacy stop to claim a new test was run.
 
-The importer preserves the raw peak in `bestUsers`. Each point records `meanWeight`, `usableTotal` and `effectiveAgents`. The separate `productiveV1` object records the wait budget, writing target, best adjusted output and its mean wait, highest effective capacity and its measured group size, and capacity score. Safety-limited observations stay internal.
+### Team Speed Score v2
 
-### Speed Score inputs
+A submitted size needs completed measurements at 1, 2, 4 and 8 users, or an earlier confirmed server rejection with all preceding doublings complete. A safety limit after sufficient coverage qualifies. A partial sweep earns no Team score. Keep the observed stopping condition visible.
 
-| Input | Weight | Measurement |
-| --- | ---: | --- |
-| Solo wait | 15% | Median first text time for one agent |
-| Wait under load | 10% | Mean first text time at the best adjusted total |
-| Solo writing | 30% | Median writing rate for one agent |
-| Usable output | 35% | Highest median total multiplied by its mean credit |
-| Agent capacity | 10% | Diminishing credit for the highest effective agent count |
-
-These v1 weights and half-credit points are fixed for every model, topology, input length and test date. They are reference targets, independent of the current leaderboard. One writer at 50 tok/s and two such writers sharing 100 tok/s set the scale.
-
-- Each wait in seconds earns `100 / (1 + seconds)`. A 250 ms wait earns 80 points and one second earns 50.
-- Solo writing earns `100 * tok_s / (tok_s + 50)`.
-- Adjusted group output earns `100 * usable_tok_s / (usable_tok_s + 100)`.
-- Use the effective agent capacity curve above. Sum the five weighted scores at full precision, then round to one decimal.
-
-Publish `speedV1[size]` only with verified FIRE, fresh solo measurements and a matching confirmed group sweep for that setup and size. A confirmed decline or repeated capacity rejection qualifies. After a safety stop, publish only the verified solo reply time for that size. Never redistribute missing weights or borrow another size’s measurements. FIRE is independent of speed.
+1. Consider every completed group at or below `max_concurrent_slots`, including the solo anchor and measured intermediate counts. A larger submitted batch can include queued work and earns no extra capacity.
+2. A group qualifies only when **every** request across all three batches has `ttft_ms <= B` and `decode_tps >= 10`. The wait budget `B` is 2,000 ms at 1K, 5,000 ms at 8K and 15,000 ms at 32K. For example, 23 successes out of 24 disqualify the 8-user level.
+3. Set `C` to the largest qualifying user count and `G` to the median group output in visible tokens per second at that same count. Use zero for both if coverage is complete and no group passes. This is the largest observed responsive group. The server may support an untested group size.
+4. Compute `60 * G / (100 + G) + 40 * C / (C + 4)` and round once to one decimal. Four responsive users with 100 total tokens per second earn 50 points. A faster raw batch elsewhere cannot supply the throughput component.
 
 ## Thinking variants
 
@@ -111,37 +117,56 @@ Add optional `variants` to the local registry. Each key is a unique slug, separa
 }
 ```
 
-For ready variants include separate `speed`, `quality` and optional `concurrency_sweep` entries in the same object, using the existing record shapes. Store files in `bench/results/runs/<slug>/`. The setup field inside artifacts names the physical profile. Only model references and hardware templates are shared. A missing sweep cannot inherit a Speed Score. The existing candidate generator targets Off. Use registry preflight to check a proposed variant.
+For ready variants include separate `speed`, `quality` and optional `concurrency_sweep` entries in the same object, using the existing record shapes. Store files in `bench/results/runs/<slug>/`. The setup field inside artifacts names the physical profile. Only model references and hardware templates are shared. A missing sweep cannot inherit a Team score. A single variant per physical profile can declare `is_default=true`. A ready default variant replaces the base Off selection. The existing candidate generator targets Off. Use registry preflight to check a proposed variant.
 
 Use `none`, `low`, `medium`, `high`, `xhigh`, `max`, `adaptive` or `enabled` only where supported. Muse accepts Off through High. Use the same setting in every request and include it in the eval, speed, context sweep and shared sweep artifacts. Pin the original FIRE protocol for Off and `quality_v1_protocol_<effort>.json` for the other variants, using the exact SHA-256 values in [the reader](../tools/effort.py). Keep the local digest in `quality.index_v1.protocol_sha256`. All eight protocols use identical questions and grading.
 
-Each new eval artifact must supply `reasoning_usage` with integer fields `requests`, `reported`, `nonzero`, `total_tokens` and `max_tokens`. Both counts must cover all 240 FIRE requests. Exclude diagnostics. Each timed workload, fresh and follow-up trial and individual shared request must supply a nonnegative integer `reasoning_tokens`. Off requires zero throughout. Keep unknown counts in tuning. Reasoning time counts toward the first visible text and total duration. Only visible output counts toward the 256 tokens.
+Each new eval artifact must supply `reasoning_usage` with integer fields `requests`, `reported`, `nonzero`, `total_tokens` and `max_tokens`. Both counts must cover all 240 FIRE requests. Exclude diagnostics. Each timed workload, fresh and follow-up trial and individual shared request must supply a nonnegative integer `reasoning_tokens`. Off requires zero throughout. Keep unknown counts in tuning. Reasoning time counts toward the first visible text and total duration. Keep measured reasoning tokens separate from visible output.
 
 ## Cloud references
 
-Use subscription clients with tools and web search disabled. Include the actual client overhead in both timing and input counts. Record the UTC measurement date on each artifact and the returned model version when available. Keep the original test plan and every attempt. Never select requests after seeing the results.
+Use subscription clients with tools and web search disabled. Count actual client overhead in both duration and prompt length. Keep the original test plan and every attempt. Never select requests after seeing the results.
 
-Keep the registry's original top-level Off protocol digest. Use a unique slug for each provider, model, snapshot and effort. Include `reasoning_effort` in each ready entry and both artifacts, with matching `protocol_sha256` in the entry and eval. Never reinterpret an adaptive run as Off. Retain measured dates and exact returned versions.
+### Cloud registry and artifacts
 
-A ready model needs both a complete pinned FIRE evaluation and at least one comparable speed test. Keep the existing v1 identity fields, settings, dates and file hashes. Each published size in `speed.json` needs three distinct, preselected requests in `sizes.<size>.fresh`. Set `output_budget` to 256. Each request must include all of the following.
+Keep `bench/results/cloud_v1.json` at `version` 1 with the original top-level Off `protocol_sha256`. The `models` object maps a unique slug to each model, returned version and effort. Store the sanitized files under `bench/results/runs/cloud/<slug>/`. Never submit prompts or answers. Only `status="ready"` entries with both complete quality and speed evidence qualify. Keep incomplete entries in `tuning`.
 
-| Field | Evidence |
+| Location | Required fields |
 | --- | --- |
-| `prompt_id` | Distinct sanitized request identifier |
-| `prompt_tokens` | Provider count including client instructions and schemas, within 32 of 1024, 8192 or 32768. Optional `short` uses the standard short Rust request with a 103-token target. |
-| `completion_tokens` | Exactly 256 visible output tokens on a successful request |
-| `token_source` | `provider` for measured usage |
+| Registry entry, `eval.json` and `speed.json` | Identical `model_id`, `reasoning_effort`, `access_path="subscription-cli"`, `tools_enabled=false` and `web_search_enabled=false`. Each needs its own UTC `measured_at` ending in Z. |
+| Registry entry | `status`, `provider`, `display_name`, `eval_sha256`, `speed_sha256` and the effort-specific `protocol_sha256`. Use the later of the two test dates. |
+| `eval.json` | Matching `protocol_sha256`, the four 60-question `scores` as passed and total pairs, all four `task_ids_sha256` values and complete `reasoning_usage`. |
+| `speed.json` | `output_budget` 256 and a nonempty `sizes` map. Record the actual positive integer generation cap as `max_tokens` if one exists. |
+
+Include the exact returned `model_version` when available. All reported versions must agree. Include the matching protocol digest if recording it in the speed artifact. A model alias may change between runs. The site publishes both test dates and the checked artifact and protocol hashes.
+
+Only mark `is_default=true` for a verified default. This optional registry boolean can be true on at most one ready entry per provider and model ID, across all efforts and versions. Without a documented default the site labels its fallback setting. If a known default lacks a measurement at a size, the Default view omits that model at that size. Other measured levels remain available through their filters.
+
+For a documented context window, include both `context_limit` as a positive integer and `context_source_url` as an HTTPS documentation link on a [reviewed provider domain](../tools/cloud.py). Otherwise omit both. The largest prompt tested does not establish a context limit.
+
+### Cloud speed trials
+
+Each published `sizes.<size>.fresh` contains three preselected requests with distinct IDs and one delivery mode. Use 1024, 8192 or 32768 as size keys. Codex instructions rule out 1K, so submit only 8192 and 32768 where measured. The reader accepts a legacy `short` diagnostic for other clients at a 103-token target. The chart does not offer this diagnostic.
+
+| Request field | Evidence |
+| --- | --- |
+| `prompt_id` | Distinct sanitized identifier |
+| `prompt_tokens` | Provider count including client instructions and schemas, within 32 of the target |
+| `completion_tokens` | At least 80 measured visible tokens, excluding thinking. Natural lengths above 256 qualify where the client cap allows them. |
+| `token_source` | `provider` |
 | `reasoning_tokens` | Measured nonnegative integer, always zero for Off |
-| `delivery` | `streamed` with independently observable visible text during generation |
-| `ttft_ms`, `total_ms` | Elapsed milliseconds from submission to first visible text and to completion |
-| `decode_tps` | `255000 / (total_ms - ttft_ms)`, allowing for timestamp and rate rounding |
+| `delivery` | `streamed` for real-time visible text or `buffered` for a response delivered after generation |
+| `total_ms` | Positive elapsed milliseconds from submission to completion, including thinking and delivery |
+| `finish_reason` | Optional. If present use `stop`, `length`, `end_turn` or `max_tokens`. |
+| `ttft_ms` | Streamed only. Positive time from submission to first visible answer text, less than total duration. |
+| `decode_tps` | Streamed only. Use `1000 * (completion_tokens - 1) / (total_ms - ttft_ms)`, allowing for timestamp and rate rounding. |
 
-Natural endings qualify only when all three planned trials meet the same requirements. Omit unsupported sizes. If there is no qualifying size, use `status="tuning"` with the dated FIRE artifact and `eval_sha256`. The importer skips tuning entries entirely.
+For buffered replies **omit** both `ttft_ms` and `decode_tps`. Null, zero and estimates are invalid. A burst of events after generation cannot establish a first-token time. The [Solo score](#quality-score-and-solo-speed-score) uses measured completion time and actual visible length for both delivery modes. Only streamed trials have a standardized reply estimate. Compute `ttft_ms + 255 * (total_ms - ttft_ms) / (completion_tokens - 1)` for each trial before taking the median. This equals elapsed time for a 256-token answer.
 
-Save other measurements separately in `bench/results/runs/cloud/<slug>/observations.json` with optional registry field `observations_sha256`. Use the same identity, settings and timestamp fields. Retain the actual visible output length and total elapsed time. Mark unknown reasoning usage as null. For streamed observations with reliable timing and more than one output token, use `1000 * (completion_tokens - 1) / (total_ms - ttft_ms)`. For buffered output set `delivery="buffered"` and omit both first-text time and writing rate. Never extrapolate a 256-token time or infer tokens from chunks.
+Omit unsupported sizes. Without any qualifying chart size keep the entry in tuning. Store diagnostic attempts in an optional `observations.json` beside the other artifacts with `observations_sha256` on the registry entry. Use the same identity, settings and timestamp fields. Record actual counts and timings where available. Leave unknown reasoning counts null in observations only. Observations never supply a score or fill missing speed trials.
 
 ### Optional FIRE cost evidence
 
 For a cloud evaluation, include `token_usage` in the hashed eval artifact when the provider reported exact counts for every FIRE request. Set integer `requests` and `reported` to 240. Count all input tokens including client instructions and cache hits in `input_tokens`. Record the longest single input in `max_input_tokens` and the sum of visible output tokens in `output_tokens`. Keep thinking tokens exclusively in `reasoning_usage.total_tokens`. Exclude diagnostics, speed trials and retries. Never estimate missing counts.
 
-The site applies standard uncached rates to these totals. It omits the FIRE cost when counts are incomplete or inconsistent or a request exceeds the supported price tier. Prices do not affect eligibility or scores.
+The site applies standard uncached rates to these totals. It omits the FIRE cost when counts are incomplete or inconsistent or a request exceeds the supported price tier. OpenAI FIRE estimates are omitted because client instructions substantially increase input counts. The standard API price per 1,000 uncached replies uses the selected input size and 256 visible output tokens, excluding extra thinking tokens. Prices do not affect eligibility or scores.

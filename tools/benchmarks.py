@@ -92,13 +92,13 @@ WAIT_BUDGET_MS = {"1024": 2000, "8192": 5000, "32768": 15000}
 WRITING_TARGET = 10.0
 CONTEXT_SIZES = frozenset(WAIT_BUDGET_MS)
 MIN_DECLINE_AGENTS = 8
-# Fixed v1 half-credit points. Never normalize against the models on the page.
+# Fixed half-credit points. Never normalize against the models on the page.
 SOLO_REFERENCE_TPS = 50
 SHARED_REFERENCE_TPS = 100
-SPEED_WEIGHTS = {"soloWait": 15, "loadedWait": 10, "writing": 30, "output": 35, "capacity": 10}
+TEAM_REFERENCE_USERS = 4
 
 
-def check_sweep(sweep, model):
+def check_sweep(sweep, model, level="none"):
     groups = sweep["sizes"]
     require(set(sweep) == {"revision", "sizes"} and re.fullmatch("[0-9a-f]{40}", sweep["revision"]),
             "Invalid context test revision")
@@ -108,7 +108,8 @@ def check_sweep(sweep, model):
         for turn, trials in turns.items():
             require(isinstance(trials, list) and len(trials) == 3, "Expected three trials")
             for i, trial in enumerate(trials):
-                require(set(trial) == {"tokens", "cached", "output", "ttft_ms", "decode_tps", "total_ms"},
+                effort.trial(trial, level, required=False)
+                require(set(trial) - {"reasoning_tokens"} == {"tokens", "cached", "output", "ttft_ms", "decode_tps", "total_ms"},
                         "Invalid timing fields")
                 tokens, cached = count(trial["tokens"]), trial["cached"]
                 require(type(cached) is int and 0 <= cached < tokens and 1 < count(trial["output"]) <= 256
@@ -152,24 +153,45 @@ def context_sweep(data, key, level="none", *, telemetry=False):
         groups[size] = {}
         for turn, trials in sizes[size].items():
             require(len({trial["prompt_id"] for trial in trials}) == len(trials), "Duplicate trial")
-            for trial in trials:
-                effort.trial(trial, level, required=telemetry)
+            for i, trial in enumerate(trials, 1):
+                try:
+                    effort.trial(trial, level, required=telemetry)
+                except ValueError as error:
+                    raise ValueError(f"{key}: {size} {turn} trial {i}: {error}") from error
             groups[size][turn] = [{"tokens": t["prompt_tokens"], "cached": t["cached_prefix_tokens"],
                                    "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
-                                   "decode_tps": t["decode_tps"], "total_ms": t["total_ms"]} for t in trials]
+                                   "decode_tps": t["decode_tps"], "total_ms": t["total_ms"],
+                                   **({"reasoning_tokens": t["reasoning_tokens"]} if "reasoning_tokens" in t else {})}
+                                  for t in trials]
     sweep = {"revision": raw["engine_revision"], "sizes": groups}
-    check_sweep(sweep, RUNS[key][0])
+    check_sweep(sweep, RUNS[key][0], level)
     return sweep
 
 
+def solo_score(rate):
+    """Use end-to-end visible tokens per second for every delivery method."""
+    positive(rate)
+    return round(100 * rate / (rate + SOLO_REFERENCE_TPS), 1)
+
+
 def sweep_summary(groups):
-    return {size: {turn: {
-        "replyMs": median(t["total_ms"] for t in records) if all(t["output"] == 256 for t in records) else None,
-        "firstTokenMs": median(t["ttft_ms"] for t in records),
-        "decode": str(median(t["decode_tps"] for t in records)),
-        "promptTokens": median(t["tokens"] for t in records),
-        "cachedTokens": median(t["cached"] for t in records),
-    } for turn, records in turns.items()} for size, turns in groups.items()}
+    def summary(records):
+        actual = median(t["total_ms"] for t in records)
+        rate = median(1000 * t["output"] / t["total_ms"] for t in records)
+        reasoning = [t["reasoning_tokens"] for t in records if "reasoning_tokens" in t]
+        return {
+            "replyMs": actual if all(t["output"] == 256 for t in records) else None,
+            "actualMs": actual,
+            "firstTokenMs": median(t["ttft_ms"] for t in records),
+            "decode": str(median(t["decode_tps"] for t in records)),
+            "promptTokens": median(t["tokens"] for t in records),
+            "cachedTokens": median(t["cached"] for t in records),
+            "completionTokens": median(t["output"] for t in records),
+            "reasoningTokens": median(reasoning) if len(reasoning) == len(records) else None,
+            "effectiveTps": rate,
+            "soloScore": solo_score(rate),
+        }
+    return {size: {turn: summary(records) for turn, records in turns.items()} for size, turns in groups.items()}
 
 
 def speed_json(raw, revision=None, *, ready=False, effort_level="none", telemetry=False):
@@ -350,17 +372,22 @@ def expanded(report):
     views = {name: dict(report.get(name, {})) for name in ("status", "quality", "speed", "concurrency_sweep")}
     ids = {key: (key, "none") for key in RUNS}
     seen = set(ids.values())
+    defaults = set()
     variants = report.get("variants", {})
     require(isinstance(variants, dict), "Expected a variants object")
     for slug, item in variants.items():
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", slug) and slug not in RUNS and
                 not slug.startswith("cloud-"), "Invalid or reserved variant ID")
-        require(set(item) <= {"profile", "reasoning_effort", "status", "quality", "speed", "concurrency_sweep"},
+        require(set(item) <= {"profile", "reasoning_effort", "status", "quality", "speed", "concurrency_sweep", "is_default"},
                 "Unexpected variant data")
         key, level, state = item["profile"], item["reasoning_effort"], item["status"]
         require(key in RUNS and level in effort.DIGESTS and (key, level) not in seen,
                 "Invalid or duplicate profile and reasoning effort")
         seen.add((key, level))
+        require(type(item.get("is_default", False)) is bool, "Invalid is_default flag")
+        if item.get("is_default"):
+            require(key not in defaults, "Multiple default efforts for a profile")
+            defaults.add(key)
         require(state in ("planned", "tuning", "ready"), "Unknown variant status")
         if state != "ready":
             continue
@@ -437,7 +464,7 @@ def validate(report):
                 validate_evidence(run["source"], {"sse"})
                 if "context_sweep" in fields:
                     fields.remove("context_sweep")
-                    check_sweep(run["context_sweep"], run["model"])
+                    check_sweep(run["context_sweep"], run["model"], level)
                 if "rust_request" in fields:
                     fields.remove("rust_request")
                     request = run["rust_request"]
@@ -552,10 +579,10 @@ def capacity_score(agents):
     return 20 * math.log2(agents) if agents <= 16 else 100 - 320 / agents
 
 
-def responsiveness(waits, writing, budget_ms):
+def responsiveness(waits, writing, budget_ms, *, squared=False):
     """Pair each request's wait and writing rate before averaging over the three rounds."""
     require(len(waits) == len(writing) > 0, "Missing request measurements")
-    weights = (min(1.0, max(0.0, rate / WRITING_TARGET)) * min(1.0, budget_ms / max(wait, 1e-6))
+    weights = (min(1.0, max(0.0, rate / WRITING_TARGET)) * min(1.0, budget_ms / wait) ** (2 if squared else 1)
                for wait, rate in zip(waits, writing))
     return fmean(weights)
 
@@ -571,27 +598,41 @@ def productive_v1(points, budget_ms, stop):
             "capacityScore": None if stop == "safety_limit" else capacity_score(agents)}
 
 
-def speed_index(fresh, shared):
-    """Only a confirmed load sweep at the same input size can earn all five components."""
-    if not fresh or not fresh.get("replyMs") or not shared or shared["stop"] not in ("decline", "capacity_exceeded"):
+def team_eligible(shared):
+    """Coverage is independent of finding a raw throughput peak."""
+    if not shared:
+        return False
+    loads = {p["users"] for p in shared["points"]}
+    return {1, 2, 4, 8} <= loads or (1 in loads and shared["stop"] == "capacity_exceeded" and bool(shared["rejected"]))
+
+
+def team_index(size, shared):
+    """Only count a simultaneous group when every request met both targets."""
+    if not team_eligible(shared):
         return None
-    best = shared["productiveV1"]
-    if best["capacityScore"] is None:
-        return None
-    solo_wait = positive(fresh["firstTokenMs"])
-    loaded_wait = positive(best["meanFirstMs"])
-    writing = positive(float(fresh["decode"]))
-    total = positive(best["total"])
-    components = {
-        "soloWait": 100 / (1 + solo_wait / 1000),
-        "loadedWait": 100 / (1 + loaded_wait / 1000),
-        "writing": 100 * writing / (writing + SOLO_REFERENCE_TPS),
-        "output": 100 * total / (total + SHARED_REFERENCE_TPS),
-        "capacity": capacity_score(best["agents"]),
-    }
-    require(components["capacity"] == best["capacityScore"], "Inconsistent capacity score")
-    points = math.fsum(components[k] * weight / 100 for k, weight in SPEED_WEIGHTS.items())
-    return {"score": round(points, 1), "components": components}
+    passing = [p for p in shared["points"] if p["users"] <= shared["slots"]
+               and p["responsive"] == 3 * p["users"]]
+    group = max(passing, key=lambda p: p["users"], default={"users": 0, "total": 0})
+    users, goodput = group["users"], group["total"]
+    score = 60 * goodput / (goodput + SHARED_REFERENCE_TPS) + 40 * users / (users + TEAM_REFERENCE_USERS)
+    return {"score": round(score, 1), "users": users, "goodput": goodput, "waitBudgetMs": WAIT_BUDGET_MS[size]}
+
+
+def useful_stop(points):
+    """Replay doublings only. Intermediate loads can earn Team credit but cannot prove a stop."""
+    best_output = best_capacity = 0
+    previous = False
+    for point in points:
+        users = point["users"]
+        if users & (users - 1):
+            continue
+        output, capacity = point["usableTotal"], point["effectiveAgents"]
+        dropped = output <= .95 * best_output and capacity <= 1.03 * best_capacity
+        if users >= MIN_DECLINE_AGENTS and dropped and previous:
+            return users
+        previous = dropped
+        best_output, best_capacity = max(best_output, output), max(best_capacity, capacity)
+    return None
 
 
 def shared_measurements(key, raw, speed, level="none", *, telemetry=False):
@@ -623,12 +664,16 @@ def shared_measurements(key, raw, speed, level="none", *, telemetry=False):
                 prompt = r["prompt_id"]
                 check(isinstance(prompt, str) and prompt.strip() and prompt not in seen, "reused prompt ID")
                 seen.add(prompt)
-                check(r["ok"] is True and count(r["completion_tokens"]) == 256, "incomplete request")
+                output = count(r["completion_tokens"])
+                check(r["ok"] is True and 64 <= output <= 256 and
+                      (r.get("finish_reason") == "stop" or
+                       (output == 256 and r.get("finish_reason", "length") == "length")), "incomplete request")
                 check(abs(count(r["prompt_tokens"]) - int(size)) <= 32 and r["prompt_tokens"] + 256 <= capacity
-                      and type(r["cached_prefix_tokens"]) is int and r["cached_prefix_tokens"] in (0, 68),
+                      and type(r["cached_prefix_tokens"]) is int and
+                      (r["cached_prefix_tokens"] == 0 or speed["model"] == "muse" and r["cached_prefix_tokens"] == 68),
                       "wrong prompt length or cache state")
                 check(positive(r["ttft_ms"]) < positive(r["total_ms"]) <= wall + .1, "invalid batch duration")
-                check_timing({**r, "output": 256}, positive(r["decode_tps"]), f"{key} {size} {users} users")
+                check_timing({**r, "output": output}, positive(r["decode_tps"]), f"{key} {size} {users} users")
                 times.append(r["total_ms"])
                 waits.append(r["ttft_ms"])
                 writing.append(r["decode_tps"])
@@ -642,7 +687,9 @@ def shared_measurements(key, raw, speed, level="none", *, telemetry=False):
         check(all(re.fullmatch("[1-9][0-9]*", n) for n in levels) and {"1", "2"} <= set(levels),
               "need a single-user anchor and a tested second user")
         stop = sweep["stop_reason"]
-        check(stop in ("decline", "capacity_exceeded", "safety_limit") and
+        useful = "stop_rule" in sweep
+        check(not useful or sweep["stop_rule"] == "useful_v1.1", "unknown stopping rule")
+        check(stop in ("useful_decline" if useful else "decline", "capacity_exceeded", "safety_limit") and
               sweep["peak_confirmed"] is (stop != "safety_limit"), "inconsistent stopping rule")
         points, rejected, initial, seen = [], [], {}, set()
         for load in sorted(levels, key=int):
@@ -661,9 +708,11 @@ def shared_measurements(key, raw, speed, level="none", *, telemetry=False):
                 times = [r["total_ms"] for r in anchor]
                 waits = [r["ttft_ms"] for r in anchor]
                 rates = [r["output"] * 1000 / r["total_ms"] for r in anchor]
-                if record.get("repeats"):
-                    _, observed, observed_waits, _ = batches(size, users, record["repeats"], seen)
-                    check(observed == times and observed_waits == waits, "wrong single-user timings")
+                if "repeats" in record:
+                    _, observed, observed_waits, observed_writing = batches(size, users, record["repeats"], seen)
+                    check(observed == times and observed_waits == waits and observed_writing == writing
+                          and all(rep["requests"][0]["completion_tokens"] == 256 for rep in record["repeats"]),
+                          "wrong single-user timings")
             else:
                 rates, times, waits, writing = batches(size, users, record["repeats"], seen)
                 if rechecked:
@@ -673,11 +722,14 @@ def shared_measurements(key, raw, speed, level="none", *, telemetry=False):
                     initial[users] = median(first)
             total = median(rates)
             weight = responsiveness(waits, writing, budget_ms)
+            capacity_weight = responsiveness(waits, writing, budget_ms, squared=True)
+            responsive = sum(t <= budget_ms and rate >= WRITING_TARGET for t, rate in zip(waits, writing))
             points.append({"users": users, "total": total, "typicalMs": median(times),
                            "slowestMs": max(times), "meanFirstMs": fmean(waits),
                            "typicalFirstMs": median(waits), "slowestFirstMs": max(waits),
                            "requests": len(waits), "meanDecode": fmean(writing), "meanWeight": weight,
-                           "effectiveAgents": users * weight, "usableTotal": total * weight})
+                           "responsive": responsive, "capacityWeight": capacity_weight,
+                           "effectiveAgents": users * capacity_weight, "usableTotal": total * weight})
         best = max(points, key=lambda p: p["total"])
         check(count(sweep["peak_concurrency"]) == best["users"], "reported peak differs from measured total")
         # Replay the doubling phase before considering intermediate measurements.
@@ -685,33 +737,39 @@ def shared_measurements(key, raw, speed, level="none", *, telemetry=False):
         totals = {p["users"]: p["total"] for p in points}
         last = max(map(int, levels))
         check(last & (last - 1) == 0, "last load must be a doubling")
-        check(all(n & (n - 1) == 0 for n in initial), "unexpected recheck during refinement")
-        check(stop != "decline" or last >= MIN_DECLINE_AGENTS,
-              f"a decline cannot end the sweep before {MIN_DECLINE_AGENTS} agents")
-        center = 1
-        for step in range(1, last.bit_length()):
-            users = 1 << step
-            if users == last and stop == "capacity_exceeded":
-                check(users in rejected, "capacity stop without a rejected level")
-                break
+        doublings = [1 << step for step in range(1, last.bit_length())]
+        if stop == "capacity_exceeded":
+            check(doublings.pop() in rejected, "capacity stop without a rejected level")
+        for users in doublings:
             check(users in totals, f"missing completed level at {users} users")
-            high = totals[center]
-            if users in initial:
-                check(initial[users] <= high, "recheck without an initial drop or tie")
-            if totals[users] <= high:
-                check(users in initial, "no confirmed decline or tie")
-                # A local dip at two or four agents can hide a later throughput gain.
-                if users >= MIN_DECLINE_AGENTS:
-                    check(users == last and stop == "decline", "continued after a confirmed decline or tie")
-            else:
-                check(users != last or stop != "decline", "no confirmed decline or tie")
-                center = users
-        # Bracket the fastest doubling, even if several later levels were slower.
-        for lo, hi in ((center // 2, center), (center, min(center * 2, last))):
-            if hi - lo >= 2:
-                check(str((lo + hi) // 2) in levels, f"missing midpoint between {lo} and {hi}")
+        if useful:
+            expected = useful_stop(points)
+            check(expected == (last if stop == "useful_decline" else None), "inconsistent useful decline")
+        else:
+            check(all(n & (n - 1) == 0 for n in initial), "unexpected recheck during refinement")
+            check(stop != "decline" or last >= MIN_DECLINE_AGENTS,
+                  f"a decline cannot end the sweep before {MIN_DECLINE_AGENTS} agents")
+            center = 1
+            for users in doublings:
+                high = totals[center]
+                if users in initial:
+                    check(initial[users] <= high, "recheck without an initial drop or tie")
+                if totals[users] <= high:
+                    check(users in initial, "no confirmed decline or tie")
+                    # A local dip at two or four agents can hide a later throughput gain.
+                    if users >= MIN_DECLINE_AGENTS:
+                        check(users == last and stop == "decline", "continued after a confirmed decline or tie")
+                else:
+                    check(users != last or stop != "decline", "no confirmed decline or tie")
+                    center = users
+            # Bracket the fastest doubling, even if several later levels were slower.
+            for lo, hi in ((center // 2, center), (center, min(center * 2, last))):
+                if hi - lo >= 2:
+                    check(str((lo + hi) // 2) in levels, f"missing midpoint between {lo} and {hi}")
         results[size] = {"points": points, "bestUsers": best["users"], "stop": stop, "rejected": rejected,
                          "slots": slots, "maxSeq": capacity, "productiveV1": productive_v1(points, budget_ms, stop)}
+        if useful:
+            results[size]["stopRule"] = sweep["stop_rule"]
     return results
 
 
@@ -876,6 +934,8 @@ def compile_catalog(report, catalog, revision=None):
     validate_catalog(catalog)
     report, ids = expanded(report)
     results = {}
+    defaults = {v["profile"]: slug for slug, v in report.get("variants", {}).items()
+                if v.get("is_default") and v["status"] == "ready"}
     for key, run in report["speed"].items():
         if report.get("status", {}).get(key) != "ready":
             continue
@@ -925,7 +985,14 @@ def compile_catalog(report, catalog, revision=None):
         if request:
             note += f" Rust test with {request['tokens']:,} input tokens and {request['output']:,} output tokens."
         exact = (quality or {}).get("exact_match_ar", run.get("exact"))
+        stamps = [item["source"]["measured_at"] for item in (quality, run) if "measured_at" in item["source"]]
         results[key] = {"status": "ready", "references": links, "note": note, "topology": run["topology"],
+                        "isDefault": defaults.get(physical, physical) == key,
+                        "measuredAt": max(stamps, key=datetime.fromisoformat, default=None),
+                        "qualityAt": quality["source"].get("measured_at"),
+                        "speedAt": run["source"].get("measured_at"),
+                        "hashes": {"eval": quality["source"]["sha256"], "speed": run["source"]["sha256"],
+                                   "protocol": quality["index_v1"]["protocol_sha256"]},
                         "modelCard": refs["model_card"]["url"] if refs else None,
                         "firstTokenMs": request["ttft_ms"] if request else None,
                         "replyMs": request.get("total_ms") if request and request["output"] == 256 else None,
@@ -957,10 +1024,11 @@ def compile_catalog(report, catalog, revision=None):
                     "Mismatched recipe and evaluated model quantization")
             results[key]["qualityV1"] = index
             for size, test in results[key].get("shared", {}).items():
-                timings = results[key]["inputSizes"][size]
-                score = speed_index(timings["fresh"], test)
+                score = team_index(size, test)
                 if score is not None:
-                    results[key].setdefault("speedV1", {})[size] = score
+                    results[key].setdefault("teamV2", {})[size] = score
+                    results[key]["hashes"]["shared"] = shared["sha256"]
+                    results[key]["sharedAt"] = shared["measured_at"]
             links.append({"label": "FIRE grader", "url": repo + GRADER_REVISION + "/scripts/eval_broad.py"})
             links.append({"label": "Quality protocol", "url": repo + revision + "/" + effort.path(level)})
     catalog["inProgress"] = {key: profile(key) for key in RUNS

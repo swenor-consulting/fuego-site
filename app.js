@@ -371,7 +371,7 @@ function installPanel(data, tier, pick, topo, {run, effort}) {
   const panel = (value, n) => `<pre id="${id}-panel-${n}" tabindex="0" role="tabpanel" aria-labelledby="${id}-tab-${n}" ${n ? 'hidden' : ''}><code>${escapeHTML(value)}</code></pre>`;
   const connection = tier.count === 1 ? 'Local' : networkName(data.topologies[topo], tier.count);
   const weights = run.references.filter(link => link.url.startsWith('https://huggingface.co/'));
-  return `<div class="kicker">04 / Installation</div>
+  return `<div class="kicker">03 / Installation</div>
       <h2 id="install-title" tabindex="-1">Set up ${model.title}</h2>
       <p class="context">${countLabel(tier.count)} · ${connection} · Thinking ${effortLabels[effort]} · Ready</p>
       <p class="intro-help">You’ll need access to the Fuego repository and the model files. Copy the instructions into Claude Code, Codex or OpenCode on your Spark, or use the terminal commands.</p>
@@ -563,22 +563,9 @@ function testScore(row, setup = row.setup) {
   const value = qualityV1 ? qualityV1.score.toFixed(1) + ' / 100' :
     testSummary.passed + ' of ' + testSummary.total;
   const label = qualityV1 ? 'FIRE Score' : 'Tests passed';
-  return `<button class="score-button" data-score="${row.key}" aria-haspopup="dialog" aria-controls="score-dialog"
+  return `<button class="score-button" data-score="${row.key}" aria-haspopup="dialog" aria-controls="speed-dialog"
     aria-label="${label}, ${value} for ${row.model.title} on ${setup}. View breakdown">
     ${value}${icon('arrow')}</button>`;
-}
-
-const speedWeights = {soloWait: 15, loadedWait: 10, writing: 30, output: 35, capacity: 10};
-
-function verifiedSpeed(run, size) {
-  const result = run.speedV1?.[size];
-  const shared = run.shared?.[size];
-  const valid = n => Number.isFinite(n) && n >= 0 && n <= 100;
-  if (!valid(result?.score) || !run.inputSizes?.[size]?.fresh?.replyMs ||
-      !['decline','capacity_exceeded'].includes(shared?.stop) ||
-      !valid(shared.productiveV1?.capacityScore) ||
-      !Object.keys(speedWeights).every(k => valid(result.components?.[k]))) return null;
-  return result;
 }
 
 function speedButton(row) {
@@ -587,161 +574,13 @@ function speedButton(row) {
     ${row.run.speedScore.toFixed(1)} / 100${icon('arrow')}</button>`;
 }
 
-function showSpeed(row, size, breakdown) {
-  const {model, setup, run, cloud} = row;
-  const dialog = get('#speed-dialog');
-  get('#speed-name').textContent = model.title;
-  get('#speed-context').textContent = setup + ' · ' + (size === 'short' ? 'Short prompt' : contextLabel(+size) + ' input');
-  const again = run.inputSizes?.[size]?.followup;
-  const index = verifiedSpeed(run, size);
-  const shared = index ? run.shared[size] : null;
-  const fact = (name, value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
-  // Skip older cached results until the matching fixed-budget catalog loads.
-  const usable = shared?.productiveV1?.waitBudgetMs ? shared.productiveV1 : null;
-  const raw = shared?.points.find(p => p.users === shared.bestUsers);
-  const best = shared?.points.find(p => p.users === usable?.bestUsers);
-  const agents = n => n === 1 ? '1 agent' : n + ' agents';
-  const effective = n => +n.toFixed(2);
-  const speed = n => n.toFixed(1) + ' tok/s';
-  const part = (key, name, evidence) => {
-    const weight = speedWeights[key], score = index.components[key];
-    return `<li><div>${name}<small>${evidence}</small></div><b>${(weight * score / 100).toFixed(1)} / ${weight}</b>
-      <progress aria-label="${name}" max="100" value="${score}"></progress></li>`;
-  };
-  const showScore = breakdown && index;
-  get('#speed-dialog .kicker').textContent = showScore ? 'Speed Score · v1' : 'Reply time';
-  const summary = showScore ? `<p class="speed-total"><strong>${index.score.toFixed(1)} / 100</strong> Speed Score</p>
-    <ul class="speed-parts">
-      ${part('soloWait', 'First text for one person', waitLabel(run.firstTokenMs))}
-      ${part('writing', 'Writing for one person', speed(+run.decode))}
-      ${part('output', 'Adjusted group output', speed(usable.total) + ' · ' + agents(best.users))}
-      ${part('loadedWait', 'Average wait in that group', waitLabel(usable.meanFirstMs))}
-      ${part('capacity', 'Effective capacity', effective(usable.agents) + ' of ' + agents(usable.capacityUsers))}
-    </ul>
-    <p class="caption">Each row shows points earned out of its weight. We add them before rounding. Half credit means a one-second wait, 50 tok/s writing alone or 100 tok/s of adjusted group output.</p>` : '';
-  get('#speed-data').innerHTML = `${summary}<p class="speed-total"><strong>${replyLabel(run.replyMs)}</strong> for a 256-token reply</p>
-    <dl class="time-facts">
-      ${fact('Wait for the first text', waitLabel(run.firstTokenMs))}
-      ${fact('Writing speed', speed(+run.decode))}
-      ${again?.replyMs ? fact('Next reply in this chat', replyLabel(again.replyMs)) : ''}
-    </dl>
-    <p class="caption">${cloud ? 'Includes client and network time. ' + cloudDate(run) :
-      again?.replyMs ? 'For the next reply, the model can reuse the conversation it already read. Each time is the median of three requests.' :
-      'Measured from sending a coding question until the reply finished.'}</p>
-    ${cloud ? cloudCosts(run) : ''}
-    ${usable ? `<details class="load-test"><summary>
-      <span>Best output adjusted for responsiveness</span>
-      <strong>${speed(usable.total)} · ${agents(best.users)}</strong>
-      ${best.users > 1 ? '<span class="load-track" aria-hidden="true"><i></i></span>' : ''}
-      <span>See speed and wait per person</span></summary>
-      <dl class="time-facts">
-        ${fact('Average wait at this speed', waitLabel(usable.meanFirstMs))}
-        ${fact('Highest measured total', speed(raw.total) + ' · ' + agents(raw.users))}
-        ${fact('Best effective capacity', effective(usable.agents) + ' of ' + agents(usable.capacityUsers))}
-        ${usable.capacityScore != null ? fact('Agent capacity score', +usable.capacityScore.toFixed(1) + ' / 100') : ''}
-      </dl>
-      <p class="caption">For this prompt size, a reply earns full credit when it starts within ${usable.waitBudgetMs / 1000} seconds and writes at least ${usable.writingTarget} tokens per second. Longer waits and slower writing reduce credit gradually.</p>
-      <table><caption>Tokens per second</caption><thead><tr><th>Agents</th><th>Total</th><th>Per person</th><th>Adjusted</th></tr></thead><tbody>
-      ${shared.points.map(p => `<tr class="${p === best ? 'peak' : ''}"><th scope="row">${p.users}${p === best ? '<span class="sr">, best adjusted total</span>' : ''}</th><td>${p.total.toFixed(1)}</td><td>${(p.total / p.users).toFixed(1)}</td><td>${p.usableTotal.toFixed(1)}</td></tr>`).join('')}
-      </tbody></table><p class="caption">Total output includes the wait until everyone finishes. We divide it by the number of agents for the average per person. Adjusted output is the total multiplied by the average credit per reply.</p>
-      <table><caption>How responsive were the agents?</caption><thead><tr><th>Agents</th><th>Writing<br>tok/s</th><th>Credit</th><th>Effective<br>agents</th></tr></thead><tbody>
-      ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${+p.meanDecode.toFixed(2)}</td><td>${+(p.meanWeight * 100).toFixed(1)}%</td><td>${effective(p.effectiveAgents)}</td></tr>`).join('')}
-      </tbody></table><p class="caption">Writing speed starts after the first token. We average each reply’s credit across three rounds. Four agents earning 75% credit on average count as three effective agents.</p>
-      <table><caption>Wait for first text</caption><thead><tr><th>Agents</th><th>Average</th><th>Slowest</th></tr></thead><tbody>
-      ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${waitLabel(p.meanFirstMs)}</td><td>${waitLabel(p.slowestFirstMs)}</td></tr>`).join('')}
-      </tbody></table>
-      <table><caption>Time to finish one reply</caption><thead><tr><th>Agents</th><th>Typical</th><th>Slowest</th></tr></thead><tbody>
-      ${shared.points.map(p => `<tr><th scope="row">${p.users}</th><td>${replyLabel(p.typicalMs)}</td><td>${replyLabel(p.slowestMs)}</td></tr>`).join('')}
-      </tbody></table><p class="caption">Typical is the middle result across three rounds. Times include waiting for a free slot.${shared.points.some(p => p.users > shared.slots) ? ' This setup can process ' + shared.slots + ' requests at once. Extra requests wait in line.' : ''}</p>
-      ${shared.rejected.length ? `<p class="caption">The server could not finish every request at these user counts: ${shared.rejected.join(', ')}.</p>` : ''}
-    </details>` : ''}`;
-  const track = dialog.querySelector('.load-track');
-  if (track) {
-    const first = shared.points[0].usableTotal;
-    track.style.setProperty('--start', Math.min(100, first / usable.total * 100) + '%');
-    track.title = 'Adjusted output for one agent is ' + speed(first) + '. Best adjusted total is ' + speed(usable.total) + '.';
-  }
-  dialog.showModal();
-  dialog.scrollTop = 0;
-}
-
 const usd = amount => '$' + amount.toFixed(2);
 const apiRates = price => `${usd(price.inputPerMillion)} in · ${usd(price.outputPerMillion)} out per 1M tokens`;
-
-function cloudCosts(run) {
-  const price = run.apiPricing;
-  if (!price || !Number.isFinite(run.replyCost)) return '';
-  const tokens = n => n.toLocaleString('en-US');
-  const fire = Number.isFinite(price.fireUsd) ? `<p><strong>$${price.fireUsd.toFixed(4)} for the FIRE test</strong>
-    <br>Across 240 questions we measured ${tokens(price.fireInput)} input, ${tokens(price.fireVisible)} visible output and ${tokens(run.reasoningUsage.total_tokens)} thinking tokens.</p>` : '';
-  return `<div class="api-costs">
-    <strong>Estimated API fees</strong>
-    <p><strong>${usd(run.replyCost)} per 1,000 replies</strong>
-      <br>${tokens(run.inputTarget)} uncached input tokens and 256 visible output tokens each.${run.reasoningEffort === 'none' ? '' : ' Extra thinking tokens cost more.'}</p>
-    ${fire}
-    <p>${apiRates(price)}<br><a href="${price.source}">${escapeHTML(run.maker)} rates</a> checked ${price.checkedAt}</p>
-  </div>`;
-}
 
 function cloudDate(run, markup = true) {
   const stamp = (label, date) => markup ? `<time datetime="${date}">${label} ${date}</time>` : `${label} ${date} `;
   const quality = run.qualityAt.slice(0, 10), speed = run.speedAt.slice(0, 10);
   return quality === speed ? stamp('Tested', quality) : stamp('FIRE', quality) + stamp('Speed', speed);
-}
-
-function showTests({model, setup, run, cloud}) {
-  const dialog = get('#score-dialog');
-  const {passed, total, suites} = run.testSummary;
-  const index = run.qualityV1;
-  const skills = Object.keys(index?.categories || suites);
-  const solved = skills.reduce((sum, name) => sum + suites[name][0], 0);
-  const questions = skills.reduce((sum, name) => sum + suites[name][1], 0);
-  get('#score-name').textContent = model.title;
-  get('#score-setup').textContent = [setup, index?.quantization || model.quantization].filter(Boolean).join(' · ');
-  get('#score-dialog .kicker').textContent = index ? 'FIRE Score · v1' : 'Test results';
-  get('#score-total').innerHTML = index ?
-    `<strong>${index.score.toFixed(1)} / 100</strong>${solved} of ${questions} correct` :
-    `<strong>${passed} of ${total}</strong> problems solved`;
-  get('#score-tests').innerHTML = skills.map(name => {
-    const [correct, count] = suites[name];
-    const percent = 100 * correct / count;
-    const suite = index && name === 'GPQA' ? 'GPQA Diamond' : name;
-    const label = index ? index.categories[name] : '';
-    return `<li><div>${examples[name] || name}<small>${[label, suite].filter(Boolean).join(' · ')}</small></div>
-      <div>${correct} of ${count}<small>${percent.toFixed(1)}%</small></div>
-      <progress aria-label="${suite} pass rate" value="${correct}" max="${count}"></progress></li>`;
-  }).join('');
-  get('#score-note').textContent = index ?
-    `Each skill counts equally. One question changes the score by about ${(100 / questions).toFixed(1)} points. Small differences can be inconclusive.` :
-    'These counts cover only the problems tested here. We publish a FIRE Score once all four skills have been tested under the same rules.';
-  if (run.reasoningUsage) {
-    const usage = run.reasoningUsage;
-    get('#score-note').textContent += ` The model used extra thinking tokens on ${usage.nonzero} of ${usage.requests} questions, averaging ${(usage.total_tokens / usage.requests).toFixed(1)} per question.`;
-  }
-  const timing = get('#cloud-timing');
-  timing.hidden = !cloud;
-  get('#score-dialog .text-link').hidden = !!cloud;
-  if (cloud) {
-    const stamp = (name, time) => `<time datetime="${time}">${name} tested ${time.slice(0, 10)} at ${time.slice(11, 19)} UTC</time>`;
-    timing.innerHTML = `<strong>${replyLabel(run.replyMs)} for a 256-token reply</strong>
-      <p>First text in ${waitLabel(run.firstTokenMs)} · ${run.decode} tok/s</p>
-      ${stamp('Speed', run.speedAt)}${stamp('Quality', run.qualityAt)}${cloudCosts(run)}`;
-    get('#score-setup').textContent = model.maker + ' · ' + setup;
-  }
-  get('#score-details').open = false;
-  if (!cloud) get('#score-details div').innerHTML = `<p>${escapeHTML(model.name)} · ${escapeHTML(model.engine)}</p>
-    ${index ? `<p>Weights <code>${index.weightsRevision}</code></p><p>Fuego <code>${index.engineRevision}</code></p>
-    <p>We average the four pass rates before rounding. The approximate 95% range (${index.range.join(' to ')}) averages Wilson bounds adjusted for four tests.</p>` : ''}
-    ${references(run)}`;
-  else {
-    get('#score-details div').innerHTML = `<p>Requested model <code>${escapeHTML(run.modelId)}</code></p>
-      ${run.version ? `<p>Reported version <code>${escapeHTML(run.version)}</code></p>` : ''}
-      <p>Three new requests. Median input length was ${run.promptTokens.toLocaleString('en-US')} tokens. We show the median time. Times include client and network time. Tools and web search were off.</p>
-      <p>These measurements describe the service on the test dates. Providers can change a model without changing its name.</p>
-      <div class="sources">${run.references.map(ref => `<a href="${ref.url}">${ref.label} ${icon('out')}</a>`).join('')}</div>`;
-  }
-  dialog.showModal();
-  dialog.scrollTop = 0;
 }
 
 function orderBy(metric) {
@@ -754,12 +593,14 @@ function orderBy(metric) {
   };
 }
 
-// Only complete comparisons belong on either chart scale.
-function chartReady({run, capacity, missing, cloud}) {
-  const score = run.qualityV1?.score;
-  return !missing && !!run.testSummary && Number.isFinite(score) && score >= 0 && score <= 100 &&
-    [run.replyMs, run.firstTokenMs, Number(run.decode), cloud ? run.promptTokens : capacity].every(n => Number.isFinite(n) && n > 0) &&
-    run.replyMs > run.firstTokenMs;
+function chartReady({run, missing, cloud}) {
+  const valid = n => Number.isFinite(n) && n >= 0 && n <= 100;
+  if (missing || !run.testSummary || !valid(run.qualityV1?.score) || !valid(run.speedScore)) return false;
+  const positive = n => Number.isFinite(n) && n > 0;
+  if (![run.actualMs, run.effectiveTps, run.promptTokens, run.completionTokens].every(positive)) return false;
+  if (run.delivery === 'buffered') return cloud && !('firstTokenMs' in run || 'decode' in run);
+  return run.delivery === 'streamed' && positive(run.firstTokenMs) && positive(Number(run.decode)) &&
+    run.actualMs > run.firstTokenMs;
 }
 
 const effortLabels = {none:'Off', low:'Low', medium:'Medium', high:'High', xhigh:'Extra high', max:'Max', adaptive:'Auto', enabled:'On'};
@@ -771,11 +612,9 @@ function effortFamily(row) {
   return JSON.stringify([row.profile, q?.engineRevision, q?.weightsRevision, q?.quantization]);
 }
 
-function scatter(rows, maximum, selected, matchesSetup, scored, comparing) {
-  const ticks = Array.from({length: 6}, (_, i) => scored ? i * 20 : (5-i) * maximum / 5);
-  const tick = (n, unit = '') => `<span>${+n.toPrecision(5)}${unit}</span>`;
-  // Shorter elapsed times appear farther right.
-  const percent = ({run}) => scored ? run.speedScore : 100 * (1 - run.replyMs / 1000 / maximum);
+function scatter(rows, matchesSetup, team, comparing) {
+  const ticks = [0,20,40,60,80,100];
+  const tick = n => `<span>${n}</span>`;
   function connections() {
     if (!comparing || rows.length < 2) return '';
     const first = rows[0], index = first.run.qualityV1;
@@ -785,89 +624,87 @@ function scatter(rows, maximum, selected, matchesSetup, scored, comparing) {
     const lines = orderedEfforts.slice(1).map((name, i) => {
       const a = points.get(orderedEfforts[i]), b = points.get(name);
       if (!a || !b || effortFamily(a) !== effortFamily(b)) return '';
-      return `<line x1="${percent(a)}%" y1="${100 - a.run.qualityV1.score}%" x2="${percent(b)}%" y2="${100 - b.run.qualityV1.score}%"/>`;
+      return `<line x1="${a.run.speedScore}%" y1="${100 - a.run.qualityV1.score}%" x2="${b.run.speedScore}%" y2="${100 - b.run.qualityV1.score}%"/>`;
     }).join('');
     return `<svg class="effort-lines tone-${first.tone}" aria-hidden="true">${lines}</svg>`;
   }
-  const withCloud = rows.some(row => row.cloud);
   function mark(row) {
     const {run, model, key, setup, tone} = row;
-    const index = run.qualityV1;
-    const detail = `FIRE ${index.score.toFixed(1)}`;
-    const limit = row.cloud ? cloudDate(run, false) + 'UTC' :
-      contextLabel(row.capacity) + ' context limit';
-    const value = scored ? 'Speed ' + run.speedScore.toFixed(1) : replyLabel(run.replyMs);
-    const fees = row.cloud ? (Number.isFinite(run.replyCost) ?
-      [`Est. ${usd(run.replyCost)} per 1,000 replies`, apiRates(run.apiPricing)] : []) :
-      withCloud ? ['$0/token in local API fees'] : [];
-    const label = escapeHTML([model.title, setup, value, detail, limit, ...fees].join(' · '));
-    const x = percent(row);
-    const name = comparing ? effortLabels[row.effort] + (row.cloud ? cloudDate(run) : '') : row.cloud ? escapeHTML(model.title) + cloudDate(run) : rows.some(other => other.tier === row.tier && other.run.topology !== run.topology) ?
-      escapeHTML(setup) : countLabel(row.tier.count);
-    const title = escapeHTML(model.short || model.title);
-    return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 53 ? 'to-left' : ''} ${index.score > (withCloud ? 50 : 75) ? 'below' : ''}"
-      data-result="${key}" data-x="${x}" data-y="${100-index.score}" aria-label="${label}. View model details"
-      ${row.cloud ? 'aria-haspopup="dialog" aria-controls="score-dialog"' : `aria-expanded="${selected === key}" aria-controls="models install"`}>
-      <span class="plot-dot"></span>
-      <span class="mark-label">${row.cloud || comparing ? '' : `<span class="mark-title">${title} · </span>`}${name}<b>${scored ? detail + ' · ' : ''}${value}</b></span>
-      <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail} · ${value}<br>${[limit, ...fees].join('<br>')}</span>
+    const x = run.speedScore, y = run.qualityV1.score;
+    const detail = `Quality ${y.toFixed(1)} · Speed ${x.toFixed(1)}`;
+    const info = row.cloud ? [cloudDate(run, false) + 'UTC', run.delivery === 'buffered' ? 'Buffered' : 'Streamed',
+      ...(Number.isFinite(run.replyCost) ? [`Est. ${usd(run.replyCost)} per 1,000 replies`, apiRates(run.apiPricing)] : [])] :
+      [contextLabel(row.capacity) + ' context limit', '$0/token in local API fees'];
+    const label = escapeHTML([model.title, setup, detail, ...info].join(' · '));
+    const sameTier = rows.some(other => other.tier === row.tier && other.profile !== row.profile);
+    const name = comparing ? effortLabels[row.effort] : row.cloud ?
+      model.title.replace(/^Claude |^GPT [0-9.]+ /, '') :
+      (model.short || model.title) + ' · ' + (sameTier ? row.hardware : countLabel(row.tier.count));
+    return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 50 ? 'to-left' : ''} ${y > 50 ? 'below' : ''}"
+      data-result="${key}" data-x="${x}" data-y="${100-y}" aria-label="${label}. ${row.cloud ? 'Compare results' : 'Select this setup'}"
+      ${row.cloud ? 'aria-haspopup="dialog" aria-controls="speed-dialog"' : 'aria-controls="recommendation"'}>
+      <span class="plot-dot"></span><span class="mark-label">${escapeHTML(name)}</span>
+      <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail}<br>${info.join('<br>')}</span>
     </button>`;
   }
   const legend = [...new Map(rows.filter(row => !row.cloud).map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
   const cloudKey = rows.some(row => row.cloud) ? '<span class="tone-cloud"><i></i>Cloud</span>' : '';
-  return `<figure class="fire-graph ${comparing ? 'by-effort' : rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus ${scored ? 'Speed Score' : 'reply time'}">
-    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
+  const speed = team ? 'Team Speed Score' : 'Solo Speed Score';
+  return `<figure class="fire-graph" aria-label="Quality Score versus ${speed}">
+    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> Quality Score (FIRE) ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
-        <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(n => tick(n)).join('')}</div>
+        <div class="plot-y" aria-hidden="true">${ticks.slice().reverse().map(tick).join('')}</div>
+        <svg class="leader-lines" aria-hidden="true"></svg>
         ${connections()}${rows.map(mark).join('')}
       </div>
-      <div class="plot-x" aria-hidden="true">${ticks.map(n => tick(n, scored ? '' : 's')).join('')}</div>
+      <div class="plot-x" aria-hidden="true">${ticks.map(tick).join('')}</div>
     </div>
-    <figcaption>${scored ? 'Speed Score' : 'Reply time <span>· Faster replies</span>'} →</figcaption>
+    <figcaption>${speed} →</figcaption>
   </figure>`;
 }
 
-// Keep labels clear of all measured points, even when scores are almost identical.
+// Place names in the nearest free space. The dots always stay at the measured coordinates.
 function arrangeLabels(chart) {
-  const field = chart.querySelector('.fire-graph:not(.dense) .plot-field');
-  if (!field) return;
-  const bounds = field.getBoundingClientRect();
-  const marks = [...field.querySelectorAll('.plot-mark')];
-  const occupied = marks.map(mark => mark.getBoundingClientRect());
-  for (const mark of marks) {
+  const field = chart.querySelector('.plot-field');
+  if (!field || !field.clientWidth) return;
+  const width = field.clientWidth, height = field.clientHeight;
+  const marks = [...field.querySelectorAll('.plot-mark')].map(mark => ({
+    mark, x:width * mark.dataset.x / 100, y:height * mark.dataset.y / 100
+  })).sort((a,b) => a.y - b.y);
+  const occupied = marks.map(({x,y}) => ({x:x-12,y:y-12,w:24,h:24}));
+  const lines = [];
+  for (const {mark,x,y} of marks) {
     const label = mark.querySelector('.mark-label');
     label.hidden = false;
-    const {width, height} = label.getBoundingClientRect();
-    if (!width) continue;
-    const {left, right, top, bottom} = mark.getBoundingClientRect();
-    if (field.closest('.by-effort')) {
-      const x = Math.min(bounds.right - width, Math.max(bounds.left, (left + right - width) / 2));
-      const y = [top - height - 2, bottom + 2].find(y => y >= bounds.top && y + height <= bounds.bottom &&
-        occupied.every(r => x + width <= r.left || x >= r.right || y + height <= r.top || y >= r.bottom));
-      label.hidden = y === undefined || width > bounds.width;
-      if (!label.hidden) {
-        label.style.left = (x - left) + 'px';
-        label.style.top = (y - top) + 'px';
-        occupied.push({left:x - 4, right:x + width + 4, top:y - 3, bottom:y + height + 3});
+    const w = label.offsetWidth, h = label.offsetHeight;
+    const choices = [];
+    for (let offset = 0; offset <= 120; offset += 6) {
+      for (const left of [x+14, x-w-14, x-w/2]) {
+        const l = Math.min(width-w, Math.max(0,left));
+        for (const top of [y-h/2+offset, y-h/2-offset]) {
+          if (l < 0 || top < 0 || top+h > height) continue;
+          if (occupied.some(r => l < r.x+r.w+2 && l+w+2 > r.x && top < r.y+r.h+2 && top+h+2 > r.y)) continue;
+          const dx = Math.max(l-x, x-l-w, 0);
+          choices.push({l,top,cost:Math.hypot(dx,offset) + Math.abs(l+w/2-x)*.12});
+        }
       }
-      continue;
+      if (choices.length && offset > 30) break;
     }
-    const y = (top + bottom - height) / 2;
-    const choices = [right + 4, left - 4 - width];
-    if (mark.classList.contains('to-left')) choices.reverse();
-    const x = choices.find(x => x >= bounds.left && x + width <= bounds.right &&
-      occupied.every(r => x + width <= r.left || x >= r.right || y + height <= r.top || y >= r.bottom));
-    label.hidden = x === undefined;
+    label.hidden = !choices.length;
     if (label.hidden) continue;
-    label.classList.toggle('label-left', x < left);
-    occupied.push({left:x - 6, right:x + width + 6, top:y - 6, bottom:y + height + 6});
+    const {l,top} = choices.sort((a,b) => a.cost-b.cost)[0];
+    label.style.left = (l-x+mark.offsetWidth/2) + 'px';
+    label.style.top = (top-y+mark.offsetHeight/2) + 'px';
+    occupied.push({x:l,y:top,w,h});
+    const endX = Math.max(l,Math.min(l+w,x)), endY = Math.max(top,Math.min(top+h,y));
+    if (Math.hypot(endX-x,endY-y) > 15)
+      lines.push(`<line x1="${x}" y1="${y}" x2="${endX}" y2="${endY}"/>`);
   }
+  field.querySelector('.leader-lines').innerHTML = lines.join('');
 }
-
-// Rank only released configurations with their own measurements.
-function speedChart(data, choose, compare, changeInput) {
+function speedChart(data, choose, compare, changeInput, select) {
   const plot = get('#speed-plot');
   const chart = get('#fire-chart');
   new ResizeObserver(() => arrangeLabels(chart)).observe(chart);
@@ -899,333 +736,281 @@ function speedChart(data, choose, compare, changeInput) {
   const cloudToggle = get('#show-cloud');
   const cloudRows = (data.cloud?.models || []).filter(run => Object.hasOwn(effortLabels, run.reasoningEffort)).map(run => ({
     cloud: true, key: 'cloud-' + run.slug, model: run, effort:run.reasoningEffort, tone:'cloud', run,
-    hardware:'Cloud reference', setup:'Cloud reference · Thinking ' + effortLabels[run.reasoningEffort]
+    capacity:run.contextLimit, hardware:'Cloud', setup:'Cloud · Thinking ' + effortLabels[run.reasoningEffort]
   }));
   const allRows = profiles.concat(cloudRows);
+  const sizes = get('#input-sizes'), views = get('#chart-view');
   const chips = get('#efforts'), focus = get('#level-focus');
-  let effort = 'none', family = null;
-  const publishable = row => chartReady(row) && (!scored || row.run.speedScore != null);
-  const relevant = row => family ? effortFamily(row) === family : row.effort === effort;
-  const availableRows = () => cloudToggle.checked ? allRows : profiles;
-  function renderEfforts() {
-    const levels = new Set(availableRows().filter(publishable).map(row => row.effort));
-    levels.add(effort);
-    const focused = chips.contains(document.activeElement);
-    chips.innerHTML = Object.entries(effortLabels).filter(([key]) => levels.has(key)).map(([key, label]) =>
-      `<label><input type="radio" name="effort" value="${key}" ${key === effort ? 'checked' : ''}>${label}</label>`).join('');
-    get('#thinking').hidden = !!family || levels.size < 2;
-    scope.parentElement.hidden = !!family;
-    focus.hidden = !family;
-    if (family) {
-      const first = allRows.find(relevant);
-      focus.querySelector('span').textContent = first.model.title + ' · ' + first.hardware + ' · Thinking levels';
-    } else if (focused) chips.querySelector(':checked').focus({preventScroll:true});
+  const supported = ['8192','1024','32768'];
+  let effort = 'default', family = null, size, team, tier, topology, chosen, sort = 'speedScore';
+  const identity = row => row.cloud ? row.model.modelId : row.profile;
+  const matchesSetup = row => !row.cloud && row.tier === tier && resultKey(row.pick, topology) === row.profile;
+  const options = get('#comparison-options');
+  const adjust = get('#options-button');
+  function advanced(open) {
+    options.hidden = !open;
+    adjust.setAttribute('aria-expanded', open);
+    adjust.textContent = open ? 'Hide settings' : 'Adjust comparison';
   }
-  const sizes = get('#input-sizes');
-  const views = get('#chart-view');
-  const scoreOption = views.querySelector('[value="score"]');
-  const defaultSize = ['1024', '8192', '32768'].find(length => profiles.some(row => verifiedSpeed(row.run, length))) ||
-    (profiles.some(row => row.run.inputSizes?.['8192']?.fresh.replyMs) ? '8192' : 'short');
-  let size, sort, scored, preference = 'score';
-  const primary = () => scored ? 'speedScore' : 'replyMs';
-  function setInput(length, view = preference) {
-    preference = view === 'reply' ? 'reply' : 'score';
-    size = ['short','1024','8192','32768'].includes(length) ? length : defaultSize;
-    sizes.querySelector(`[value="${size}"]`).checked = true;
+  adjust.onclick = () => advanced(options.hidden);
+  function defaults(pool) {
+    const result = new Map();
+    for (const row of pool) {
+      const key = identity(row);
+      if (row.run.isDefault) result.set(key,row);
+      else if (!result.has(key) && !allRows.some(other => identity(other) === key && other.run.isDefault))
+        result.set(key,row);
+    }
+    return [...result.values()];
+  }
+  function available() {
+    return allRows.filter(row => chartReady(row) && (!row.cloud || (!team && cloudToggle.checked && !scope.checked)));
+  }
+  function filtered(pool) {
+    if (family) return pool.filter(row => effortFamily(row) === family);
+    return effort === 'default' ? defaults(pool) : pool.filter(row => row.effort === effort);
+  }
+  function setInput(length, view) {
+    const localSizes = teamMode => supported.filter(k => profiles.some(row =>
+      row.base.inputSizes?.[k]?.fresh?.soloScore != null && (!teamMode || row.base.teamV2?.[k])));
+    const sharedSizes = localSizes(true);
+    team = view === 'team' && sharedSizes.length > 0;
+    const lengths = team ? sharedSizes : localSizes(false);
+    size = lengths.includes(length) ? length : lengths[0];
     for (const row of cloudRows) {
       const timing = row.model.timings[size];
-      row.missing = !timing;
-      row.run = {...row.model, ...timing, inputTarget: size === 'short' ? 103 : Number(size),
-        replyCost: row.model.apiPricing?.perThousand[size]};
+      row.missing = team || !timing;
+      row.run = {...row.model, ...timing, inputTarget:+size, speedScore:timing?.soloScore,
+        replyCost:row.model.apiPricing?.perThousand?.[size]};
     }
     for (const row of profiles) {
-      const base = row.base;
-      const timing = base.inputSizes?.[size]?.fresh;
-      const followup = base.inputSizes?.[size]?.followup;
-      const testLabel = timing ?
-        `${contextLabel(Number(size))} starting prompt · First question · Median of three requests` :
-        [base.workload, base.promptTokens && base.promptTokens + ' input tokens'].filter(Boolean).join(' · ');
-      row.missing = size !== 'short' && !timing;
-      row.run = {...base, ...timing, testLabel, speedScore: verifiedSpeed(base, size)?.score};
-      if (timing) {
-        // A long-input result must never inherit missing timings from the short test.
-        for (const field of ['replyMs', 'firstTokenMs', 'decode']) row.run[field] = timing[field] ?? null;
-        row.run.workload = testLabel;
-        row.run.metrics = {
-          'Input tokens': timing.promptTokens.toLocaleString('en-US'),
-          'Reused tokens': timing.cachedTokens.toLocaleString('en-US'),
-          ...(followup?.replyMs ? {
-            'Follow-up reply time': replyLabel(followup.replyMs),
-            'Follow-up first text': waitLabel(followup.firstTokenMs),
-            'Follow-up writing speed': followup.decode + ' tok/s',
-            'Follow-up reused tokens': followup.cachedTokens.toLocaleString('en-US')
-          } : {}),
-          'Short Rust test': base.decode + ' tok/s', ...base.metrics
-        };
-      }
-    }
-    const candidates = availableRows().filter(row => relevant(row) && chartReady(row));
-    scoreOption.disabled = candidates.filter(row => row.run.speedScore != null).length < (family ? 2 : 1);
-    scored = preference === 'score' && !scoreOption.disabled;
-    if (scored) cloudToggle.checked = false;
-    renderEfforts();
-    for (const option of sizes.querySelectorAll('input')) {
-      const supported = row => {
-        if (!relevant(row)) return false;
-        if (row.cloud) return !scored && !!row.model.timings[option.value];
-        return scored ? !!verifiedSpeed(row.base, option.value) :
-          option.value === 'short' ? !!row.base.replyMs : !!row.base.inputSizes?.[option.value]?.fresh?.replyMs;
+      const base = row.base, timing = base.inputSizes?.[size]?.fresh;
+      const group = base.teamV2?.[size];
+      row.missing = !timing || (team && (!group || !base.shared?.[size]?.points?.length));
+      const testLabel = `${contextLabel(+size)} starting prompt · First question · Median of three requests`;
+      row.run = {...base, ...timing, testLabel, workload:testLabel, delivery:'streamed',
+        speedScore:team ? group?.score : timing?.soloScore};
+      if (!timing) continue;
+      const followup = base.inputSizes[size].followup;
+      row.run.metrics = {
+        'Input tokens': timing.promptTokens.toLocaleString('en-US'),
+        'Reused tokens': timing.cachedTokens.toLocaleString('en-US'),
+        ...(followup?.replyMs ? {
+          'Follow-up reply time': replyLabel(followup.replyMs),
+          'Follow-up first text': waitLabel(followup.firstTokenMs),
+          'Follow-up writing speed': followup.decode + ' tok/s',
+          'Follow-up reused tokens': followup.cachedTokens.toLocaleString('en-US')
+        } : {}),
+        'Short Rust test': base.decode + ' tok/s', ...base.metrics
       };
-      option.parentElement.hidden = !availableRows().some(supported);
     }
-    cloudToggle.parentElement.hidden = !!family || !cloudRows.some(row => chartReady(row));
-    sizes.hidden = sizes.querySelectorAll('label:not([hidden])').length < 2;
-    views.hidden = scoreOption.disabled && !profiles.some(row => relevant(row) && Object.keys(row.base.speedV1 || {}).some(s => verifiedSpeed(row.base, s)));
-    views.querySelector(scored ? '[value="score"]' : '[value="reply"]').checked = true;
-    sort = primary();
-  }
-  setInput(defaultSize);
-  views.onchange = event => {
-    setInput(size, event.target.value);
-    updateFilters();
-    changeInput();
-  };
-  sizes.onchange = () => {
-    setInput(sizes.querySelector(':checked').value);
-    updateFilters();
-    changeInput();
-  };
-  const filters = get('#speeds .filters');
-  let facets = [];
-  function updateFilters() {
-    const options = family ? [] : availableRows().filter(row => relevant(row) && publishable(row));
-    filters.querySelectorAll('.facet').forEach(group => group.remove());
-    filters.hidden = new Set(options.map(p => p.model)).size < 5;
-    facets = modelFilters(filters, options, draw);
+    for (const option of sizes.querySelectorAll('input')) {
+      option.parentElement.hidden = !lengths.includes(option.value);
+      option.checked = option.value === size;
+    }
+    sizes.hidden = lengths.length < 2;
+    views.hidden = !sharedSizes.length;
+    views.querySelector(team ? '[value=team]' : '[value=solo]').checked = true;
+    cloudToggle.parentElement.hidden = team || scope.checked || !cloudRows.some(chartReady);
+    const pool = available();
+    if (family && filtered(pool).length < 2) family = null;
+    if (!filtered(pool).length) effort = 'default';
+    const levels = new Set(pool.map(row => row.effort));
+    const focused = chips.contains(document.activeElement);
+    chips.innerHTML = Object.entries({default:'Default', ...effortLabels})
+      .filter(([key]) => key === 'default' || levels.has(key)).map(([key,label]) =>
+        `<label><input type="radio" name="effort" value="${key}" ${key === effort ? 'checked' : ''}>${label}</label>`).join('');
+    get('#thinking').hidden = !!family || levels.size < 2;
+    focus.hidden = !family;
+    if (family) {
+      const row = filtered(pool)[0];
+      focus.querySelector('span').textContent = row.model.title + ' · ' + row.hardware + ' · Thinking levels';
+    } else if (focused) chips.querySelector(':checked')?.focus({preventScroll:true});
+    search.parentElement.hidden = !!family || filtered(pool).length < 5;
     search.value = '';
+    sort = 'speedScore';
   }
-  updateFilters();
-  function changeEffort(level, group = null) {
-    effort = level;
-    family = group;
-    setInput(size);
-    updateFilters();
+  setInput('8192','solo');
+  function refresh(length = size, view = team ? 'team' : 'solo') {
+    setInput(length, view);
     changeInput();
   }
-  chips.onchange = event => changeEffort(event.target.value);
-  focus.querySelector('button').onclick = () => {
-    changeEffort(effort);
-    chips.querySelector(':checked').focus({preventScroll:true});
-  };
+  views.onchange = event => refresh(size,event.target.value);
+  sizes.onchange = event => refresh(event.target.value);
+  cloudToggle.onchange = scope.onchange = () => refresh();
+  chips.onchange = event => { effort = event.target.value; refresh(); };
+  search.oninput = draw;
+  focus.querySelector('button').onclick = () => { family = null; effort = 'default'; refresh(); };
   const neighbors = get('#neighbors');
   get('#neighbors-close').onclick = () => neighbors.close();
   neighbors.onclick = event => { if (event.target === neighbors) neighbors.close(); };
-  const speedDialog = get('#speed-dialog');
-  get('#speed-close').onclick = () => speedDialog.close();
-  speedDialog.onclick = e => { if (e.target === speedDialog) speedDialog.close(); };
-  const dialog = get('#score-dialog');
-  get('#score-close').onclick = () => dialog.close();
+  const dialog = get('#speed-dialog');
+  get('#speed-close').onclick = () => dialog.close();
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
   get('#configurator').addEventListener('click', event => {
-    const compareLevels = event.target.closest('[data-levels]');
-    if (compareLevels) {
-      const row = allRows.find(item => item.key === compareLevels.dataset.levels);
-      changeEffort(row.effort, effortFamily(row));
+    const target = event.target.closest('button');
+    if (!target) return;
+    const d = target.dataset;
+    if (d.recommendProof) return showProof(chosen,size,team,d.recommendProof);
+    if ('recommendSetup' in d) {
+      if (family || (effort !== 'default' && chosen.effort !== effort)) {
+        effort = chosen.effort;
+        family = null;
+        setInput(size,team ? 'team' : 'solo');
+      }
+      return choose(chosen);
+    }
+    let row = allRows.find(r => r.key === (d.result || d.score || d.speed || d.levels || d.setup));
+    if (!row) return;
+    if (d.levels) {
+      family = effortFamily(row);
+      effort = row.effort;
+      refresh();
       focus.querySelector('button').focus({preventScroll:true});
       get('#speeds').scrollIntoView();
       return;
     }
-    const rate = event.target.closest('[data-speed]');
-    if (rate) return showSpeed(allRows.find(p => p.key === rate.dataset.speed), size, rate.hasAttribute('data-breakdown'));
-    const target = event.target.closest('[data-score],[data-result]');
-    if (!target) return;
-    const row = allRows.find(p => p.key === (target.dataset.score || target.dataset.result));
-    if (!row) return;
-    // Offer a choice if more than one real point falls within a single tap target.
-    if (target.matches('.plot-mark')) {
-      const box = target.getBoundingClientRect();
-      const nearby = all('#fire-chart .plot-mark').filter(point => {
-        const other = point.getBoundingClientRect();
-        return Math.hypot(other.x - box.x, other.y - box.y) < box.width;
-      });
+    if (d.setup) { if (family) effort = row.effort; return choose(row); }
+    if (target.matches('.plot-mark') && event.detail && !event.target.closest('.mark-label')) {
+      const distance = point => {
+        const rect = point.getBoundingClientRect();
+        return Math.hypot(event.clientX - rect.left - rect.width/2, event.clientY - rect.top - rect.height/2);
+      };
+      const ranked = all('#fire-chart .plot-mark').sort((a,b) => distance(a)-distance(b));
+      const nearby = ranked.filter(point => distance(point) < distance(ranked[0]) + 6);
+      row = allRows.find(r => r.key === ranked[0].dataset.result);
       if (nearby.length > 1) {
         get('#neighbors-list').innerHTML = nearby.map(point => {
           const item = allRows.find(p => p.key === point.dataset.result);
           return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
-            <span>FIRE ${item.run.qualityV1.score} · ${scored ? 'Speed ' + item.run.speedScore.toFixed(1) : replyLabel(item.run.replyMs)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
+            <span>Quality ${item.run.qualityV1.score} · Speed ${item.run.speedScore.toFixed(1)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
         }).join('');
         neighbors.showModal();
         return;
       }
     }
     if (neighbors.open) neighbors.close();
-    if (row.cloud || target.hasAttribute('data-score')) showTests(row);
-    else { effort = row.effort; choose(row); }
+    if (!row.cloud && d.result) {
+      if (family) effort = row.effort;
+      return select(row);
+    }
+    showProof(row,size,team,d.score ? 'quality' : 'speed',chosen);
   });
-  let tier, topology, selected;
-  const matchesSetup = row => row.tier === tier && (tier.count === 1 || row.run.topology === topology);
-  const label = ({model, setup, run, cloud, effort, capacity}, withCloud) => {
-    const name = family ? 'Thinking ' + effortLabels[effort] : escapeHTML(model.title);
-    if (cloud) return `<span class="speed-label">${name}<span>${escapeHTML(model.maker)} · ${family ? escapeHTML(model.title) : escapeHTML(setup)}</span>${cloudDate(run)}${Number.isFinite(run.replyCost) ? `<span>${apiRates(run.apiPricing)}</span>` : ''}</span>`;
-    const variant = run.qualityV1?.quantization || model.quantization;
-    return `<span class="speed-label">${name}<span>${family ? escapeHTML(model.title) : escapeHTML([model.maker, variant, setup].filter(Boolean).join(' · '))}</span>
-      ${withCloud ? `<span>${contextLabel(capacity)} context limit · $0/token in API fees</span>` : ''}
-      </span>`;
-  };
-  const modelButton = (row, content) => row.cloud ?
-    `<button class="open-model" data-result="${row.key}" aria-controls="score-dialog" aria-haspopup="dialog">
-      ${content}<span class="sr">View cloud test results</span>${icon('arrow')}</button>` :
-    `<button class="open-model" data-result="${row.key}"
-    aria-controls="models install" aria-expanded="${selected === row.key}">${content}
-    <span class="sr">View details and install</span>${icon('arrow')}</button>`;
+
   function draw() {
     const query = search.value.toLowerCase().trim().split(/\s+/);
-    const local = profiles.filter(row => relevant(row) && publishable(row));
-    const available = local.filter(matchesSetup);
-    const inputs = new Set(local.map(row => row.run.promptTokens));
-    const sample = size === 'short' ? (inputs.size === 1 && local[0]?.run.promptTokens ?
-      `Short coding prompt (${local[0].run.promptTokens} tokens).` : 'Short coding prompt.') :
-      `About ${(Math.round(Number(size) * .75 / 100) * 100).toLocaleString('en-US')} English words of input.`;
-    const visibleCloud = cloudToggle.checked && !scored ? cloudRows.filter(row => relevant(row) && chartReady(row)) : [];
-    get('#scope-name').textContent = visibleCloud.length ? 'Limit Sparks to my setup' : 'My setup only';
-    const note = get('#cloud-note');
-    note.hidden = !visibleCloud.length;
-    note.textContent = 'Cloud times include network delays. Estimated API fees cover uncached input and 256 visible output tokens per reply. Local hardware and electricity cost extra.';
-    scope.parentElement.hidden = !!family || !available.length || local.length === available.length;
-    const matches = (scope.checked && !scope.parentElement.hidden ? available : local).concat(visibleCloud).filter(({model, pick}) => {
-      const text = [model.title, model.name, model.maker, model.family, model.quantization, pick?.rank, pick?.best, ...(model.tags || [])].join(' ').toLowerCase();
-      return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.key]);
-    });
-    const complete = [...matches].sort(orderBy(primary()));
-    const guidance = scored ? 'FIRE measures answer quality. Speed covers solo and group use.' :
-      'Reply time includes reading the prompt and writing 256 tokens. Select a time for details.';
-    const lengthLabel = sizes.hidden && size !== 'short' ? contextLabel(Number(size)) + ' input · ' : '';
-    get('#input-note').textContent = lengthLabel + sample + ' ' + guidance;
-    get('#build-note').hidden = new Set(matches.filter(row => !row.cloud).map(row => row.run.qualityV1.engineRevision)).size < 2;
-    chart.hidden = !complete.length;
-    chart.replaceChildren();
-    get('#speeds-title').innerHTML = chart.hidden ? '<span>Models</span> and setup' :
-      '<span>FIRE Score</span> vs. ' + (scored ? 'Speed Score' : 'reply time');
+    const pool = available();
+    const rows = filtered(pool).filter(row => (!scope.checked || matchesSetup(row)) &&
+      query.every(word => [row.model.title,row.model.maker,row.model.family,row.pick?.best,row.setup,...(row.model.tags || [])]
+        .join(' ').toLowerCase().includes(word)));
+    const comparison = rows.filter(matchesSetup);
     const compareButton = get('#compare-models');
-    const comparable = matches.filter(matchesSetup).sort(orderBy('quality'));
-    compareButton.hidden = !!family || comparable.length < 2;
-    compareButton.onclick = () => compare(comparable);
-    const guide = get('#speed-guide');
-    guide.textContent = family ?
-      'Each point is a separate test. Compare how long you wait and how often the model gets the answer right.' :
-      visibleCloud.length && !matches.some(row => !row.cloud) ?
-      'Cloud models are shown for comparison. Select one to see its test results.' : visibleCloud.length && available.length ?
-      'Select a Spark setup to install a model or a cloud model to see its test results.' : available.length ?
-      'Select a model to install it or a score to see the breakdown.' :
-      'Select a setup to see model details or choose Reply time for single-user results.';
-    if (!matches.length) {
-      guide.textContent = 'No matching models.';
-      plot.innerHTML = `<div class="planned"><button type="button">Clear filters${icon('arrow')}</button></div>`;
-      get('.planned button').onclick = () => {
-        resetFilters();
-        scope.checked = false;
-        draw();
-        get('#speeds-title').focus({preventScroll:true});
-      };
+    compareButton.hidden = !!family || comparison.length < 2;
+    compareButton.onclick = () => compare(comparison);
+    const withCloud = rows.some(row => row.cloud);
+    const fallbacks = rows.filter(row => !row.run.isDefault && effort === 'default' && !family);
+    get('#input-note').textContent = [team ? 'Team' : 'Solo', contextLabel(+size) + ' input',
+      family ? 'Comparing levels' : effort === 'default' ? 'Default thinking' : 'Thinking ' + effortLabels[effort],
+      ...fallbacks.map(row => row.model.title + ' tested at ' + effortLabels[row.effort])].join(' · ');
+    get('#speed-guide').textContent = family ? 'Choose a thinking level to see its results.' : team ?
+      'Higher means better answers. Farther right means faster replies for more people sharing the same hardware.' :
+      withCloud ? 'Top right means fast and accurate. Pick a dot for setup commands or a diamond to compare with the cloud.' :
+      'Pick a dot for setup commands. Higher means better answers. Farther right means faster output.';
+    get('#build-note').hidden = new Set(rows.filter(r => !r.cloud).map(r => r.run.qualityV1.engineRevision)).size < 2;
+    get('#cloud-note').hidden = !withCloud;
+    get('#proof-table summary span').textContent = rows.length + (rows.length === 1 ? ' result' : ' results');
+    get('#proof-table').hidden = !rows.length;
+    if (!rows.length) {
+      chart.innerHTML = '<div class="planned"><button type="button">No matches. Clear filters</button></div>';
+      chart.querySelector('button').onclick = () => { scope.checked = false; family = null; effort = 'default'; refresh(); };
+      plot.replaceChildren();
       return;
     }
-    const withCloud = matches.some(row => row.cloud);
-    const showFees = withCloud && matches.every(row => !row.cloud || Number.isFinite(row.run.replyCost));
-    if (showFees && sort === 'capacity') sort = primary();
-    const rows = matches.sort(orderBy(sort));
-    const header = (metric, name) => {
-      const active = sort === metric;
-      return `<button data-sort="${metric}" aria-pressed="${active}">${name}${active ? (metric.endsWith('Ms') ? ' ↑' : ' ↓') : ''}</button>`;
-    };
-    const max = Math.max(1, ...local.concat(visibleCloud).filter(chartReady).map(({run}) =>
-      run.replyMs / 1000));
-    const scale = 10 ** Math.floor(Math.log10(max / 5));
-    const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15].map(n => n * scale).find(n => n * 5 >= max * 1.1);
-    if (complete.length) {
-      chart.innerHTML = scatter(complete, step * 5, selected, matchesSetup, scored, !!family);
-      // The site CSP blocks style attributes in markup. Set individual properties via CSSOM.
-      for (const point of chart.querySelectorAll('.plot-mark')) {
-        point.style.left = point.dataset.x + '%';
-        point.style.top = point.dataset.y + '%';
-      }
-      arrangeLabels(chart);
+    chart.innerHTML = scatter(rows, row => chosen === row, team, !!family);
+    for (const point of chart.querySelectorAll('.plot-mark')) {
+      point.style.left = point.dataset.x + '%';
+      point.style.top = point.dataset.y + '%';
+      if (!point.classList.contains('tone-cloud')) point.setAttribute('aria-pressed',point.dataset.result === chosen?.key);
     }
-    const list = rows.map(row => {
-      const first = row.run.firstTokenMs;
-      const title = escapeHTML(row.model.title) + ' on ' + row.setup;
-      const canCompare = !family && availableRows().some(other => other.effort !== row.effort &&
-        publishable(other) && effortFamily(other) === effortFamily(row));
-      const compareLink = canCompare ? `<button class="level-link" data-levels="${row.key}" aria-label="Compare thinking levels for ${title}">Compare levels ${icon('arrow')}</button>` : '';
-      const reply = `<button class="${scored ? 'wait-value' : 'rate-value'}" data-name="Reply time" data-speed="${row.key}"
-        aria-label="Reply time ${replyLabel(row.run.replyMs)} for ${title}. View timings"
-        aria-haspopup="dialog" aria-controls="speed-dialog">${replyLabel(row.run.replyMs)}${scored ? '' : icon('arrow')}</button>`;
-      const speed = scored ? `<button class="rate-value" data-name="Speed Score" data-speed="${row.key}" data-breakdown
-        aria-label="Speed Score ${row.run.speedScore.toFixed(1)} of 100 for ${title}. View breakdown"
-        aria-haspopup="dialog" aria-controls="speed-dialog">${row.run.speedScore.toFixed(1)} / 100${icon('arrow')}</button>` : '';
-      const fee = row.cloud ? showFees && usd(row.run.replyCost) : '$0.00';
-      const details = `<span class="series-key"></span>${label(row, withCloud)}
-        <span class="rate-spacer" aria-hidden="true"></span>
-        ${scored ? '<span class="wait-spacer" aria-hidden="true"></span>' :
-          `<span class="wait-value" data-name="First text">${waitLabel(first)}</span>`}
-        ${showFees ? `<span class="limit-value api-fee"><span>Est. API / 1,000 replies</span>${fee}</span>` :
-          row.cloud ? '' : `<span class="limit-value">${contextLabel(row.capacity)} <small>tokens</small></span>`}`;
-      return `<li class="speed-row tone-${row.tone}${matchesSetup(row) ? ' on-setup' : ''}">${modelButton(row, details)}${speed}${reply}${testScore(row)}${compareLink}</li>`;
+    arrangeLabels(chart);
+    const header = (metric,label) => `<th scope="col"><button data-sort="${metric}" aria-pressed="${sort===metric}">${label}${sort===metric ? ' ↓' : ''}</button></th>`;
+    const list = [...rows].sort(orderBy(sort)).map(row => {
+      const {key,run,model} = row, group = run.teamV2?.[size];
+      const levels = !family && pool.some(other => other.effort !== row.effort && effortFamily(other) === effortFamily(row));
+      const rate = team ? group.goodput : run.effectiveTps;
+      const fee = row.cloud ? Number.isFinite(run.replyCost) ? usd(run.replyCost) : '' : '$0.00';
+      const score = (name,attr,value) => `<td data-label="${name}"><button data-${attr}="${key}" aria-haspopup="dialog"
+        aria-label="${name} ${value.toFixed(1)} for ${escapeHTML(model.title)} · ${row.setup}">${value.toFixed(1)}${icon('arrow')}</button></td>`;
+      return `<tr class="speed-row tone-${row.tone}${row===chosen ? ' on-setup' : ''}">
+        <th scope="row"><button class="open-model" data-result="${key}"><span class="series-key"></span>${escapeHTML(model.title)}</button>
+          <small>${row.setup}${row.cloud ? ' · ' + run.delivery : ''}</small>
+          ${row.cloud ? cloudDate(run) : ''}
+          ${levels ? `<button class="level-link" data-levels="${key}">Compare levels ${icon('arrow')}</button>` : ''}</th>
+        ${score('Quality','score',run.qualityV1.score)}${score('Speed','speed',run.speedScore)}
+        <td data-label="${team ? 'People' : 'Full reply'}">${team ? group.users : replyLabel(run.actualMs)}</td>
+        <td data-label="${team ? 'Group tok/s' : 'Overall tok/s'}">${rate.toFixed(1)}</td>
+        ${withCloud ? `<td data-label="API / 1K">${fee}</td>` : ''}
+        <td>${row.cloud ? `<button data-speed="${key}">Compare</button>` : `<button data-setup="${key}">Set up</button>`}</td></tr>`;
     }).join('');
-    plot.innerHTML =
-      `<div class="speed-axis"><b>Model &amp; setup</b>${scored ? header('speedScore', 'Speed Score') : ''}${header('replyMs', 'Reply time')}${scored ? '' : header('firstTokenMs','First text')}${showFees ? '<b>Est. API fee<br>per 1,000 replies</b>' : header('capacity','Context limit')}
-         ${header('quality','FIRE Score')}</div>
-        <ol class="speed-results" aria-label="Tested model setups">${list}</ol>`;
-    for (const button of plot.querySelectorAll('[data-sort]')) {
-      button.onclick = () => {
-        sort = button.dataset.sort;
-        draw();
-        get(`[data-sort="${sort}"]`).focus({preventScroll:true});
-      };
-    }
+    plot.innerHTML = `<table aria-label="Tested model setups"><thead><tr><th scope="col">Model &amp; setting</th>
+      ${header('quality','Quality')}${header('speedScore','Speed')}
+      <th scope="col">${team ? 'People' : 'Full reply'}</th><th scope="col">${team ? 'Group' : 'Overall'} tok/s</th>
+      ${withCloud ? '<th scope="col">Est. API fee<br>per 1,000</th>' : ''}<th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>${list}</tbody></table>`;
+    for (const button of plot.querySelectorAll('[data-sort]')) button.onclick = () => {
+      sort = button.dataset.sort;
+      draw();
+      get(`[data-sort="${sort}"]`).focus({preventScroll:true});
+    };
   }
-  function resetFilters() {
-    search.value = '';
-    facets.forEach(f => f.reset());
-  }
-  cloudToggle.onchange = () => {
-    if (cloudToggle.checked) preference = 'reply';
-    const current = availableRows().some(row => relevant(row) && chartReady(row));
-    changeEffort(current ? effort : 'none');
-  };
-  scope.onchange = draw;
-  search.oninput = draw;
+  chart.hidden = false;
   return {
-    get profiles() { return profiles.filter(row => row.effort === effort && relevant(row) && chartReady(row)); },
+    get profiles() { return filtered(profiles.filter(chartReady)); },
+    get chosen() { return chosen; },
     leaveComparison() {
-      if (!family) return;
       family = null;
-      setInput(size);
-      updateFilters();
+      effort = 'default';
+      setInput(size, team ? 'team' : 'solo');
     },
     restore(params) {
-      const level = params.get('effort') || 'none';
-      effort = Object.hasOwn(effortLabels, level) ? level : 'none';
-      cloudToggle.checked = params.get('cloud') === '1';
-      const group = availableRows().find(row => row.key === params.get('levels') && row.effort === effort);
+      const level = params.get('effort');
+      effort = Object.hasOwn(effortLabels,level) ? level : 'default';
+      cloudToggle.checked = params.get('cloud') !== '0';
+      const group = allRows.find(row => row.key === params.get('levels'));
       family = group ? effortFamily(group) : null;
-      setInput(params.get('input'), params.get('view'));
-      updateFilters();
+      setInput(params.get('input'),params.get('view'));
+      advanced(!!family || team || effort !== 'default' || size !== '8192' || !cloudToggle.checked);
     },
     addInput(params) {
-      if (effort !== 'none') params.set('effort', effort);
-      if (cloudToggle.checked) params.set('cloud', '1');
-      if (family) params.set('levels', allRows.find(row => relevant(row) && row.effort === effort).key);
-      if (preference === 'reply') params.set('view', preference);
-      if (size !== defaultSize || params.has('model') || params.has('compare')) params.set('input', size);
+      if (effort !== 'default') params.set('effort', effort);
+      if (!cloudToggle.checked) params.set('cloud','0');
+      if (family) params.set('levels', filtered(available())[0].key);
+      if (team) params.set('view','team');
+      if (size !== '8192' || params.has('model') || params.has('compare')) params.set('input',size);
     },
-    update(next, link, key, reset) {
+    update(next,link,key) {
       tier = next;
       topology = link;
-      selected = key;
-      if (reset) {
-        sort = primary();
-        resetFilters();
+      const local = profiles.filter(row => matchesSetup(row) && chartReady(row));
+      const byModel = defaults(local);
+      for (const row of filtered(local)) {
+        const i = byModel.findIndex(other => other.profile === row.profile);
+        if (i < 0) byModel.push(row);
+        else if (row.effort === effort) byModel[i] = row;
       }
+      // Prefer the general-purpose setup, then preserve the editorial order in the catalog.
+      byModel.sort((a,b) => Number(b.pick.model === 'muse') - Number(a.pick.model === 'muse'));
+      chosen = local.find(row => row.key === key) || byModel.find(row => row.pick.model === key) || byModel[0];
+      const picker = get('#model-picks');
+      picker.hidden = !chosen;
+      picker.innerHTML = byModel.map(row => `<button type="button" data-pick="${row.key}" aria-pressed="${chosen?.profile===row.profile}">${escapeHTML(row.model.title)}${row.pick.model === 'muse' ? ' 30B' : ''}</button>`).join('');
+      picker.onclick = event => {
+        const button = event.target.closest('[data-pick]');
+        if (!button) return;
+        const row = byModel.find(r => r.key === button.dataset.pick);
+        if (family || (row.effort !== effort && effort !== 'default')) this.leaveComparison();
+        select(row);
+      };
+      recommend(data,tier,topology,chosen ? [chosen] : [],size,team);
       draw();
     }
   };
@@ -1237,9 +1022,16 @@ function configure(data) {
   const comparisonBox = get('#comparison');
   const heading = get('#models-title');
   const network = get('#topologies');
+  let preferred;
   const chart = speedChart(data, choose, compare, () => {
-    syncLink();
     render();
+    syncLink();
+  }, row => {
+    tier = row.tier;
+    topo = row.run.topology === 'ring' ? 'ring' : 'switch';
+    render(row.key);
+    syncLink();
+    get('#recommendation').scrollIntoView({block:'nearest'});
   });
   const parameters = () => new URLSearchParams(location.hash.slice(1));
   const ready = new Set([...Object.entries(data.benchmarks), ...Object.entries(data.variants || {})]
@@ -1252,18 +1044,19 @@ function configure(data) {
     return;
   }
   const hashTier = () => tiers.find(t => parameters().get('sparks') === String(t.count));
-  const firstScored = chart.profiles.find(row => row.run.speedScore != null);
+  const firstScored = chart.profiles[0];
   let tier = firstScored?.tier || tiers[0], topo = firstScored?.run.topology === 'ring' ? 'ring' : 'switch';
   function syncLink(pick, compared = []) {
     const next = new URLSearchParams({sparks: tier.count});
     if (tier.count > 1 && tier.picks.length && (topo === 'ring' || pick)) next.set('topo', topo);
     if (pick) next.set('model', pick.model);
     else if (compared.length) next.set('compare', compared.map(entry => entry.pick.model).join(','));
+    if (!pick && preferred) next.set('pick',preferred);
     chart.addInput(next);
     history.replaceState(null, '', '#' + next);
   }
-  get('#tiers').innerHTML = tiers.map(t => `<label><input type="radio" name="sparks" value="${t.count}">
-    ${icon('spark')}<strong>${countLabel(t.count)}</strong><span>${t.status || t.memory}</span></label>`).join('');
+  get('#tiers').innerHTML = data.tiers.filter(t => tiers.includes(t) || t.count === 8).map(t => `<label><input type="radio" name="sparks" value="${t.count}" ${tiers.includes(t) ? '' : 'disabled'}>
+    ${icon('spark')}<strong>${countLabel(t.count)}</strong><span>${tiers.includes(t) ? t.memory || '' : 'Coming next'}</span></label>`).join('');
 
   function render(key) {
     models.hidden = install.hidden = true;
@@ -1283,7 +1076,8 @@ function configure(data) {
     get('#network').hidden = tier.count === 1 || links.length < 2;
     get('#hardware').textContent = pair && connection.pairExplain || connection.explain;
     get('#selection').textContent = countLabel(tier.count) + (get('#network').hidden ? '' : ' · ' + (pair && connection.pairTitle || connection.title));
-    chart.update(tier, topo, key, !key);
+    chart.update(tier, topo, key || preferred);
+    preferred = chart.chosen?.pick.model;
   }
   function focusDetails() {
     heading.focus({preventScroll:true});
@@ -1324,17 +1118,18 @@ function configure(data) {
     chart.leaveComparison();
     tier = tiers.find(t => t.count === Number(event.target.value));
     if (!connections(tier).includes(topo)) topo = connections(tier)[0];
-    syncLink();
     render();
+    syncLink();
   };
   network.onchange = event => {
     chart.leaveComparison();
     topo = event.target.value;
-    syncLink();
     render();
+    syncLink();
   };
   function restore() {
     if (hashTier()) {
+      preferred = parameters().get('model') || parameters().get('pick');
       chart.restore(parameters());
       tier = hashTier();
       topo = parameters().get('topo') === 'ring' ? 'ring' : 'switch';
@@ -1342,7 +1137,7 @@ function configure(data) {
       const id = parameters().get('model');
       const ids = new Set((parameters().get('compare') || '').split(',').slice(0,2));
       const rows = chart.profiles.filter(row => row.tier === tier && resultKey(row.pick, topo) === row.profile);
-      const selected = rows.find(row => row.pick.model === id);
+      const selected = rows.find(row => row.pick.model === id && (!parameters().has('effort') || row.effort === parameters().get('effort')));
       if (selected && Object.hasOwn(effortLabels, parameters().get('effort') || 'none')) return choose(selected);
       const compared = rows.filter(row => !row.missing && ids.has(row.pick.model));
       if (compared.length === 2) return compare(compared);
