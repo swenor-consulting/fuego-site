@@ -1,6 +1,6 @@
 'use strict';
 
-function recommend(data, tier, topo, rows, size = '8192', team = false) {
+function recommend(data, tier, topo, rows, size = '8192', team = false, solve = false) {
   const panel = document.getElementById('recommendation');
   const group = team && rows[0]?.run.teamV2?.[size];
   panel.hidden = !rows.length || (team && !group);
@@ -8,12 +8,18 @@ function recommend(data, tier, topo, rows, size = '8192', team = false) {
 
   const {model, pick, run, effort, setup, hardware, bestValue} = rows[0];
   const recipe = recipes(data, tier, pick, topo, run, effort);
-  const speed = team ? run.speedScore ?? group.score : run.soloScore;
-  const timing = team ? `
+  const {solveTime, token8k} = run;
+  const speed = solve ? solveTime.score : team ? group.score : run.soloScore;
+  const view = solve ? 'Solve Speed' : (team ? 'Team Speed' : 'Token Speed') + ' · ' + contextLabel(+size) + ' input';
+  const timing = solve ? `
+    <span>Mean solve time <b>${replyLabel(solveTime.mean_ms)}/problem</b></span>
+    <span>Median solve time <b>${replyLabel(solveTime.median_ms)}/problem</b></span>` : team ? `
     <span>Responsive users <b>${group.users}</b></span>
     <span>Responsive total <b>${group.goodput.toFixed(2)} tok/s</b></span>` : `
     <span>First text in <b>${waitLabel(run.firstTokenMs)}</b></span>
     <span>${run.completionTokens.toLocaleString('en-US')}-token reply in <b>${replyLabel(run.actualMs)}</b></span>`;
+  const baseline = solveTime && token8k ? `8K · ${token8k.effectiveTps.toFixed(2)} tok/s · ${replyLabel(token8k.actualMs)} per reply` : '';
+  const context = [!solve && solveTime && `FIRE · ${replyLabel(solveTime.mean_ms)}/problem`, baseline].filter(Boolean);
   // Start the preview at the build instructions. Copy the entire recipe, including prerequisites.
   const preview = recipe.cli.replace(/^(?:#[^\n]*\n|\n)+/, '');
   const score = (key, label, value) => `
@@ -38,11 +44,13 @@ function recommend(data, tier, topo, rows, size = '8192', team = false) {
           ${score('quality', 'Quality Score', run.qualityV1.score)}
           ${score('speed', 'Speed Score', speed)}
         </div>
-        <p>${team ? 'Team' : 'Solo'} · ${contextLabel(+size)} input · Thinking ${escapeHTML(effortLabels[effort])}${bestValue ? ' · Fuego’s pick' : ''}</p>
+        <p>${view} · Thinking ${escapeHTML(effortLabels[effort])}${bestValue ? ' · Fuego’s pick' : ''}</p>
       </div>
     </div>
     <div class="recommend-run">
-      <div class="recommend-timing">${timing}</div>
+      <div class="recommend-timing">${timing}
+        ${context.length ? `<span class="recommend-baseline">${context.join(' · ')}</span>` : ''}
+      </div>
       <div class="recommend-actions">
         <button type="button" data-recommend-setup>Full setup ${icon('arrow')}</button>
         <button type="button" class="primary" data-recommend-copy>${icon('copy')} Copy commands</button>

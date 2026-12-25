@@ -8,7 +8,7 @@ from statistics import median
 
 from benchmarks import (CONTEXT_SIZES, GRADER_REVISION,
                         PROTOCOL_TOTALS, check_timing, count, engine_file, fire_score, positive,
-                        require, solo_score, test_summary, validate_counts, verify_fire_inputs)
+                        require, solo_score, solve_summary, test_summary, validate_counts, verify_fire_inputs)
 
 REGISTRY = "bench/results/cloud_v1.json"
 # The pinned short Rust request uses 103 input tokens on the released Muse setups.
@@ -181,7 +181,9 @@ def reference(slug, entry, revision, protocol, harness):
     validate_counts(scores)
     require({key: score[1] for key, score in scores.items()} == PROTOCOL_TOTALS, "Need all 240 FIRE questions")
     repo = "https://github.com/swenor-consulting/fuego/blob/"
+    solve = solve_summary(evaluation["solve_time"], provider) if "solve_time" in evaluation else None
     return {"slug": slug, "reasoningEffort": level, "reasoningUsage": usage,
+            **({"solveTime": solve} if solve else {}),
             "modelId": model, "title": entry["display_name"], "maker": provider,
             "isDefault": default, "contextLimit": context_limit, "contextSource": source,
             "hashes": {kind: entry[kind + "_sha256"] for kind in ("eval", "speed", "protocol")},

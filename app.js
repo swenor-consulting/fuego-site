@@ -248,7 +248,7 @@ function comparison(entries, setup) {
     <tbody>
       ${row('Best for', ({pick}) => `<strong class="purpose">${pick.rank}</strong><p>${pick.best}</p>`, '', 'use')}
       ${qualityRow}
-      ${entries.every(e => e.run.speedScore != null) ? row('Speed Score', speedButton, 'Includes solo and shared performance at this input size.') : ''}
+      ${entries.every(e => e.run.speedScore != null) ? row('Speed Score', speedButton, 'Uses the speed test selected on the chart.') : ''}
       ${row('Time for a reply', ({run}) => `<strong class="number">${replyLabel(run.replyMs)}</strong>`, 'Includes the wait and all 256 tokens.')}
       ${row('Time to first text', ({run}) =>
         `<strong class="number">${run.firstTokenMs.toLocaleString('en-US', {maximumFractionDigits: 1})} <small>ms</small></strong>`,
@@ -572,7 +572,7 @@ function testScore(row, setup = row.setup) {
 
 function speedButton(row) {
   return `<button class="score-button" data-speed="${row.key}" data-breakdown
-    aria-haspopup="dialog" aria-controls="speed-dialog" aria-label="Speed Score ${row.run.speedScore} for ${escapeHTML(row.model.title)} on ${row.setup}. View breakdown">
+    aria-haspopup="dialog" aria-controls="speed-dialog" aria-label="Speed Score ${row.run.speedScore.toFixed(1)} for ${escapeHTML(row.model.title)} on ${row.setup}. View breakdown">
     ${row.run.speedScore.toFixed(1)} / 100${icon('arrow')}</button>`;
 }
 
@@ -608,8 +608,8 @@ function chartReady({run, missing, cloud}) {
 const effortLabels = {none:'Off', low:'Low', medium:'Medium', high:'High', xhigh:'Extra high', max:'Max', adaptive:'Auto', enabled:'On'};
 const orderedEfforts = ['none','low','medium','high','xhigh','max'];
 
-// Choose once from complete 8K Solo trials. Never rank the rounded display values.
-function markBestValue(rows) {
+// Rank one common metric across the catalog, before rounding for display.
+function markBestValue(rows, useSolve) {
   const candidates = new Map();
   for (const row of rows) {
     const base = row.cloud ? row.model : row.base;
@@ -621,7 +621,7 @@ function markBestValue(rows) {
     const suites = Object.keys(run.qualityV1.categories);
     const correct = suites.reduce((total, name) => total + run.testSummary.suites[name][0], 0);
     const fire = 100 * correct / 240;
-    const speed = 100 * trial.effectiveTps / (trial.effectiveTps + 50);
+    const speed = useSolve ? base.solveTime.score : 100 * trial.effectiveTps / (trial.effectiveTps + 50);
     const id = row.cloud ? 'cloud:' + row.model.modelId : row.profile;
     if (!candidates.has(id)) candidates.set(id, []);
     candidates.get(id).push({row, speed, value:(fire + speed) / 2});
@@ -636,6 +636,7 @@ function markBestValue(rows) {
     const {row} = lowest?.row.effort === 'none' ? lowest :
       finalists.sort((a,b) => b.speed - a.speed || a.row.key.localeCompare(b.row.key))[0];
     row.bestValue = true;
+    row.bestValueUsesSolve = useSolve;
     row.setup += ' · Fuego’s pick';
   }
 }
@@ -646,7 +647,7 @@ function effortFamily(row) {
   return JSON.stringify([row.profile, q?.engineRevision, q?.weightsRevision, q?.quantization]);
 }
 
-function scatter(rows, matchesSetup, team, comparing) {
+function scatter(rows, matchesSetup, team, comparing, solve) {
   const ticks = [0,20,40,60,80,100];
   const tick = n => `<span>${n}</span>`;
   function connections() {
@@ -669,6 +670,8 @@ function scatter(rows, matchesSetup, team, comparing) {
     const info = row.cloud ? [cloudDate(run, false) + 'UTC', run.delivery === 'buffered' ? 'Buffered' : 'Streamed',
       ...(Number.isFinite(run.replyCost) ? [`Est. ${usd(run.replyCost)} per 1,000 replies`, apiRates(run.apiPricing)] : [])] :
       [contextLabel(row.capacity) + ' context limit', '$0/token in local API fees'];
+    if (run.token8k) info.unshift(`8K · ${run.token8k.effectiveTps.toFixed(2)} tok/s · ${replyLabel(run.token8k.actualMs)} per reply`);
+    if (run.solveTime) info.unshift(`${replyLabel(run.solveTime.mean_ms)}/problem on average`);
     const label = escapeHTML([model.title, setup, detail, ...info].join(' · '));
     const sameTier = rows.some(other => other.tier === row.tier && other.profile !== row.profile);
     const name = comparing ? effortLabels[row.effort] : row.cloud ?
@@ -684,7 +687,7 @@ function scatter(rows, matchesSetup, team, comparing) {
   const legend = [...new Map(rows.filter(row => !row.cloud).map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
   const cloudKey = rows.some(row => row.cloud) ? '<span class="tone-cloud"><i></i>Cloud</span>' : '';
-  const speed = team ? 'Team Speed Score' : 'Solo Speed Score';
+  const speed = solve ? 'Solve Speed Score' : team ? 'Team Speed Score' : 'Token Speed Score';
   return `<figure class="fire-graph" aria-label="Quality Score versus ${speed}">
     <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
     <div class="graph-frame">
@@ -773,14 +776,27 @@ function speedChart(data, choose, compare, changeInput, select) {
     capacity:run.contextLimit, hardware:'Cloud', setup:'Cloud · Thinking ' + effortLabels[run.reasoningEffort]
   }));
   const allRows = profiles.concat(cloudRows);
-  markBestValue(allRows);
+  // Switch the axis and thinking picks together, including non-default efforts.
+  // Never let a filter, partial upload or selected hardware change the scoring basis.
+  const solveReady = allRows.length > 0 && allRows.every(({run,cloud}) => {
+    const time = run.solveTime;
+    const tokens = cloud ? run.timings['8192'] : run.inputSizes?.['8192']?.fresh;
+    return time?.requests === 240 && time.reported === 240 && Number.isFinite(time.score) &&
+      time.score > 0 && time.score <= 100 && time.mean_ms > 0 && tokens?.soloScore != null;
+  });
+  const defaultView = solveReady ? 'solve' : 'solo';
+  markBestValue(allRows, solveReady);
+  get('#solve-method').hidden = !allRows.some(row => row.run.solveTime);
+  get('#pick-metric').textContent = solveReady ? 'Solve Speed Score' : 'Token Speed Score at 8K';
   get('#fire-short').hidden = !profiles.some(row => fireVersion(row.run) === '1');
   get('#fire-update').hidden = !profiles.some(row => fireVersion(row.run) === '1.1');
   get('#fire-cloud').hidden = !cloudRows.length;
   const sizes = get('#input-sizes'), views = get('#chart-view');
   const chips = get('#efforts'), focus = get('#level-focus');
   const supported = ['8192','1024','32768'];
-  let effort = 'best', family = null, size, team, tier, topology, chosen, sort = 'speedScore';
+  let effort = 'best', family = null, size, team, solve, tier, topology, chosen, sort = 'speedScore';
+  const currentView = () => solve ? 'solve' : team ? 'team' : 'solo';
+  views.querySelector('[value=solve]').parentElement.hidden = !solveReady;
   const levelMenu = get('#compare-levels');
   const matchesSetup = row => !row.cloud && row.tier === tier && resultKey(row.pick, topology) === row.profile;
   const options = get('#comparison-options');
@@ -803,12 +819,15 @@ function speedChart(data, choose, compare, changeInput, select) {
       row.base.inputSizes?.[k]?.fresh?.soloScore != null && (!teamMode || row.base.teamV2?.[k])));
     const sharedSizes = localSizes(true);
     team = view === 'team' && sharedSizes.length > 0;
+    solve = solveReady && view === 'solve';
+    if (solve) length = '8192';
     const lengths = team ? sharedSizes : localSizes(false);
     size = lengths.includes(length) ? length : lengths[0];
     for (const row of cloudRows) {
       const timing = row.model.timings[size];
       row.missing = team || !timing;
-      row.run = {...row.model, ...timing, inputTarget:+size, speedScore:timing?.soloScore,
+      row.run = {...row.model, ...timing, inputTarget:+size, token8k:row.model.timings['8192'],
+        speedScore:solve ? row.model.solveTime.score : timing?.soloScore,
         replyCost:row.model.apiPricing?.perThousand?.[size]};
     }
     for (const row of profiles) {
@@ -817,7 +836,8 @@ function speedChart(data, choose, compare, changeInput, select) {
       row.missing = !timing || (team && (!group || !base.shared?.[size]?.points?.length));
       const testLabel = `${contextLabel(+size)} starting prompt · First question · Median of three requests`;
       row.run = {...base, ...timing, testLabel, workload:testLabel, delivery:'streamed',
-        speedScore:team ? group?.score : timing?.soloScore};
+        token8k:base.inputSizes?.['8192']?.fresh,
+        speedScore:solve ? base.solveTime.score : team ? group?.score : timing?.soloScore};
       if (!timing) continue;
       const followup = base.inputSizes[size].followup;
       row.run.metrics = {
@@ -836,9 +856,10 @@ function speedChart(data, choose, compare, changeInput, select) {
       option.parentElement.hidden = !lengths.includes(option.value);
       option.checked = option.value === size;
     }
-    sizes.hidden = lengths.length < 2;
-    views.hidden = !sharedSizes.length;
-    views.querySelector(team ? '[value=team]' : '[value=solo]').checked = true;
+    sizes.hidden = solve || lengths.length < 2;
+    views.hidden = !solveReady && !sharedSizes.length;
+    views.querySelector('[value=team]').parentElement.hidden = !sharedSizes.length;
+    views.querySelector(`[value=${currentView()}]`).checked = true;
     cloudToggle.parentElement.hidden = team || scope.checked || !cloudRows.some(chartReady);
     const pool = available();
     if (family && filtered(pool).length < 2) family = null;
@@ -858,8 +879,8 @@ function speedChart(data, choose, compare, changeInput, select) {
     search.value = '';
     sort = 'speedScore';
   }
-  setInput('8192','solo');
-  function refresh(length = size, view = team ? 'team' : 'solo') {
+  setInput('8192',defaultView);
+  function refresh(length = size, view = currentView()) {
     setInput(length, view);
     changeInput();
   }
@@ -890,12 +911,12 @@ function speedChart(data, choose, compare, changeInput, select) {
     const target = event.target.closest('button');
     if (!target) return;
     const d = target.dataset;
-    if (d.recommendProof) return showProof(chosen,size,team,d.recommendProof);
+    if (d.recommendProof) return showProof(chosen,size,team,d.recommendProof,null,solve);
     if ('recommendSetup' in d) {
       if (family || (effort !== 'best' && chosen.effort !== effort)) {
         effort = chosen.effort;
         family = null;
-        setInput(size,team ? 'team' : 'solo');
+        setInput(size,currentView());
       }
       return choose(chosen);
     }
@@ -926,7 +947,7 @@ function speedChart(data, choose, compare, changeInput, select) {
       if (family) effort = row.effort;
       return select(row);
     }
-    showProof(row,size,team,d.score ? 'quality' : 'speed',chosen);
+    showProof(row,size,team,d.score ? 'quality' : 'speed',chosen,solve);
   });
 
   function updateLevelMenu(pool) {
@@ -956,10 +977,12 @@ function speedChart(data, choose, compare, changeInput, select) {
     compareButton.hidden = !!family || comparison.length < 2;
     compareButton.onclick = () => compare(comparison);
     const withCloud = rows.some(row => row.cloud);
-    get('#input-note').textContent = [team ? 'Team' : 'Solo', contextLabel(+size) + ' input',
+    get('#input-note').textContent = [solve ? 'Solve Speed' : team ? 'Team Speed' : 'Token Speed',
+      solve ? '240 FIRE questions' : contextLabel(+size) + ' input',
       family ? 'Comparing levels' : effort === 'best' ? 'Best value · Fuego’s pick for each model' :
       'Thinking ' + effortLabels[effort]].join(' · ');
-    get('#speed-guide').textContent = family ? 'Choose a thinking level to see its results.' : team ?
+    get('#speed-guide').textContent = family ? 'Choose a thinking level to see its results.' : solve ?
+      'Higher means more correct answers. Farther right means less time per question, including thinking.' : team ?
       'Higher means better answers. Farther right means faster replies for more people sharing the same hardware.' :
       withCloud ? 'Top right means fast and accurate. Pick a dot for setup commands or a diamond to compare with the cloud.' :
       'Pick a dot for setup commands. Higher means better answers. Farther right means faster output.';
@@ -977,7 +1000,7 @@ function speedChart(data, choose, compare, changeInput, select) {
       plot.replaceChildren();
       return;
     }
-    chart.innerHTML = scatter(rows, row => chosen === row, team, !!family);
+    chart.innerHTML = scatter(rows, row => chosen === row, team, !!family, solve);
     for (const point of chart.querySelectorAll('.plot-mark')) {
       point.style.left = point.dataset.x + '%';
       point.style.top = point.dataset.y + '%';
@@ -985,6 +1008,8 @@ function speedChart(data, choose, compare, changeInput, select) {
     }
     arrangeLabels(chart);
     const header = (metric,label) => `<th scope="col"><button data-sort="${metric}" aria-pressed="${sort===metric}">${label}${sort===metric ? ' ↓' : ''}</button></th>`;
+    const durationLabel = solve ? 'Avg/problem' : team ? 'People' : 'Full reply';
+    const rateLabel = solve ? '8K tok/s' : team ? 'Group tok/s' : 'Overall tok/s';
     const list = [...rows].sort(orderBy(sort)).map(row => {
       const {key,run,model} = row, group = run.teamV2?.[size];
       const levels = !family && pool.some(other => other.effort !== row.effort && effortFamily(other) === effortFamily(row));
@@ -998,14 +1023,14 @@ function speedChart(data, choose, compare, changeInput, select) {
           ${row.cloud ? cloudDate(run) : ''}
           ${levels ? `<button class="level-link" data-levels="${key}">Compare levels ${icon('arrow')}</button>` : ''}</th>
         ${score('Quality','score',run.qualityV1.score)}${score('Speed','speed',run.speedScore)}
-        <td data-label="${team ? 'People' : 'Full reply'}">${team ? group.users : replyLabel(run.actualMs)}</td>
-        <td data-label="${team ? 'Group tok/s' : 'Overall tok/s'}">${rate.toFixed(1)}</td>
+        <td data-label="${durationLabel}">${solve ? replyLabel(run.solveTime.mean_ms) : team ? group.users : replyLabel(run.actualMs)}</td>
+        <td data-label="${rateLabel}">${rate.toFixed(1)}</td>
         ${withCloud ? `<td data-label="API / 1K">${fee}</td>` : ''}
         <td>${row.cloud ? `<button data-speed="${key}">Compare</button>` : `<button data-setup="${key}">Set up</button>`}</td></tr>`;
     }).join('');
     plot.innerHTML = `<table aria-label="Tested model setups"><thead><tr><th scope="col">Model &amp; setting</th>
       ${header('quality','Quality')}${header('speedScore','Speed')}
-      <th scope="col">${team ? 'People' : 'Full reply'}</th><th scope="col">${team ? 'Group' : 'Overall'} tok/s</th>
+      <th scope="col">${durationLabel}</th><th scope="col">${rateLabel}</th>
       ${withCloud ? '<th scope="col">Est. API fee<br>per 1,000</th>' : ''}<th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>${list}</tbody></table>`;
     for (const button of plot.querySelectorAll('[data-sort]')) button.onclick = () => {
       sort = button.dataset.sort;
@@ -1020,7 +1045,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     leaveComparison() {
       family = null;
       effort = 'best';
-      setInput(size, team ? 'team' : 'solo');
+      setInput(size, currentView());
     },
     restore(params) {
       const level = params.get('effort');
@@ -1028,15 +1053,16 @@ function speedChart(data, choose, compare, changeInput, select) {
       cloudToggle.checked = params.get('cloud') !== '0';
       const group = allRows.find(row => row.key === params.get('levels'));
       family = group ? effortFamily(group) : null;
-      setInput(params.get('input'),params.get('view'));
-      advanced(!!family || team || effort !== 'best' || size !== '8192' || !cloudToggle.checked);
+      // Existing links with a specific prompt length refer to the token test.
+      setInput(params.get('input'), params.get('view') || (params.has('input') ? 'solo' : defaultView));
+      advanced(!!family || currentView() !== defaultView || effort !== 'best' || size !== '8192' || !cloudToggle.checked);
     },
     addInput(params) {
       if (effort !== 'best') params.set('effort', effort);
       if (!cloudToggle.checked) params.set('cloud','0');
       if (family) params.set('levels', filtered(available())[0].key);
-      if (team) params.set('view','team');
-      if (size !== '8192' || params.has('model') || params.has('compare')) params.set('input',size);
+      if (currentView() !== defaultView) params.set('view',currentView());
+      if (!solve && (size !== '8192' || params.has('model') || params.has('compare'))) params.set('input',size);
     },
     update(next,link,key) {
       tier = next;
@@ -1061,7 +1087,7 @@ function speedChart(data, choose, compare, changeInput, select) {
         if (family || (row.effort !== effort && effort !== 'best')) this.leaveComparison();
         select(row);
       };
-      recommend(data,tier,topology,chosen ? [chosen] : [],size,team);
+      recommend(data,tier,topology,chosen ? [chosen] : [],size,team,solve);
       draw();
     }
   };

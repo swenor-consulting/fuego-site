@@ -10,6 +10,38 @@ import cloud
 from release import cloud_update, public_content
 
 
+def solve_times(mean=10000, clock="http_submit_to_body"):
+    return dict(requests=240, reported=240, clock=clock, mean_ms=mean, total_ms=240*mean,
+                median_ms=mean, p90_ms=mean, by_suite_mean_ms=dict.fromkeys(b.QUALITY_V1, mean))
+
+
+class SolveSpeed(unittest.TestCase):
+    def test_fixed_reference_and_real_precision(self):
+        for ms in (100, 3560, 6430.123, 10000, 20000):
+            data = solve_times(ms)
+            self.assertAlmostEqual(b.solve_summary(data)["score"], 1000 / (ms / 1000 + 10))
+            self.assertNotIn("score", data)
+        timing = solve_times(6430)
+        timing.update(median_ms=5120, p90_ms=12450, by_suite_mean_ms=dict(
+            gpqa=8200, mmlu_pro=5100, ifeval=3200, livecodebench=9220))
+        self.assertAlmostEqual(b.solve_summary(timing)["score"], 1000/16.43)
+
+    def test_invalid_aggregates_are_rejected(self):
+        for bad in (None, {}, dict(solve_times(), extra=1), dict(solve_times(), requests=240.0),
+                    dict(solve_times(), reported=239), dict(solve_times(), clock="engine"),
+                    dict(solve_times(), total_ms=2400100), dict(solve_times(), mean_ms=float("nan")),
+                    dict(solve_times(), median_ms=0), dict(solve_times(), p90_ms=float("inf")),
+                    dict(solve_times(), median_ms=10001), dict(solve_times(), p90_ms=100000),
+                    dict(solve_times(), by_suite_mean_ms={"gpqa": 10000})):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                b.solve_summary(bad)
+        for invalid in (-1, True, float("nan"), 10001):
+            timing = solve_times()
+            timing["by_suite_mean_ms"]["gpqa"] = invalid
+            with self.assertRaises(ValueError):
+                b.solve_summary(timing)
+
+
 class SpeedScore(unittest.TestCase):
     def setUp(self):
         self.points = [dict(users=c, responsive=3*c, total=25*c) for c in (1, 2, 4, 8)]
@@ -795,6 +827,55 @@ class EffortVariants(unittest.TestCase):
             b.verify_artifacts(self.report, self.build)
             return b.compile_catalog(self.report, self.catalog, self.build)
 
+    def test_local_solve_time_must_match_hashed_eval(self):
+        self.variant["quality"]["solve_time"] = solve_times()
+        with self.assertRaisesRegex(ValueError, "Unverified solve_time"):
+            self.load()
+        del self.variant["quality"]["solve_time"]
+        self.evaluation["solve_time"] = solve_times(5000)
+        source = self.variant["quality"]["source"]
+        raw = json.dumps(self.evaluation).encode()
+        self.files[source["artifact"]] = raw
+        source["sha256"] = hashlib.sha256(raw).hexdigest()
+        result = self.load()["variants"]["muse2-low"]
+        self.assertAlmostEqual(result["solveTime"]["score"], 100 / 1.5)
+        self.variant["quality"]["solve_time"] = solve_times()
+        with self.assertRaisesRegex(ValueError, "solve_time"):
+            self.load()
+
+    def test_timed_protocol_keeps_grading_and_requires_live_measurements(self):
+        for level, digest in b.effort.V12_DIGESTS.items():
+            self.assertEqual(b.effort.version(level, digest), "1.2")
+            self.assertEqual(b.grader_revision(level, digest), b.effort.V12_REVISION)
+            self.assertIsNone(b.effort.version("low" if level == "none" else "none", digest))
+        protocol = json.dumps(dict(json.loads(self.protocol), version="1.1", protocol="quality_v1_2")).encode()
+        digest = hashlib.sha256(protocol).hexdigest()
+        self.files[b.effort.path("low", "1.2")] = protocol
+        self.evaluation["index_v1"]["protocol_sha256"] = digest
+        self.variant["quality"]["index_v1"]["protocol_sha256"] = digest
+        self.evaluation.update(protocol_sha256=digest, truncated_count=dict.fromkeys(self.ids, 0),
+            token_usage=dict(requests=240, reported=240, input_tokens=42000,
+                             output_tokens=500000, max_input_tokens=900))
+        with patch.dict(b.effort.V12_DIGESTS, low=digest), patch.object(
+                b.effort, "V12_HARNESS_SHA256", hashlib.sha256(self.grader).hexdigest()):
+            with self.assertRaisesRegex(ValueError, "requires solve_time"):
+                b.eval_log(json.dumps(self.evaluation).encode())
+            self.evaluation["solve_time"] = solve_times()
+            source = self.variant["quality"]["source"]
+            raw = json.dumps(self.evaluation).encode()
+            source["sha256"] = hashlib.sha256(raw).hexdigest()
+            self.files[source["artifact"]] = raw
+            result = self.load()["variants"]["muse2-low"]
+            self.assertEqual(result["solveTime"]["score"], 50)
+            self.assertEqual(result["truncatedCount"], dict.fromkeys(self.ids, 0))
+            self.assertEqual(result["qualityV1"]["version"], "1.2")
+            refs = {r["label"]: r["url"] for r in result["references"]}
+            self.assertIn(b.effort.V12_REVISION, refs["FIRE grader"])
+            self.assertTrue(refs["Quality protocol"].endswith("quality_v1_2_protocol_low.json"))
+            self.files[b.effort.path("low", "1.2")] += b" "
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                self.load()
+
     def test_v11_requires_verified_telemetry_and_separate_grader(self):
         protocol = json.dumps(dict(json.loads(self.protocol), version="1.1")).encode()
         digest = hashlib.sha256(protocol).hexdigest()
@@ -1006,6 +1087,21 @@ class CloudReferences(unittest.TestCase):
     def load(self, previous=None):
         with patch.dict(b.effort.DIGESTS, none=self.digest), patch.object(cloud, "engine_file", self.read):
             return cloud_update("a"*40, previous)
+
+    def test_cloud_solve_time_pins_clock_to_provider(self):
+        for provider, model, clock in (("Anthropic", "claude-haiku-5-5", "claude_launch_to_exit"),
+                                       ("OpenAI", "gpt-6-luna", "codex_turn_to_exit")):
+            self.entry["provider"] = provider
+            for item in (self.entry, self.evaluation, self.speed):
+                item["model_id"] = model
+            self.evaluation["solve_time"] = solve_times(3560, clock)
+            snapshot, error = self.load()
+            self.assertIsNone(error)
+            self.assertAlmostEqual(snapshot["models"][0]["solveTime"]["score"], 1000 / 13.56)
+            self.evaluation["solve_time"] = solve_times()
+            self.assertIn("clock", self.load()[1])
+            self.evaluation["solve_time"] = None
+            self.assertIn("solve_time", self.load()[1])
 
     def test_cloud_scores_and_dates(self):
         self.evaluation["private_text"] = "never export this"

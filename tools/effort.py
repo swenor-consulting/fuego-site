@@ -27,12 +27,28 @@ V11_DIGESTS = {
     "enabled": "1222d5061d9c02801ded5e1353e46c9ecd7e1d942a8a9a8a3728bdd51a5dd999",
 }
 
+# The timing-only release retained the previous grading version in the manifest.
+V12_REVISION = "8c14c41285c1558466fdf0a5c516d3205dde5da1"
+V12_HARNESS_SHA256 = "853cd2ca102739b1bfe8b06b329e8ae2e7c058737f2c0b72d35bfbc890cc63b8"
+V12_DIGESTS = {
+    "none": "9cef634b07790ac12a8881b62a735bc65f0c1585a7d1aeb4e10bf4d4503621b2",
+    "low": "d587d912768864f706c37747a9834af2be73e6ad6796fe056e4c7e163ebf1742",
+    "medium": "39c0f2934c32b7e6db27120431d130556f6cc81006b7f5739eabf780ebe0f175",
+    "high": "b5466fc3d23405f357d17d01456138bcf9346e1d2c7ed84db72b01d7794a2c6d",
+    "xhigh": "669d42cd3324682bc06e1d3fbb4caf5f518db7273d0af0b384f6a95cbdb59cb0",
+    "max": "7181e27f90ffc4919613bc55795d7cd3125cd47d8842efa178b03d7c9afd28e1",
+    "adaptive": "76b9b2f356b33b938835bf3f6cb1f8f4f9ac0b2168a604ae6629f0d306a28a1e",
+    "enabled": "e3f9e2309dee5d026affff5598c6b7c0e34280b8700a183885b766ee62f89b0d",
+}
+
 
 def version(level, digest):
     if level in DIGESTS and digest == DIGESTS[level]:
         return "1"
     if level in V11_DIGESTS and digest == V11_DIGESTS[level]:
         return "1.1"
+    if level in V12_DIGESTS and digest == V12_DIGESTS[level]:
+        return "1.2"
     return None
 
 
@@ -40,7 +56,7 @@ def path(level, release="1"):
     if level not in DIGESTS:
         raise ValueError("Unknown reasoning effort")
     suffix = "" if level == "none" else "_" + level
-    prefix = {"1": "quality_v1", "1.1": "quality_v1_1"}[release]
+    prefix = {"1": "quality_v1", "1.1": "quality_v1_1", "1.2": "quality_v1_2"}[release]
     return f"bench/results/{prefix}_protocol{suffix}.json"
 
 
@@ -57,6 +73,10 @@ def manifest(read, revision, level, digest):
     if release == "1.1" and (protocol.get("version") != release or
                              protocol.get("harness_sha256") != V11_HARNESS_SHA256):
         raise ValueError("Unexpected FIRE v1.1 grader or version")
+    if release == "1.2" and (protocol.get("version") != "1.1" or
+                             protocol.get("protocol") != "quality_v1_2" or
+                             protocol.get("harness_sha256") != V12_HARNESS_SHA256):
+        raise ValueError("Unexpected timed FIRE grader or version")
     return protocol
 
 

@@ -10,9 +10,10 @@ Copy commands includes the prerequisites, tested build, model flags and the sele
 
 ## Reading the chart
 
-The chart opens in **Solo** with an 8K input, cloud models included and Thinking set to **Best value**. Choose 1K, 8K or 32K to compare the same input size across models. The chart and proof table share the same verified results. Missing measurements leave a setup out of that comparison.
+The chart opens with cloud models included and Thinking set to **Best value**. During the rollout it starts on **Token Speed** at 8K. After every published setup and effort has verified FIRE timings and an 8K token test, it starts on **Solve Speed**. Choose 1K, 8K or 32K to compare the same input size across models. The chart and proof table share the same verified results. Missing measurements leave a setup out of that comparison.
 
-- **Solo** measures how quickly one person gets a complete answer. For each of three fresh requests, divide visible output tokens by elapsed seconds, including thinking and time to first text. The median rate `R` earns `100 * R / (50 + R)` points. At 50 tokens per second the score is 50. Streamed and buffered answers use the same calculation.
+- **Solve Speed** measures average response time over all 240 FIRE questions, including wrong answers and responses cut off at the token limit. A mean of `S` seconds per problem earns `1000 / (S + 10)` points. Ten seconds earns 50 points. Proof shows the timing boundaries, median, 90th percentile and the mean for each suite. Prompt size controls apply only to token and team tests.
+- **Token Speed** measures how quickly one person gets a complete answer. For each of three fresh requests, divide visible output tokens by elapsed seconds, including thinking and time to first text. The median rate `R` earns `100 * R / (50 + R)` points. At 50 tokens per second the score is 50. Streamed and buffered answers use the same calculation.
 - **Team** measures a shared local setup. Find the largest tested group `C` within the server's active slots where every request in three batches started writing within the wait target and wrote at least 10 tokens per second. The targets are 2 seconds at 1K, 5 at 8K and 15 at 32K. Let `G` be the median group output in tokens per second at that load. The [Team Speed Score v2](benchmarks/submission-v1.md#team-speed-score-v2) is `60 * G / (100 + G) + 40 * C / (C + 4)`. A completed sweep can establish a responsive group even when the test stopped at a safety limit. Queued requests beyond the active slots earn no extra capacity.
 
 Use the proof table to inspect the measurements, test dates and evidence behind a point. Buffered responses show elapsed time and visible tokens. Only streamed responses have independently measurable first-text and writing times. Local context limits come from the recipe's `--max-seq`. Cloud limits require a provider source. Neither limit changes with the selected input size.
@@ -21,7 +22,7 @@ Choose **Set up** from a local row to open the recipe and a copyable agent promp
 
 ## Thinking levels
 
-**Best value** picks one measured thinking level per local profile or cloud model. Average the unrounded FIRE Score (100 times correct answers divided by 240) and the unrounded 8K Solo Speed Score. Within 0.1 points of the maximum, prefer Off and then the lowest numbered effort. Compare settings without a fixed order by measured speed. Keep this selection fixed when changing input size or switching to Team. Omit picks without evidence for that view. The provider’s default stays in the data for reference.
+**Best value** picks one measured thinking level per local profile or cloud model. Average the unrounded FIRE Score (100 times correct answers divided by 240) and the unrounded Solve Speed Score. Until solve timing coverage is complete, use the 8K Token Speed Score for every entry. Within 0.1 points of the maximum, prefer Off and then the lowest numbered effort. Compare settings without a fixed order by measured speed. Keep this selection fixed when changing input size or switching to Team. Omit picks without evidence for that view. The provider’s default stays in the data for reference.
 
 Choose a specific thinking level to compare like settings, or **Compare levels** on a model to see its verified runs together.
 
@@ -78,7 +79,7 @@ With Playwright and Chromium installed, run `node tools/test_chart.cjs` to check
 
 ## Cloud references
 
-Solo includes cloud models by default. Team requires a fixed local setup with verified active slots. A cloud point opens its evidence without changing the selected local recipe.
+Solve Speed and Token Speed include cloud models by default. Team requires a fixed local setup with verified active slots. A cloud point opens its evidence without changing the selected local recipe.
 
 The release checks the engine's `bench/results/cloud_v1.json` independently of the Spark registry. A change to either registry triggers the next sync. [The verifier](tools/cloud.py) checks the identity, effort, UTC measurement dates, artifact hashes, full FIRE results and provider counts for each ready entry. Any reported model version must agree across files. A provider may update an alias without reporting the underlying version.
 

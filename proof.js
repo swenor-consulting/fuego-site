@@ -1,12 +1,15 @@
 'use strict';
 
-// Earlier records predate the explicit version field.
-const fireVersion = run => run.qualityV1?.version ?? '1';
+// The timing-only revision uses the same reply limits and grading as its predecessor.
+const fireVersion = run => run.qualityV1?.version === '1.2' ? '1.1' : run.qualityV1?.version ?? '1';
 const fireDifference = 'These tests used different reply limits and grading rules.';
 
 // Compare only measurements at the selected input size, keeping each setup's own effort.
-function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
+function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve = false) {
   const {run, model, setup, cloud} = row;
+  const {solveTime, token8k} = run;
+  const tokenSize = contextLabel(+size);
+  const tokenLabel = 'Token Speed';
   const capacity = row.capacity ?? run.contextLimit;
   const group = run.teamV2?.[size];
   const dialog = document.querySelector('#speed-dialog');
@@ -31,14 +34,20 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
     if (!fresh || ![fresh.soloScore, fresh.effectiveTps, local.qualityV1?.score].every(Number.isFinite) ||
         (fresh.promptTokens != null && Math.abs(fresh.promptTokens - Number(size)) > 32)) return '';
     const heading = item => `<b>${escapeHTML(item.model.title)}</b><small>${escapeHTML(item.setup)}</small>`;
+    const timed = solveTime && local.solveTime;
     const rows = [
-      ['Quality', run.qualityV1.score.toFixed(1), local.qualityV1.score.toFixed(1)],
-      ['Solo Speed', run.soloScore.toFixed(1), fresh.soloScore.toFixed(1)],
-      ['Overall tok/s', run.effectiveTps.toFixed(2), fresh.effectiveTps.toFixed(2)]
+      ['FIRE Score', run.qualityV1.score.toFixed(1), local.qualityV1.score.toFixed(1)],
+      ...(timed ? [
+        ['Solve Speed', solveTime.score.toFixed(1), local.solveTime.score.toFixed(1)],
+        ['Avg s/problem', (solveTime.mean_ms / 1000).toFixed(2), (local.solveTime.mean_ms / 1000).toFixed(2)]
+      ] : []),
+      [tokenLabel, run.soloScore.toFixed(1), fresh.soloScore.toFixed(1)],
+      [timed ? tokenSize + ' tok/s' : 'Overall tok/s', run.effectiveTps.toFixed(2), fresh.effectiveTps.toFixed(2)]
     ];
+    if (timed) rows.push([tokenSize + ' reply', replyLabel(run.actualMs), replyLabel(fresh.actualMs)]);
     if (Number.isFinite(estimate)) rows.push(['Est. API fees', usd(estimate), '$0.00']);
     return `<div class="proof-compare">
-      ${table('Compared with your Spark setup', [contextLabel(+size) + ' input', heading(row), heading(selectedLocal)], rows)}
+      ${table('Compared with your Spark setup', [timed ? 'Measure' : tokenSize + ' input', heading(row), heading(selectedLocal)], rows)}
       ${fireVersion(run) !== fireVersion(local) ? `<p><b>${fireDifference}</b> Small score differences may reflect how answers were tested.</p>` : ''}
       ${Number.isFinite(estimate) ? '<p>Fees cover 1,000 uncached replies of 256 visible tokens each. Extra thinking tokens, hardware and electricity are separate.</p>' : ''}
     </div>`;
@@ -50,7 +59,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
     const skills = Object.entries(run.qualityV1.categories);
     const correct = skills.reduce((sum, [name]) => sum + suites[name][0], 0);
     const ids = {'MMLU-Pro':'mmlu_pro', GPQA:'gpqa', IFEval:'ifeval', LiveCodeBench:'livecodebench'};
-    const cutoffs = fireVersion(run) === '1.1' && run.truncatedCount;
+    const cutoffs = run.truncatedCount;
     const limit = row.effort === 'none' ? '4,096 tokens per answer' : '16,384 tokens per answer, including thinking';
     const limits = cloud ? 'The cloud client used its own reply limits.' :
       fireVersion(run) === '1' ? 'The limit was 512 tokens per answer or 768 for coding.' : `The limit was ${limit}.`;
@@ -66,11 +75,35 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
     </section>`;
   }
 
+  function solveProof() {
+    if (!solveTime) return '';
+    const {mean_ms, median_ms, p90_ms, total_ms, by_suite_mean_ms, clock} = solveTime;
+    const boundary = {
+      claude_launch_to_exit:'The timer includes app startup and shutdown.',
+      codex_turn_to_exit:'The timer starts when we submit the prompt and includes app shutdown. It excludes startup.',
+      http_submit_to_body:'The timer runs from submitting the request to receiving the full response.'
+    }[clock] ?? '';
+    const suites = {mmlu_pro:'MMLU-Pro', gpqa:'GPQA Diamond', livecodebench:'LiveCodeBench', ifeval:'IFEval'};
+    return `<section class="proof-solve"><h4>Solve Speed</h4>
+      <p><b>${replyLabel(mean_ms)}/problem on average.</b> We include all 240 FIRE questions, even when the answer was wrong or reached the reply limit. ${boundary}</p>
+      ${solve && token8k ? `<p>Separate 8K token test · <b>${rate(token8k.effectiveTps)}</b> overall · <b>${replyLabel(token8k.actualMs)}</b> per reply</p>` : ''}
+      ${facts([
+        ['Median', replyLabel(median_ms)],
+        ['90th percentile', replyLabel(p90_ms)],
+        ['Total of 240 replies', replyLabel(total_ms)]
+      ])}
+      ${table('Average solve time by test', ['Test', 'Problems', 'Time per problem'],
+        Object.entries(suites).map(([id, name]) => [name, 60, replyLabel(by_suite_mean_ms[id])]))}
+      <p>Ten seconds per problem earns 50 points. We use the unrounded mean to calculate the score.</p>
+      <p class="proof-formula">Solve Speed = 1,000 / (10 + mean seconds per problem) = ${solveTime.score.toFixed(1)}</p>
+    </section>`;
+  }
+
   function soloProof() {
     const streamed = run.delivery !== 'buffered';
     const variable = run.trials?.some(t => t.completionTokens !== 256);
     const responsive = group?.users === 1 ? '1 person' : group?.users + ' people';
-    return `<section class="proof-solo"><h4>${team ? 'One person' : 'Solo speed'} · ${streamed ? 'Streamed' : 'Buffered'}</h4>
+    return `<section class="proof-solo"><h4>${tokenLabel} · ${tokenSize} · ${streamed ? 'Streamed' : 'Buffered'}</h4>
       <p><b>${rate(run.effectiveTps)} overall.</b> We divide visible tokens by the full time from sending the prompt to receiving the last token, including any thinking. We show the median of three trials for each measurement.</p>
       ${facts([
         ['Time to finish', replyLabel(run.actualMs)],
@@ -88,7 +121,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
       ${run.trials ? table('Measured times', streamed ? ['Reply', 'First text', 'Writing', 'Finish'] : ['Reply', 'Finish'],
         run.trials.map((t, i) => streamed ? [i + 1, waitLabel(t.firstTokenMs), rate(t.decode), replyLabel(t.actualMs)] :
           [i + 1, replyLabel(t.actualMs)])) : ''}
-      ${team ? '' : '<p>Solo Speed = 100 × overall rate / (overall rate + 50). A rate of 50 tokens per second earns 50 points.</p>'}
+      ${team ? '' : `<p>${tokenLabel} = 100 × overall rate / (overall rate + 50). A rate of 50 tokens per second earns 50 points.</p>`}
       ${!team && group ? `<p>${group.users ? `<b>Largest responsive group tested · ${responsive}.</b> Total output was ${rate(group.goodput)}.` :
         '<b>No group met both Team targets.</b>'} Each reply had to start within ${waitLabel(group.waitBudgetMs)} and write at least 10 tokens per second.</p>` : ''}
     </section>`;
@@ -155,18 +188,20 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
   const qualityAt = (run.qualityAt || run.measuredAt)?.slice(0, 10);
   const speedAt = (run.speedAt || run.measuredAt)?.slice(0, 10);
   const sharedAt = group && run.sharedAt?.slice(0, 10);
-  const dates = sharedAt && sharedAt !== speedAt ? 'Quality ' + qualityAt + ' · Solo ' + speedAt + ' · Team ' + sharedAt :
+  const dates = sharedAt && sharedAt !== speedAt ? 'Quality ' + qualityAt + ' · Token test ' + speedAt + ' · Team ' + sharedAt :
     qualityAt === speedAt ? qualityAt && 'Tested ' + qualityAt : 'Quality ' + qualityAt + ' · Speed ' + speedAt;
   dialog.classList.add('proof-dialog');
   dialog.querySelector('.kicker').textContent = 'Test details';
   dialog.querySelector('#speed-close').setAttribute('aria-label', 'Close test details');
   dialog.querySelector('#speed-name').textContent = model.title;
-  dialog.querySelector('#speed-context').textContent = [setup, contextLabel(+size) + ' input', dates && dates + ' UTC'].filter(Boolean).join(' · ');
-  const speed = (team ? teamProof() : '') + soloProof();
+  dialog.querySelector('#speed-context').textContent = [setup, solve ? '240 FIRE questions' : tokenSize + ' input', dates && dates + ' UTC'].filter(Boolean).join(' · ');
+  const speed = solve ? solveProof() + soloProof() : (team ? teamProof() : '') + soloProof() + solveProof();
+  const summary = solveTime && !solve ? `<p><b>${replyLabel(solveTime.mean_ms)}/problem</b> across 240 FIRE questions. ${token8k ? `8K token test · ${rate(token8k.effectiveTps)} · ${replyLabel(token8k.actualMs)} per reply.` : ''}</p>` : '';
+  const pickMetric = row.bestValueUsesSolve ? 'Solve Speed' : 'Token Speed Score at 8K';
   const quality = qualityProof();
   dialog.querySelector('#speed-data').innerHTML = `<div class="proof-scores">
-    ${score('Quality', run.qualityV1.score)}${score(team ? 'Team Speed' : 'Solo Speed', team ? group.score : run.soloScore)}
-  </div>${row.bestValue ? '<p>Fuego’s pick gives equal weight to the FIRE Score and Solo Speed Score at 8K.</p>' : ''}${compareLocal()}${focus === 'quality' ? quality + speed : speed + quality}${costProof()}${records()}
+    ${score('Quality', run.qualityV1.score)}${score(solve ? 'Solve Speed' : team ? 'Team Speed' : tokenLabel, solve ? solveTime.score : team ? group.score : run.soloScore)}
+  </div>${summary}${row.bestValue ? `<p>Fuego’s pick gives equal weight to the FIRE Score and ${pickMetric}.</p>` : ''}${compareLocal()}${focus === 'quality' ? quality + speed : speed + quality}${costProof()}${records()}
     <button type="button" class="proof-close">Back to comparison</button>`;
   dialog.querySelector('.proof-close').onclick = () => dialog.close();
   dialog.showModal();

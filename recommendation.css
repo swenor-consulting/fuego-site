@@ -24,6 +24,7 @@
 .recommend-scores button:hover .icon {color:var(--fire)}
 .recommend-run {margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
 .recommend-timing {font-size:13px;text-align:center;line-height:1.4;color:var(--secondary)}
+.recommend-baseline {grid-column:1/-1;font-size:12px;text-wrap:balance}
 .recommend-timing b {display:block;font-size:16px;color:var(--text);font-weight:580}
 .recommend-actions {grid-template-columns:2fr 3fr;gap:9px}
 .recommend-actions button,.recommend-actions .primary {padding:0 6px;font-size:14px;gap:7px}

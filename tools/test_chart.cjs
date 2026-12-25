@@ -56,8 +56,11 @@ async function test() {
     // Keep the launch snapshot as a check against rounding before the tie break.
     await load();
     const chartKeys = selector => at(selector).evaluateAll(points => points.map(p => p.dataset.result).sort());
+    const view = () => at('[name=view]:checked').inputValue();
+    const ready = [...Object.values(localRuns).filter(run => run.status === 'ready'), ...data.cloud.models];
+    const solveReady = ready.every(run => run.solveTime?.reported === 240);
     const selected = await chartKeys('.plot-mark.tone-cloud');
-    if (data.cloud.revision === 'cf839e9911b4fdba56e39796fde03a10a4399799')
+    if (!solveReady && data.cloud.revision === 'cf839e9911b4fdba56e39796fde03a10a4399799')
       assert.deepEqual(selected, picks.map(slug => 'cloud-' + slug).sort());
     const cloud = data.cloud.models.filter(m => selected.includes('cloud-' + m.slug));
     const local = (await chartKeys('.plot-mark:not(.tone-cloud)')).map(key => [key,localRuns[key]]);
@@ -108,7 +111,7 @@ async function test() {
       }
     }
     assert.equal(await at('select#compare-levels').count(),1);
-    assert.equal(await at('[name=view]:checked').inputValue(),'solo');
+    assert.equal(await view(),solveReady ? 'solve' : 'solo');
     assert.equal(await at('[name=length]:checked').inputValue(),'8192');
     assert.equal(await at('[name=effort]:checked').inputValue(),'best');
     assert.match(await at('#efforts label:has(:checked)').textContent(),/Best value/);
@@ -134,7 +137,8 @@ async function test() {
       assert.equal(await at(mark(key)).getAttribute('aria-pressed'),'true');
       await checkRequest(run.reasoningEffort || 'none');
       assert.ok((await at('#recommendation pre').innerText()).includes(run.qualityV1.engineRevision));
-      assert.ok((await at('[data-recommend-proof=speed]').innerText()).includes(run.inputSizes['8192'].fresh.soloScore.toFixed(1)));
+      const speed = solveReady ? run.solveTime.score : run.inputSizes['8192'].fresh.soloScore;
+      assert.ok((await at('[data-recommend-proof=speed]').innerText()).includes(speed.toFixed(1)));
       await click('[data-recommend-proof=quality]');
       assert.equal(await at('#speed-dialog[open] .proof-quality h4').innerText(),'FIRE Score');
       if (!run.qualityV1.version) assert.match(await at('.proof-quality').innerText(),/512 tokens per answer or 768 for coding/);
@@ -164,6 +168,8 @@ async function test() {
       assert.equal(await at('[name=sparks]:checked').inputValue(),'4');
     }
     await click('#options-button');
+    assert.equal(await at('#chart-view label:has([value=solve])').isVisible(),solveReady);
+    if (solveReady) await check('view','solo');
     await check('length',1024);
     await checkCloudPicks(1024);
     await check('length',32768);
@@ -171,7 +177,7 @@ async function test() {
     await check('view','team');
     assert.equal(await at('.tone-cloud.plot-mark').count(),0);
     const mixedTeam = size => new Set(local.filter(([,run]) => run.teamV2?.[size])
-      .map(([,run]) => run.qualityV1.version || '1')).size > 1;
+      .map(([,run]) => (run.qualityV1.version || '1') === '1')).size > 1;
     assert.equal(await at('#quality-limits').isVisible(),mixedTeam(await at('[name=length]:checked').inputValue()));
     for (const size of [1024,8192]) {
       await check('length',size);
@@ -223,6 +229,8 @@ async function test() {
     assert.equal(await at('[name=sparks]:checked').inputValue(),'4');
 
     // Exercise a second local model before the corresponding test campaign finishes.
+    // Force token-based selection for the legacy scenarios even after the rollout.
+    for (const run of ready) delete run.solveTime;
     const four = data.benchmarks.muse4;
     data.benchmarks['deep4-switch'] = {...structuredClone(four),model:'deep'};
     data.variants = { 'muse4-high': {...structuredClone(four),profile:'muse4',reasoningEffort:'high',isDefault:false} };
@@ -329,6 +337,84 @@ async function test() {
     assert.ok(await at('#fire-update').isVisible());
     assert.equal(await at('#fire-short').isVisible(),false);
     await checkScoreLabels();
+    // In-memory measurements exercise both sides of the publication gate.
+    data.cloud.models = data.cloud.models.filter(run => run !== unverified);
+    const timing = (mean, clock = 'http_submit_to_body') => ({
+      requests:240, reported:240, clock, total_ms:240*mean, mean_ms:mean,
+      median_ms:mean*0.875, p90_ms:mean*1.425, score:1000000/(mean+10000),
+      by_suite_mean_ms:{gpqa:mean*1.234,mmlu_pro:mean*0.84,ifeval:mean*0.686,livecodebench:mean*1.24}
+    });
+    for (const [i,run] of Object.values(data.benchmarks).entries()) run.solveTime = timing(12000+i*3000);
+    for (const [i,run] of data.cloud.models.entries())
+      run.solveTime = timing(5000+i*400, run.maker === 'OpenAI' ? 'codex_turn_to_exit' : 'claude_launch_to_exit');
+    four.solveTime = timing(10000);
+    const setup = '#sparks=4&pick=muse';
+    // A missing local variant keeps every model on Token Speed, even models with timings.
+    await load(setup);
+    assert.equal(await view(),'solo');
+    await checkHigh();
+    await click('#options-button');
+    assert.equal(await at('#chart-view label:has([value=solve])').isVisible(),false);
+    high.solveTime = timing(20000);
+    const haiku = data.cloud.models.find(run => run.slug === 'claude-haiku-5-5-none');
+    delete haiku.solveTime;
+    await load(setup);
+    assert.equal(await view(),'solo');
+    await checkHigh();
+    // The last cloud timing changes both the headline axis and picks. Faster
+    // 8K token rates for Muse High and higher FIRE for Haiku Medium now lose.
+    haiku.solveTime = timing(2000,'claude_launch_to_exit');
+    const winner = mark('cloud-' + haiku.slug);
+    await load(setup);
+    assert.equal(await view(),'solve');
+    assert.equal(await at('.plot-mark').count(),local.length+cloud.length);
+    assert.equal(await at(mark('muse4-high')).count(),0);
+    assert.equal(+(await at(mark('muse4')).getAttribute('data-x')),50);
+    assert.equal(+(await at(mark('muse4')).getAttribute('data-y')),100-four.qualityV1.score);
+    assert.ok(Math.abs(+(await at(winner).getAttribute('data-x'))-100/1.2)<0.05);
+    assert.match(await at('#fire-chart figcaption').innerText(),/Solve Speed/i);
+    assert.match(await at('[data-recommend-proof=speed]').innerText(),/50[.]0/);
+    const baseline = four.inputSizes['8192'].fresh;
+    const card = await at('.recommend-timing').innerText();
+    for (const item of ['10.00 s/problem',baseline.effectiveTps.toFixed(2)+' tok/s',(baseline.actualMs/1000).toFixed(2)+' s'])
+      assert.ok(card.includes(item), item);
+    const tip = await at(mark('muse4')+' .mark-tip').textContent();
+    assert.match(tip,/tok\/s/);
+    assert.match(tip,/10[.]00 s/);
+    await click('[data-recommend-proof=speed]');
+    const detail = await at('.proof-solve').innerText();
+    for (const part of ['10.00 s/problem','8.75 s','14.25 s','12.34 s','8.40 s','6.86 s','12.40 s','240','50.0'])
+      assert.ok(detail.includes(part),part);
+    await close();
+    await click('#options-button');
+    assert.equal(await at('#input-sizes').isVisible(),false);
+    await check('view','solo');
+    await check('length',1024);
+    assert.equal(+(await at(mark('muse4')).getAttribute('data-x')),four.inputSizes['1024'].fresh.soloScore);
+    assert.equal(await at(winner).count(),1);
+    await page.reload();
+    await at('.plot-mark').first().waitFor();
+    assert.equal(await view(),'solo');
+    assert.equal(await at('[name=length]:checked').inputValue(),'1024');
+    await check('view','team');
+    assert.equal(+(await at(mark('muse4')).getAttribute('data-x')),four.teamV2['1024'].score);
+    await check('view','solve');
+    await click('[data-recommend-setup]');
+    assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).has('input'),false);
+    await page.reload();
+    await at('#install').waitFor();
+    assert.equal(await view(),'solve');
+    assert.equal(+(await at(mark('muse4')).getAttribute('data-x')),50);
+    await load(setup+'&input=32768');
+    assert.equal(await view(),'solo');
+    assert.equal(await at('[name=length]:checked').inputValue(),'32768');
+    // Equal FIRE scores isolate the best-value tie at 0.1 points. Both
+    // faster times below would round to the same displayed Solve Speed.
+    for (const [speed,pick] of [[50.2,'muse4'],[50.21,'muse4-high']]) {
+      high.solveTime = timing(1000000/speed - 10000);
+      await load(setup);
+      assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),pick);
+    }
     assert.deepEqual(errors,[]);
     console.log('Chart, proof, recommendations and recipes passed under production CSP');
   } finally { await browser.close(); }

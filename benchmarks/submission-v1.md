@@ -62,9 +62,18 @@ Solo uses three fresh trials for each input size. The chart opens at 8K. Measure
 
 Apply the same calculation to local, streamed cloud and buffered cloud results. Separately report actual length and elapsed time. Streamed trials also support a measured first-text wait, writing rate and standardized 256-token estimate. The estimate never enters the score.
 
+## FIRE solve times
+
+Add `solve_time` to the checksummed `eval.json` and refresh its registry hash. Keep the original test date. The new local `quality_v1_2_protocol*.json` manifests and grader are pinned at `8c14c41285c1558466fdf0a5c516d3205dde5da1`. These preserve the v1.1 questions, decoding and grading, and require timing. Earlier run files may omit the entire field. Do not change any existing protocol pins.
+
+- Set `requests` and `reported` to the measured integer counts. Both must be 240. Use the successful generation for each graded task ID, including incorrect and cut-off answers. Exclude retries, backoff, preparation, local answer cache reads and grading. Preserve the original recorded durations when backfilling.
+- Record `clock` as `http_submit_to_body` for Spark HTTP submission through complete body read, `claude_launch_to_exit` for Claude process launch through exit, or `codex_turn_to_exit` for Codex turn submission through exit. Only Claude includes client startup.
+- Report positive finite milliseconds in `total_ms`, `mean_ms`, `median_ms`, `p90_ms` and `by_suite_mean_ms`. Sum all 240 individual durations for the total. Average the two middle observations for the median and take the 216th sorted value for p90. Supply means for `gpqa`, `mmlu_pro`, `ifeval` and `livecodebench`, each over 60 questions. Keep at least three decimal places of precision. Both the total divided by 240 and the average of suite means must agree with the reported mean within 0.01 ms.
+- The reader computes Solve Speed as `1,000,000 / (mean_ms + 10,000)`. During rollout, timing details appear in Proof for each measured run. The chart and Best value both switch to Solve Speed once all released settings have timings.
+
 ## Local FIRE v1.1
 
-Local runs can use FIRE v1 or v1.1. The [reader](../tools/effort.py) pins the eight v1.1 manifests and grader from `cc46a55d75d09b50f8d301fb275dc1820fe7e8f7` separately from v1. Keep existing v1 manifests immutable. Cloud references remain on v1.
+Local runs can use FIRE v1, v1.1 or the timed v1.2 protocol. The [reader](../tools/effort.py) pins the eight v1.1 manifests and grader from `cc46a55d75d09b50f8d301fb275dc1820fe7e8f7` separately from v1. Keep existing v1 manifests immutable. Cloud references remain on v1.
 
 - Use `bench/results/quality_v1_1_protocol.json` for Off and `quality_v1_1_protocol_<effort>.json` in the same directory for other efforts. Preserve the four suite definitions, task ID hashes, selection seed, 60 questions per suite and equal weights. Include the exact `harness_sha256`.
 - With thinking off use temperature 0, top-p 1 and a 4,096-token limit per question. With thinking on use temperature 0.6, top-p 0.95 and a single 16,384-token limit covering reasoning and visible output together. Verify the engine applies sampling throughout generation. No extra reasoning allowance applies.

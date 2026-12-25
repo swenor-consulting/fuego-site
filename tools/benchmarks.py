@@ -270,7 +270,31 @@ def eval_payload(raw):
     return json.loads(lines[0] if lines else raw)
 
 
-def check_v11_telemetry(data, level):
+def solve_summary(timing, provider="local"):
+    """Derive speed only from complete per-question client timing in the signed-off evaluation."""
+    clocks = {"local": "http_submit_to_body", "Anthropic": "claude_launch_to_exit",
+              "OpenAI": "codex_turn_to_exit"}
+    fields = {"requests", "reported", "clock", "total_ms", "mean_ms", "median_ms", "p90_ms",
+              "by_suite_mean_ms"}
+    require(isinstance(timing, dict) and set(timing) == fields, "Invalid solve_time fields")
+    require(provider in clocks and timing["clock"] == clocks[provider], "Unexpected solve_time clock")
+    require(all(type(timing[k]) is int and timing[k] == 240 for k in ("requests", "reported")),
+            "Need measured times for all 240 FIRE questions")
+    means = timing["by_suite_mean_ms"]
+    require(isinstance(means, dict) and set(means) == set(QUALITY_V1), "Missing FIRE suite timing")
+    mean = positive(timing["mean_ms"])
+    total = positive(timing["total_ms"])
+    mid, tail = positive(timing["median_ms"]), positive(timing["p90_ms"])
+    # In 240 sorted times, ranks 120..215 average at least the median,
+    # and ranks 216..240 are at least the nearest-rank 90th percentile.
+    require(mid <= tail and 96 * mid + 25 * tail <= total + .01 * 240,
+            "Impossible solve_time percentiles")
+    require(abs(total / 240 - mean) <= .01 and abs(fmean(positive(t) for t in means.values()) - mean) <= .01,
+            "Inconsistent solve_time mean or total")
+    return {**timing, "score": 100 * 10000 / (mean + 10000)}
+
+
+def check_fire_telemetry(data, level):
     usage = effort.usage(data, level)
     tokens = data.get("token_usage")
     fields = {"requests", "reported", "input_tokens", "output_tokens", "max_input_tokens"}
@@ -282,11 +306,11 @@ def check_v11_telemetry(data, level):
     peak = tokens["max_input_tokens"]
     require(peak > 0 and peak + 239 <= tokens["input_tokens"] <= peak * 240 and
             usage["max_tokens"] <= limit and tokens["output_tokens"] + usage["total_tokens"] <= 240 * limit,
-            "Inconsistent FIRE v1.1 token totals")
+            "Inconsistent FIRE token totals")
     cutoffs = data.get("truncated_count")
     require(isinstance(cutoffs, dict) and set(cutoffs) == set(QUALITY_V1) and
             all(type(n) is int and 0 <= n <= PROTOCOL_TOTALS[k] for k, n in cutoffs.items()),
-            "Need FIRE v1.1 truncation counts for each suite")
+            "Need FIRE truncation counts for each suite")
 
 
 def eval_log(raw, revision=None):
@@ -309,15 +333,20 @@ def eval_log(raw, revision=None):
     require(scores, "No evaluated questions")
     require(data.get("topology", None if muse else deep[1]) == RUNS[key][2], "Missing or mismatched evaluation connection")
     result = {**profile(key), "source": evidence(raw, "eval", revision), "scores": scores}
+    if "solve_time" in data:
+        solve_summary(data["solve_time"])
+        result["solve_time"] = data["solve_time"]
     if "index_v1" in data:
         validate_index(data["index_v1"])
         result["index_v1"] = data["index_v1"]
         digest = data["index_v1"]["protocol_sha256"]
-        if digest in effort.V11_DIGESTS.values():
+        if digest in effort.V11_DIGESTS.values() or digest in effort.V12_DIGESTS.values():
             level = data.get("reasoning_effort")
-            require(effort.version(level, digest) == "1.1" and data.get("protocol_sha256") == digest,
-                    "Mismatched FIRE v1.1 effort or protocol")
-            check_v11_telemetry(data, level)
+            require(effort.version(level, digest) in ("1.1", "1.2") and data.get("protocol_sha256") == digest,
+                    "Mismatched FIRE effort or protocol")
+            if digest in effort.V12_DIGESTS.values():
+                require("solve_time" in result, "Timed FIRE protocol requires solve_time")
+            check_fire_telemetry(data, level)
             for field in ("reasoning_effort", "reasoning_usage", "token_usage", "truncated_count"):
                 result[field] = data[field]
     if "exact_match_ar" in data:
@@ -468,10 +497,14 @@ def validate(report):
                 require(run["source"]["artifact"].startswith(f"bench/results/runs/{key}/"), "Wrong profile artifact")
             if section == "quality":
                 validate_evidence(run["source"], {"engine-report", "eval"})
+                if "solve_time" in fields:
+                    require("index_v1" in run, "Solve time requires a pinned FIRE evaluation")
+                    solve_summary(run["solve_time"])
+                    fields.remove("solve_time")
                 if fields & {"token_usage", "truncated_count"}:
-                    require(effort.version(level, run.get("index_v1", {}).get("protocol_sha256")) == "1.1",
-                            "Unexpected FIRE v1.1 telemetry")
-                    check_v11_telemetry(run, level)
+                    require(effort.version(level, run.get("index_v1", {}).get("protocol_sha256")) in ("1.1", "1.2"),
+                            "Unexpected FIRE telemetry")
+                    check_fire_telemetry(run, level)
                     fields -= {"token_usage", "truncated_count"}
                 if "reasoning_usage" in fields:
                     effort.usage(run, level)
@@ -561,8 +594,10 @@ def check_ready(key, speed, quality, model, level="none"):
     index = quality.get("index_v1", {})
     release = effort.version(level, index.get("protocol_sha256"))
     check(release, "missing or unreviewed FIRE v1 protocol")
-    if release == "1.1":
-        check_v11_telemetry(quality, level)
+    if release == "1.2":
+        check("solve_time" in quality, "timed FIRE protocol requires solve_time")
+    if release in ("1.1", "1.2"):
+        check_fire_telemetry(quality, level)
     check(index.get("quantization") == model["quantization"], "recipe and evaluated precision differ")
     for name, total in {**PROTOCOL_TOTALS, "gsm8k": 40, "humaneval": 20}.items():
         check(name in quality["scores"] and quality["scores"][name][1] == total, f"need {total} {name} results")
@@ -881,6 +916,10 @@ def verify_artifacts(report, revision):
                     for field in ("reasoning_effort", "reasoning_usage", "token_usage", "truncated_count"):
                         if field in expected:
                             run.setdefault(field, expected[field])
+                    if "solve_time" in expected:
+                        run.setdefault("solve_time", expected["solve_time"])
+                    else:
+                        require("solve_time" not in run, "Unverified solve_time")
                     require(run.get("exact_match_ar") == expected.get("exact_match_ar"), "Unverified parity")
                     require(run.get("index_v1") == expected.get("index_v1"), "Unverified variant metadata")
                     if "index_v1" in run:
@@ -932,7 +971,8 @@ def test_summary(quality):
 
 
 def grader_revision(level, digest):
-    return effort.V11_REVISION if effort.version(level, digest) == "1.1" else GRADER_REVISION
+    return {"1": GRADER_REVISION, "1.1": effort.V11_REVISION,
+            "1.2": effort.V12_REVISION}[effort.version(level, digest)]
 
 
 def quality_index(quality, speed, level="none"):
@@ -949,7 +989,7 @@ def quality_index(quality, speed, level="none"):
     if any(k not in results or results[k][1] != PROTOCOL_TOTALS.get(k) for k in QUALITY_V1):
         return None
 
-    return {**fire_score(results), **({"version": release} if release == "1.1" else {}),
+    return {**fire_score(results), **({"version": release} if release != "1" else {}),
             "quantization": metadata["quantization"],
             "weightsRevision": metadata["weights_revision"], "engineRevision": quality["source"]["revision"]}
 
@@ -1069,6 +1109,8 @@ def compile_catalog(report, catalog, revision=None):
             require(index["quantization"] == catalog["models"][run["model"]]["quantization"],
                     "Mismatched recipe and evaluated model quantization")
             results[key]["qualityV1"] = index
+            if "solve_time" in quality:
+                results[key]["solveTime"] = solve_summary(quality["solve_time"])
             for size, test in results[key].get("shared", {}).items():
                 score = team_index(size, test)
                 if score is not None:
@@ -1076,7 +1118,7 @@ def compile_catalog(report, catalog, revision=None):
                     results[key]["hashes"]["shared"] = shared["sha256"]
                     results[key]["sharedAt"] = shared["measured_at"]
             release = index.get("version", "1")
-            if release == "1.1":
+            if release != "1":
                 results[key]["truncatedCount"] = quality["truncated_count"]
             grader = grader_revision(level, quality["index_v1"]["protocol_sha256"])
             links.append({"label": "FIRE grader", "url": repo + grader + "/scripts/eval_broad.py"})
@@ -1161,7 +1203,7 @@ def candidate(key, revision, speed_raw, eval_raw):
     require(json.loads(speed_raw).get("protocol_sha256", digest) == digest, "Wrong speed protocol")
     for section, name, (actual, record) in (
             ("speed", "speed", speed_json(speed_raw, revision, ready=True,
-                                          telemetry=effort.version("none", digest) == "1.1")),
+                                          telemetry=effort.version("none", digest) in ("1.1", "1.2"))),
             ("quality", "eval", eval_log(eval_raw, revision))):
         require(actual == key, f"{key}: {name}.json belongs to {actual}")
         record["source"]["artifact"] = f"bench/results/runs/{key}/{name}.json"
@@ -1176,7 +1218,7 @@ def candidate(key, revision, speed_raw, eval_raw):
     grader = grader_revision("none", digest)
     protocol = effort.manifest(engine_file, grader, "none", digest)
     verify_fire_inputs(protocol, artifact, engine_file("scripts/eval_broad.py", grader))
-    for field in ("truncated_count", "token_usage", "reasoning_usage", "reasoning_effort"):
+    for field in ("truncated_count", "token_usage", "reasoning_usage", "reasoning_effort", "solve_time"):
         report["quality"][key].pop(field, None)
     # The registry stores only summary measurements. Reconstruct timings from the artifacts on pull.
     speed = report["speed"][key]
