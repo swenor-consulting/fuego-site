@@ -13,23 +13,23 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse1/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse1/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse1/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse1/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
@@ -37,7 +37,7 @@
         },
         {
           "label": "Shared use",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse1/concurrency_sweep.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse1/concurrency_sweep.json"
         },
         {
           "label": "FIRE grader",
@@ -45,7 +45,7 @@
         },
         {
           "label": "Quality protocol",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/quality_v1_protocol.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/quality_v1_protocol.json"
         }
       ],
       "note": "Fuego SSE run on the local topology. Measured 2026-12-25 UTC. Rust test with 103 input tokens and 256 output tokens.",
@@ -468,23 +468,23 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse2/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse2/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse2/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse2/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
@@ -492,7 +492,7 @@
         },
         {
           "label": "Shared use",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse2/concurrency_sweep.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse2/concurrency_sweep.json"
         },
         {
           "label": "FIRE grader",
@@ -500,7 +500,7 @@
         },
         {
           "label": "Quality protocol",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/quality_v1_protocol.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/quality_v1_protocol.json"
         }
       ],
       "note": "Fuego SSE run on the switch topology. Measured 2026-12-25 UTC. Rust test with 103 input tokens and 256 output tokens.",
@@ -911,23 +911,23 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse4/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse4/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse4/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse4/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
@@ -935,7 +935,7 @@
         },
         {
           "label": "Shared use",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/runs/muse4/concurrency_sweep.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/runs/muse4/concurrency_sweep.json"
         },
         {
           "label": "FIRE grader",
@@ -943,7 +943,7 @@
         },
         {
           "label": "Quality protocol",
-          "url": "https://github.com/swenor-consulting/fuego/blob/31778dd9dadbf06ff4b9255d1d444f62760ec06d/bench/results/quality_v1_protocol.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/599981f3e429ffc49f085b77c8e78450cb4d5ead/bench/results/quality_v1_protocol.json"
         }
       ],
       "note": "Fuego SSE run on the switch topology. Measured 2026-12-25 UTC. Rust test with 103 input tokens and 256 output tokens.",
@@ -1549,7 +1549,7 @@
       "fi"
     ]
   },
-  "engineReport": "31778dd9dadbf06ff4b9255d1d444f62760ec06d",
+  "engineReport": "599981f3e429ffc49f085b77c8e78450cb4d5ead",
   "types": {
     "language": {
       "label": "Language models"
@@ -1572,7 +1572,7 @@
     }
   },
   "cloud": {
-    "revision": "eca4fec6167a837bdc7f949cbc933ee175655b1b",
+    "revision": "ebcb37c690f3e00753432010eb6079d35496169b",
     "models": [
       {
         "slug": "claude-haiku-5-5-none",
@@ -1665,11 +1665,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/eca4fec6167a837bdc7f949cbc933ee175655b1b/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/ebcb37c690f3e00753432010eb6079d35496169b/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/eca4fec6167a837bdc7f949cbc933ee175655b1b/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/ebcb37c690f3e00753432010eb6079d35496169b/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
           },
           {
             "label": "FIRE protocol",

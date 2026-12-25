@@ -1,6 +1,6 @@
 # Fuego benchmark checklist
 
-Generated from engine registry `31778dd9dadbf06ff4b9255d1d444f62760ec06d`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
+Generated from engine registry `599981f3e429ffc49f085b77c8e78450cb4d5ead`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
 
 ## Collect next
 
@@ -11,12 +11,12 @@ Run the same GSM8K and HumanEval items on the setups missing them. Check for exi
 | `muse1` | local | 39/40 | 20/20 | Pass | 154.9 ms |
 | `muse2` | switch | 39/40 | 20/20 | Pass | 90.4 ms |
 | `muse4` | switch | 39/40 | 20/20 | Pass | 59.2 ms |
-| `deep4-switch` | switch | Missing | Missing | Missing | 93.5 ms |
+| `deep4-switch` | switch | 39/40 | 17/20 | Pass | 94.6 ms |
 | `deep4-ring` | ring | Missing | Missing | Missing | 98.9 ms |
 
 ## Evidence to collect
 
-- Archive sanitized quality artifacts for deep4-switch, deep4-ring.
+- Archive sanitized quality artifacts for deep4-ring.
 
 Repeat the same coding prompts over streaming HTTP for every setup. Pin input and output lengths, tokenizer, sampling, concurrency, warmup, cache and thermal conditions. Record per-run timings, repeat counts, mean and tail latency. Keep terminal and streaming results distinct. A median cannot substitute for the mean.
 
@@ -28,9 +28,9 @@ The v1 answer quality score equally weights MMLU-Pro, GPQA Diamond, LiveCodeBenc
 
 Scored setups: muse1, muse2, muse4.
 
-- Collect MMLU-Pro results for deep4-switch, deep4-ring.
-- Collect IFEval results for deep4-switch, deep4-ring.
-- Collect GPQA results for deep4-switch, deep4-ring.
-- Collect LiveCodeBench results for deep4-switch, deep4-ring.
+- Collect MMLU-Pro results for deep4-ring.
+- Collect IFEval results for deep4-ring.
+- Collect GPQA results for deep4-ring.
+- Collect LiveCodeBench results for deep4-ring.
 
 Keep speed and parity separate. Use task-specific measures for decision models.
