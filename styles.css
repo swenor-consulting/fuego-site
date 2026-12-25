@@ -711,6 +711,7 @@ body:has(dialog[open]) {overflow:hidden}
 .plot-mark:is(:hover,:focus-visible) .mark-tip {display:block}
 /* Thinking is a request setting. Only measured settings appear. */
 #thinking,#level-focus {display:flex;align-items:center;gap:12px;margin:0 0 18px;flex-wrap:wrap}
+#compare-levels {font:500 13px Inter,sans-serif;cursor:pointer;border:1px solid var(--border);border-radius:8px;background:var(--control);color:var(--text);padding:8px 10px;width:165px;max-width:100%}
 #thinking legend {float:left;margin:0;line-height:36px;font:550 14px/36px Inter,sans-serif;text-transform:none;letter-spacing:0}
 #efforts {flex-wrap:wrap;font-size:13px;max-width:100%;color:var(--secondary)}
 #efforts label {padding:0 12px;line-height:32px}
@@ -787,7 +788,6 @@ body:has(dialog[open]) {overflow:hidden}
 .leader-lines {position:absolute;inset:0;width:100%;height:100%;stroke:var(--muted);stroke-width:1;pointer-events:none}
 .mark-tip {width:max-content;max-width:min(245px,40vw);white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.4}
 .plot-mark .mark-label {pointer-events:auto}
-.plot-mark:has(.mark-label:hover) .mark-tip {display:none}
 #proof-table {margin-top:18px;border-top:1px solid var(--line)}
 #proof-table summary {display:flex;align-items:center;gap:12px;padding:18px 0;font-size:19px}
 #proof-table summary span {font:13px var(--mono);color:var(--muted)}

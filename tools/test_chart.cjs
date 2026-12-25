@@ -7,8 +7,12 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const policy = read('_headers').match(/Content-Security-Policy: (.+)/)[1];
 const data = JSON.parse(read('data/catalog.json'));
-const defaults = data.cloud.models.filter(m => m.isDefault && m.timings['8192']);
-const local = Object.entries(data.benchmarks).filter(([,run]) => run.status === 'ready' && run.isDefault);
+const picks = [
+  'claude-fable-5-2-low', 'claude-haiku-5-5-medium', 'claude-opus-5-6-medium',
+  'claude-sonnet-5-6-medium', 'gpt-6-luna-high', 'gpt-6.1-terra-low',
+  'gpt-6.2-sol-medium', 'gpt-6.3-astra-medium'
+];
+const localRuns = {...data.benchmarks,...data.variants};
 const mark = key => `.plot-mark[data-result="${key}"]`;
 
 async function test() {
@@ -20,6 +24,21 @@ async function test() {
     const click = selector => at(selector).click();
     const check = (name, value) => at(`[name="${name}"][value="${value}"]`).check();
     const close = () => page.keyboard.press('Escape');
+    async function checkRequest(effort) {
+      await click('[data-copy-request]');
+      const request = await page.evaluate(() => navigator.clipboard.readText());
+      assert.match(request,/curl .*\/v1\/chat\/completions/);
+      const payload = JSON.parse(request.match(/-d '([^']+)'/)[1]);
+      assert.equal(payload.reasoning_effort,effort);
+      assert.equal(payload.max_tokens,effort === 'none' ? 128 : 2048);
+    }
+    async function checkScoreLabels() {
+      const labels = await page.evaluate(() => [
+        document.body.textContent,
+        ...Array.from(document.querySelectorAll('[aria-label]'), el => el.getAttribute('aria-label'))
+      ].join(' '));
+      assert.doesNotMatch(labels, /\b(?:FIRE|Team Speed|Quality)(?: Score)?\s*(?:·\s*)?v\d/i);
+    }
     page.setDefaultTimeout(3500);
     page.on('pageerror', e => { errors.push(e.message); console.error(e); });
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -33,6 +52,27 @@ async function test() {
       await page.goto('https://enfuego.dev/index.html?test=' + Math.random() + hash);
       await at('.plot-mark').first().waitFor();
       await page.evaluate(() => document.fonts.ready);
+    }
+    // Keep the launch snapshot as a check against rounding before the tie break.
+    await load();
+    const chartKeys = selector => at(selector).evaluateAll(points => points.map(p => p.dataset.result).sort());
+    const selected = await chartKeys('.plot-mark.tone-cloud');
+    if (data.cloud.revision === 'cf839e9911b4fdba56e39796fde03a10a4399799')
+      assert.deepEqual(selected, picks.map(slug => 'cloud-' + slug).sort());
+    const cloud = data.cloud.models.filter(m => selected.includes('cloud-' + m.slug));
+    const local = (await chartKeys('.plot-mark:not(.tone-cloud)')).map(key => [key,localRuns[key]]);
+    const cloudIds = data.cloud.models.filter(m => m.timings['8192']).map(m => m.modelId);
+    const profile = ([key,run]) => run.profile || key;
+    const localIds = Object.entries(localRuns).filter(([,run]) => run.status === 'ready').map(profile);
+    assert.deepEqual(cloud.map(m => m.modelId).sort(), [...new Set(cloudIds)].sort());
+    assert.deepEqual(local.map(profile).sort(), [...new Set(localIds)].sort());
+    async function checkCloudPicks(size) {
+      const expected = cloud.filter(m => m.timings[size]).map(m => 'cloud-' + m.slug).sort();
+      assert.deepEqual(await chartKeys('.plot-mark.tone-cloud'),expected);
+      for (const key of expected) {
+        assert.match(await at(mark(key) + ' .mark-tip').textContent(),/Fuego’s pick/);
+        assert.match(await at(mark(key)).getAttribute('aria-label'),/Fuego’s pick/);
+      }
     }
     async function layout(width) {
       await page.setViewportSize({width,height:900});
@@ -61,18 +101,18 @@ async function test() {
         return issues;
       });
       assert.deepEqual(problems,[],String(width));
-      for (const model of defaults.filter(m => m.maker === 'OpenAI')) {
+      for (const model of cloud.filter(m => m.maker === 'OpenAI')) {
         const label = at(mark('cloud-' + model.slug) + ' .mark-label');
         assert.ok(await label.isVisible(), model.title + ' hidden at ' + width);
         assert.equal(await label.innerText(), model.title);
       }
     }
-    await load();
-    assert.equal(await at('select').count(),0);
+    assert.equal(await at('select#compare-levels').count(),1);
     assert.equal(await at('[name=view]:checked').inputValue(),'solo');
     assert.equal(await at('[name=length]:checked').inputValue(),'8192');
-    assert.equal(await at('[name=effort]:checked').inputValue(),'default');
-    assert.equal(await at('.plot-mark.tone-cloud').count(),defaults.length);
+    assert.equal(await at('[name=effort]:checked').inputValue(),'best');
+    assert.match(await at('#efforts label:has(:checked)').textContent(),/Best value/);
+    await checkCloudPicks(8192);
     assert.equal(await at('[name=sparks][value="8"]').isDisabled(),!data.tiers.find(t=>t.count===8).picks.length);
     assert.doesNotMatch(await at('body').innerText(),/pending|subscription|undefined|NaN/i);
     assert.match(await at('#title').textContent(), /All Sparks\. Only Sparks\./);
@@ -82,26 +122,33 @@ async function test() {
     await at('#proof-table[open]').waitFor();
     await click('#quality-limits');
     await at('#method[open]').waitFor();
-    assert.match(await at('#method').innerText(),/512 tokens per answer or 768 for coding/);
+    assert.equal(await at('#fire-short').isVisible(),Object.values(localRuns).some(run =>
+      run.status === 'ready' && (!run.qualityV1.version || run.qualityV1.version === '1')));
+    assert.equal(await at('.quality-method h3').first().innerText(),'FIRE Score');
+    await checkScoreLabels();
     for (const width of [1280,1100,820,768,390,320]) await layout(width);
     await layout(1440);
     for (const [key,run] of local) {
       await click(mark(key)+' .mark-label');
       assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),key);
       assert.equal(await at(mark(key)).getAttribute('aria-pressed'),'true');
+      await checkRequest(run.reasoningEffort || 'none');
       assert.ok((await at('#recommendation pre').innerText()).includes(run.qualityV1.engineRevision));
       assert.ok((await at('[data-recommend-proof=speed]').innerText()).includes(run.inputSizes['8192'].fresh.soloScore.toFixed(1)));
       await click('[data-recommend-proof=quality]');
-      assert.ok(await at('#speed-dialog[open] .proof-quality').count());
+      assert.equal(await at('#speed-dialog[open] .proof-quality h4').innerText(),'FIRE Score');
+      if (!run.qualityV1.version) assert.match(await at('.proof-quality').innerText(),/512 tokens per answer or 768 for coding/);
+      await checkScoreLabels();
       assert.ok((await at('#speed-dialog').innerText()).includes(run.hashes.eval));
       assert.equal(await at('.proof-links a[href="benchmarks/v1.json"]').count(),1);
       await close();
     }
-    await click(mark('muse4'));
+    const museFour = local.find(([key,run]) => (run.profile || key) === 'muse4')[0];
+    await click(mark(museFour)+' .mark-label');
     await click('[data-recommend-copy]');
     const command = await page.evaluate(() => navigator.clipboard.readText());
     assert.ok(command.includes(await at('#recommendation pre').textContent()));
-    for (const model of defaults) {
+    for (const model of cloud) {
       const key = 'cloud-' + model.slug;
       await click(mark(key)+' .mark-label');
       const proof = await at('#speed-dialog[open]').innerText();
@@ -118,8 +165,9 @@ async function test() {
     }
     await click('#options-button');
     await check('length',1024);
-    assert.equal(await at('.plot-mark.tone-cloud').count(),defaults.filter(m=>m.timings['1024']).length);
+    await checkCloudPicks(1024);
     await check('length',32768);
+    await checkCloudPicks(32768);
     await check('view','team');
     assert.equal(await at('.tone-cloud.plot-mark').count(),0);
     const mixedTeam = size => new Set(local.filter(([,run]) => run.teamV2?.[size])
@@ -136,6 +184,7 @@ async function test() {
         await click(`.speed-row [data-speed="${key}"]`);
         const team = await at('.proof-team').innerText();
         assert.match(team,/Per person/);
+        await checkScoreLabels();
         if (run.shared[size].stop === 'safety_limit') assert.match(team,/safety limit/);
         await close();
       }
@@ -146,7 +195,14 @@ async function test() {
     await check('view','solo');
     await check('effort','low');
     assert.equal(await at('.plot-mark.tone-cloud').count(),data.cloud.models.filter(m=>m.reasoningEffort==='low').length);
-    await check('effort','default');
+    await check('effort','best');
+    await checkCloudPicks(8192);
+    const comparison = at('#compare-levels option').filter({hasText:/Haiku/}).first();
+    await at('#compare-levels').selectOption(await comparison.getAttribute('value'));
+    assert.ok(await at('#level-focus').isVisible());
+    assert.equal(await at('.plot-mark').count(),data.cloud.models.filter(m => m.modelId === 'claude-haiku-5-5').length);
+    await click('#level-focus button');
+    await checkCloudPicks(8192);
     if (!await at('#proof-table').evaluate(el=>el.open)) await click('#proof-table summary');
     await at('[data-levels]').first().click();
     assert.ok(await at('#level-focus').isVisible());
@@ -189,7 +245,8 @@ async function test() {
     assert.match(await at('#quality-limits').innerText(), /different reply limits and grading rules/);
     await click('[data-recommend-proof=quality]');
     const quality = await at('.proof-quality').innerText();
-    assert.match(quality,/FIRE v1\.1/);
+    assert.equal(await at('.proof-quality h4').innerText(),'FIRE Score');
+    await checkScoreLabels();
     assert.match(quality,/4,096 tokens/);
     assert.match(quality,/6 of 240/);
     assert.match(quality,/LiveCodeBench · 2 cut off/);
@@ -197,6 +254,8 @@ async function test() {
     await page.reload();
     await at('#recommend-title').waitFor();
     assert.match(await at('#recommend-title').innerText(),/DeepSeek/);
+    // Identical 8K results break the tie in favor of Off.
+    assert.equal(await at(mark('muse4-high')).count(),0);
     await click(mark('muse4'));
     await at('#neighbors[open]').waitFor();
     await click('#neighbors [data-result="muse4"]');
@@ -209,6 +268,67 @@ async function test() {
     await click('[data-recommend-setup]');
     await click('#install-tab-1');
     assert.match(await at('#install').innerText(),/reasoning_effort.*high/);
+    // High wins at 8K Solo and loses at 1K and on Team. The recommendation stays fixed.
+    const high = data.variants['muse4-high'];
+    function setSpeed(size,rate) {
+      const timing = high.inputSizes[size].fresh;
+      timing.effectiveTps = rate;
+      timing.soloScore = +(100 * rate / (50 + rate)).toFixed(1);
+    }
+    const baseRate = four.inputSizes['8192'].fresh.effectiveTps;
+    const near = 100 * baseRate / (baseRate + 50) + 0.18;
+    setSpeed('8192',50 * near / (100 - near));
+    await load('#sparks=4&pick=muse');
+    // A 0.09 advantage is inside the 0.1 tie window.
+    assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),'muse4');
+    setSpeed('8192',120);
+    setSpeed('1024',5);
+    high.teamV2['1024'].score = 1;
+    await load('#sparks=4&pick=muse');
+    async function checkHigh() {
+      assert.equal(await at(mark('muse4-high')).count(),1);
+      assert.equal(await at(mark('muse4')).count(),0);
+      assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),'muse4-high');
+      assert.match(await at('#recommendation').innerText(),/Thinking High/);
+      assert.match(await at('#recommendation').innerText(),/Fuego’s pick/);
+    }
+    await checkHigh();
+    await click('#options-button');
+    await check('length',1024);
+    await checkHigh();
+    await check('view','team');
+    await checkHigh();
+    assert.equal(+(await at(mark('muse4-high')).getAttribute('data-x')),1);
+    await check('view','solo');
+    await check('effort','none');
+    assert.equal(await at(mark('muse4-high')).count(),0);
+    assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),'muse4');
+    await click('[data-recommend-copy]');
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /"reasoning_effort":"none"/);
+    await checkRequest('none');
+    await check('effort','best');
+    await checkHigh();
+    await click('[data-recommend-copy]');
+    const highCommand = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(highCommand, /"reasoning_effort":"high"/);
+    assert.ok(highCommand.includes(await at('#recommendation pre').textContent()));
+    await checkRequest('high');
+    await click('[data-recommend-setup]');
+    await click('#install-tab-1');
+    assert.match(await at('#install').innerText(),/"reasoning_effort":"high"/);
+    await page.reload();
+    await at('#install').waitFor();
+    await checkHigh();
+    assert.match(await at('#install').innerText(),/"reasoning_effort":"high"/);
+    for (const run of Object.values(data.benchmarks)) {
+      run.qualityV1.version = '1.1';
+      run.truncatedCount = {gpqa:0,mmlu_pro:0,livecodebench:0,ifeval:0};
+    }
+    await load();
+    await click('#quality-limits');
+    assert.ok(await at('#fire-update').isVisible());
+    assert.equal(await at('#fire-short').isVisible(),false);
+    await checkScoreLabels();
     assert.deepEqual(errors,[]);
     console.log('Chart, proof, recommendations and recipes passed under production CSP');
   } finally { await browser.close(); }

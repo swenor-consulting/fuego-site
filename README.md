@@ -6,11 +6,11 @@
 
 Pick the number of Sparks and a released model. Muse Glimmer 1.5 30B is the initial general-purpose recommendation where available. The chart, recommendation, scores and Bash recipe share the same selection. A local dot changes the selection. A cloud diamond opens a side-by-side comparison with that setup. Eight Sparks stays marked Coming next until a verified setup arrives.
 
-Copy commands includes the prerequisites, tested build and model flags. Set the paths and network values for the actual machines. Full setup also offers an agent prompt, verification request and local playback. Adjust comparison exposes input, thinking and sharing settings. The proof table lists all visible setups.
+Copy commands includes the prerequisites, tested build, model flags and the selected request setting. **Copy test request** provides a separate command with that setting in the JSON body. Run it on the coordinator after startup. Set the paths and network values for the actual machines. Full setup also offers an agent prompt, verification request and local playback. Adjust comparison exposes input, thinking and sharing settings. The proof table lists all visible setups.
 
 ## Reading the chart
 
-The chart opens in **Solo** with an 8K input, cloud models included and Thinking set to Default. Choose 1K, 8K or 32K to compare the same input size across models. The chart and proof table share the same verified results. Missing measurements leave a setup out of that comparison.
+The chart opens in **Solo** with an 8K input, cloud models included and Thinking set to **Best value**. Choose 1K, 8K or 32K to compare the same input size across models. The chart and proof table share the same verified results. Missing measurements leave a setup out of that comparison.
 
 - **Solo** measures how quickly one person gets a complete answer. For each of three fresh requests, divide visible output tokens by elapsed seconds, including thinking and time to first text. The median rate `R` earns `100 * R / (50 + R)` points. At 50 tokens per second the score is 50. Streamed and buffered answers use the same calculation.
 - **Team** measures a shared local setup. Find the largest tested group `C` within the server's active slots where every request in three batches started writing within the wait target and wrote at least 10 tokens per second. The targets are 2 seconds at 1K, 5 at 8K and 15 at 32K. Let `G` be the median group output in tokens per second at that load. The [Team Speed Score v2](benchmarks/submission-v1.md#team-speed-score-v2) is `60 * G / (100 + G) + 40 * C / (C + 4)`. A completed sweep can establish a responsive group even when the test stopped at a safety limit. Queued requests beyond the active slots earn no extra capacity.
@@ -21,7 +21,9 @@ Choose **Set up** from a local row to open the recipe and a copyable agent promp
 
 ## Thinking levels
 
-**Default** selects the verified default for each model or setup. If a cloud model has no documented default, the site labels the measured setting it uses instead. If a known default lacks evidence at the selected input size, the model stays out of that view. Choose a specific thinking level to compare like settings, or **Compare levels** on a model to see its verified runs together.
+**Best value** picks one measured thinking level per local profile or cloud model. Average the unrounded FIRE Score (100 times correct answers divided by 240) and the unrounded 8K Solo Speed Score. Within 0.1 points of the maximum, prefer Off and then the lowest numbered effort. Compare settings without a fixed order by measured speed. Keep this selection fixed when changing input size or switching to Team. Omit picks without evidence for that view. The provider’s default stays in the data for reference.
+
+Choose a specific thinking level to compare like settings, or **Compare levels** on a model to see its verified runs together.
 
 The [submission rules](benchmarks/submission-v1.md#thinking-variants) cover variants, measured reasoning tokens and the FIRE protocol for each effort. Each result needs its own evidence. One setting cannot supply another setting's timing or quality score.
 

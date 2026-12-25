@@ -6,7 +6,7 @@ function recommend(data, tier, topo, rows, size = '8192', team = false) {
   panel.hidden = !rows.length || (team && !group);
   if (panel.hidden) return panel.replaceChildren();
 
-  const {model, pick, run, effort, setup, hardware} = rows[0];
+  const {model, pick, run, effort, setup, hardware, bestValue} = rows[0];
   const recipe = recipes(data, tier, pick, topo, run, effort);
   const speed = team ? run.speedScore ?? group.score : run.soloScore;
   const timing = team ? `
@@ -29,7 +29,7 @@ function recommend(data, tier, topo, rows, size = '8192', team = false) {
   panel.innerHTML = `
     <div class="recommend-overview">
       <div class="recommend-intro">
-        <div class="kicker"><img src="assets/flame.svg" width="15" height="18" alt="">${pick.model === 'muse' && run.isDefault ? 'Our pick' : 'Settings'} for ${escapeHTML(hardware || countLabel(tier.count))}</div>
+        <div class="kicker"><img src="assets/flame.svg" width="15" height="18" alt="">Settings for ${escapeHTML(hardware || countLabel(tier.count))}</div>
         <h2 id="recommend-title">${escapeHTML(model.title)}${pick.model === 'muse' ? ' 30B' : ''}</h2>
         <p>${escapeHTML(pick.best)}</p>
       </div>
@@ -38,7 +38,7 @@ function recommend(data, tier, topo, rows, size = '8192', team = false) {
           ${score('quality', 'Quality Score', run.qualityV1.score)}
           ${score('speed', 'Speed Score', speed)}
         </div>
-        <p>${team ? 'Team' : 'Solo'} · ${contextLabel(+size)} input · Thinking ${escapeHTML(effortLabels[effort])}</p>
+        <p>${team ? 'Team' : 'Solo'} · ${contextLabel(+size)} input · Thinking ${escapeHTML(effortLabels[effort])}${bestValue ? ' · Fuego’s pick' : ''}</p>
       </div>
     </div>
     <div class="recommend-run">
@@ -49,36 +49,41 @@ function recommend(data, tier, topo, rows, size = '8192', team = false) {
       </div>
     </div>
     <pre tabindex="0" aria-label="Bash commands for ${countLabel(tier.count)}"><code>${escapeHTML(preview)}</code></pre>
+    <p class="recommend-note">Thinking applies per request. <button type="button" data-copy-request>Copy test request</button></p>
     <p class="recommend-note">Requires Fuego access and model files. Set your ${paths}.${instruction}</p>
     <p class="recommend-status" role="status"></p>`;
 
+  const request = panel.querySelector('[data-copy-request]');
   const button = panel.querySelector('[data-recommend-copy]');
   const code = panel.querySelector('pre');
   const status = panel.querySelector('[role="status"]');
-  const label = button.innerHTML;
-  let reset;
-  button.onclick = async () => {
-    clearTimeout(reset);
-    try {
-      await navigator.clipboard.writeText(recipe.cli);
-      button.innerHTML = icon('check') + ' Copied';
-      status.classList.add('sr');
-      status.textContent = 'Commands copied for ' + setup + '.';
-      reset = setTimeout(() => {
-        button.innerHTML = label;
-        status.textContent = '';
-      }, 2500);
-    } catch {
-      button.innerHTML = label;
-      code.querySelector('code').textContent = recipe.cli;
-      code.focus();
-      const range = document.createRange();
-      range.selectNodeContents(code);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      status.classList.remove('sr');
-      status.textContent = 'Commands selected. Use your device’s Copy action.';
-    }
-  };
+  function copyAction(control, value, name) {
+    const label = control.innerHTML;
+    let reset;
+    control.onclick = async () => {
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(value);
+        control.innerHTML = icon('check') + ' Copied';
+        status.classList.add('sr');
+        status.textContent = name + ' copied for ' + setup + '.';
+        reset = setTimeout(() => {
+          control.innerHTML = label;
+          status.textContent = '';
+        }, 2500);
+      } catch {
+        control.innerHTML = label;
+        code.querySelector('code').textContent = value;
+        code.focus();
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        status.classList.remove('sr');
+        status.textContent = name + ' selected. Use your device’s Copy action.';
+      }
+    };
+  }
+  copyAction(request, recipe.verify, 'Test request');
+  copyAction(button, recipe.cli, 'Commands');
 }

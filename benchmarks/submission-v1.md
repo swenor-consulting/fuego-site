@@ -128,7 +128,7 @@ Add optional `variants` to the local registry. Each key is a unique slug, separa
 }
 ```
 
-For ready variants include separate `speed`, `quality` and optional `concurrency_sweep` entries in the same object, using the existing record shapes. Store files in `bench/results/runs/<slug>/`. The setup field inside artifacts names the physical profile. Only model references and hardware templates are shared. A missing sweep cannot inherit a Team score. A single variant per physical profile can declare `is_default=true`. A ready default variant replaces the base Off selection. The existing candidate generator targets Off. Use registry preflight to check a proposed variant.
+For ready variants include separate `speed`, `quality` and optional `concurrency_sweep` entries in the same object, using the existing record shapes. Store files in `bench/results/runs/<slug>/`. The setup field inside artifacts names the physical profile. Only model references and hardware templates are shared. A missing sweep cannot inherit a Team score. A single variant per physical profile can declare `is_default=true`. The website derives Best value from the measured results independently of this flag. The existing candidate generator targets Off. Use registry preflight to check a proposed variant.
 
 Use `none`, `low`, `medium`, `high`, `xhigh`, `max`, `adaptive` or `enabled` only where supported. Muse accepts Off through High. Use the same setting in every request and include it in the eval, speed, context sweep and shared sweep artifacts. Select the [reviewed digest](../tools/effort.py) for the matching version and effort. Keep the local digest in `quality.index_v1.protocol_sha256`. All efforts within a version use identical questions and grading.
 
@@ -151,7 +151,7 @@ Keep `bench/results/cloud_v1.json` at `version` 1 with the original top-level Of
 
 Include the exact returned `model_version` when available. All reported versions must agree. Include the matching protocol digest if recording it in the speed artifact. A model alias may change between runs. The site publishes both test dates and the checked artifact and protocol hashes.
 
-Only mark `is_default=true` for a verified default. This optional registry boolean can be true on at most one ready entry per provider and model ID, across all efforts and versions. Without a documented default the site labels its fallback setting. If a known default lacks a measurement at a size, the Default view omits that model at that size. Other measured levels remain available through their filters.
+Only mark `is_default=true` for a verified default. This optional registry boolean can be true on at most one ready entry per provider and model ID, across all efforts and versions. Best value selects the setting using the same 8K Solo and FIRE measurements as local setups. A pick with no measurement for the chosen size stays off that chart. Other measured levels remain available through their filters.
 
 For a documented context window, include both `context_limit` as a positive integer and `context_source_url` as an HTTPS documentation link on a [reviewed provider domain](../tools/cloud.py). Otherwise omit both. The largest prompt tested does not establish a context limit.
 

@@ -219,7 +219,7 @@ function comparison(entries, setup) {
   const row = (label, render, note = '', className = '') =>
     `<tr class="${className}"><th scope="row">${label}${note ? `<small>${note}</small>` : ''}</th>${cells('td', render)}</tr>`;
   const mixed = new Set(entries.map(entry => fireVersion(entry.run))).size > 1;
-  const qualityRow = row('Quality', entry => testScore(entry) + (mixed ? `<small>${fireVersion(entry.run)}</small>` : ''),
+  const qualityRow = row('FIRE Score', testScore,
     mixed ? fireDifference : 'Answer quality out of 100. Select a score for details.');
   const checks = ['GSM8K', 'HumanEval'].filter(suite => entries.every(e => e.run.testSummary?.suites[suite]))
     .map(suite => row(examples[suite], ({run}) => {
@@ -351,7 +351,7 @@ function recipes(data, tier, pick, topo, run, effort) {
   const fill = line => line.replace(/(?<!\$)\{(\w+)\}/g, (_, key) => values[key]);
   values.prerequisites = fill(r.prerequisites);
   if (index) values.prerequisites += ` Use the tested ${index.quantization} weights at revision ${index.weightsRevision}.`;
-  values.prerequisites += ` Set reasoning_effort to "${effort}" in each chat request.`;
+  values.prerequisites += ` Include "reasoning_effort":"${effort}" in each chat request.`;
   const launch = r[pick.launch];
   values.commands = [...r.build, ...(group > 1 ? r.mapping : []), ...launch, ')'].map(fill).join('\n');
   values.verify = r.verify.map(fill).join('\n');
@@ -608,6 +608,38 @@ function chartReady({run, missing, cloud}) {
 const effortLabels = {none:'Off', low:'Low', medium:'Medium', high:'High', xhigh:'Extra high', max:'Max', adaptive:'Auto', enabled:'On'};
 const orderedEfforts = ['none','low','medium','high','xhigh','max'];
 
+// Choose once from complete 8K Solo trials. Never rank the rounded display values.
+function markBestValue(rows) {
+  const candidates = new Map();
+  for (const row of rows) {
+    const base = row.cloud ? row.model : row.base;
+    const trial = row.cloud ? base.timings['8192'] : base.inputSizes?.['8192']?.fresh;
+    if (!trial) continue;
+    const run = {...base, ...trial, speedScore:trial.soloScore};
+    if (!row.cloud) run.delivery = 'streamed';
+    if (!chartReady({cloud:row.cloud, run})) continue;
+    const suites = Object.keys(run.qualityV1.categories);
+    const correct = suites.reduce((total, name) => total + run.testSummary.suites[name][0], 0);
+    const fire = 100 * correct / 240;
+    const speed = 100 * trial.effectiveTps / (trial.effectiveTps + 50);
+    const id = row.cloud ? 'cloud:' + row.model.modelId : row.profile;
+    if (!candidates.has(id)) candidates.set(id, []);
+    candidates.get(id).push({row, speed, value:(fire + speed) / 2});
+  }
+  // Prefer Off, then the lowest fixed effort. Compare unranked modes by measured speed.
+  for (const group of candidates.values()) {
+    const best = Math.max(...group.map(item => item.value));
+    const tied = group.filter(item => best - item.value <= 0.1 + 1e-12);
+    const ranked = tied.filter(item => orderedEfforts.includes(item.row.effort));
+    const lowest = ranked.sort((a,b) => orderedEfforts.indexOf(a.row.effort) - orderedEfforts.indexOf(b.row.effort))[0];
+    const finalists = tied.filter(item => item === lowest || !orderedEfforts.includes(item.row.effort));
+    const {row} = lowest?.row.effort === 'none' ? lowest :
+      finalists.sort((a,b) => b.speed - a.speed || a.row.key.localeCompare(b.row.key))[0];
+    row.bestValue = true;
+    row.setup += ' · Fuego’s pick';
+  }
+}
+
 function effortFamily(row) {
   const q = row.run.qualityV1;
   if (row.cloud) return JSON.stringify(['cloud', row.model.maker, row.model.modelId, row.model.version || null]);
@@ -633,7 +665,7 @@ function scatter(rows, matchesSetup, team, comparing) {
   function mark(row) {
     const {run, model, key, setup, tone} = row;
     const x = run.speedScore, y = run.qualityV1.score;
-    const detail = `Quality ${y.toFixed(1)} (${fireVersion(run)}) · Speed ${x.toFixed(1)}`;
+    const detail = `FIRE Score ${y.toFixed(1)} · Speed ${x.toFixed(1)}`;
     const info = row.cloud ? [cloudDate(run, false) + 'UTC', run.delivery === 'buffered' ? 'Buffered' : 'Streamed',
       ...(Number.isFinite(run.replyCost) ? [`Est. ${usd(run.replyCost)} per 1,000 replies`, apiRates(run.apiPricing)] : [])] :
       [contextLabel(row.capacity) + ' context limit', '$0/token in local API fees'];
@@ -654,7 +686,7 @@ function scatter(rows, matchesSetup, team, comparing) {
   const cloudKey = rows.some(row => row.cloud) ? '<span class="tone-cloud"><i></i>Cloud</span>' : '';
   const speed = team ? 'Team Speed Score' : 'Solo Speed Score';
   return `<figure class="fire-graph" aria-label="Quality Score versus ${speed}">
-    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> Quality Score (FIRE) ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
+    <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
         <div class="plot-y" aria-hidden="true">${ticks.slice().reverse().map(tick).join('')}</div>
@@ -741,12 +773,15 @@ function speedChart(data, choose, compare, changeInput, select) {
     capacity:run.contextLimit, hardware:'Cloud', setup:'Cloud · Thinking ' + effortLabels[run.reasoningEffort]
   }));
   const allRows = profiles.concat(cloudRows);
-  get('#fire-update').hidden = !allRows.some(row => row.run.qualityV1?.version === '1.1');
+  markBestValue(allRows);
+  get('#fire-short').hidden = !profiles.some(row => fireVersion(row.run) === '1');
+  get('#fire-update').hidden = !profiles.some(row => fireVersion(row.run) === '1.1');
+  get('#fire-cloud').hidden = !cloudRows.length;
   const sizes = get('#input-sizes'), views = get('#chart-view');
   const chips = get('#efforts'), focus = get('#level-focus');
   const supported = ['8192','1024','32768'];
-  let effort = 'default', family = null, size, team, tier, topology, chosen, sort = 'speedScore';
-  const identity = row => row.cloud ? row.model.modelId : row.profile;
+  let effort = 'best', family = null, size, team, tier, topology, chosen, sort = 'speedScore';
+  const levelMenu = get('#compare-levels');
   const matchesSetup = row => !row.cloud && row.tier === tier && resultKey(row.pick, topology) === row.profile;
   const options = get('#comparison-options');
   const adjust = get('#options-button');
@@ -756,22 +791,12 @@ function speedChart(data, choose, compare, changeInput, select) {
     adjust.textContent = open ? 'Hide settings' : 'Adjust comparison';
   }
   adjust.onclick = () => advanced(options.hidden);
-  function defaults(pool) {
-    const result = new Map();
-    for (const row of pool) {
-      const key = identity(row);
-      if (row.run.isDefault) result.set(key,row);
-      else if (!result.has(key) && !allRows.some(other => identity(other) === key && other.run.isDefault))
-        result.set(key,row);
-    }
-    return [...result.values()];
-  }
   function available() {
     return allRows.filter(row => chartReady(row) && (!row.cloud || (!team && cloudToggle.checked && !scope.checked)));
   }
   function filtered(pool) {
     if (family) return pool.filter(row => effortFamily(row) === family);
-    return effort === 'default' ? defaults(pool) : pool.filter(row => row.effort === effort);
+    return effort === 'best' ? pool.filter(row => row.bestValue) : pool.filter(row => row.effort === effort);
   }
   function setInput(length, view) {
     const localSizes = teamMode => supported.filter(k => profiles.some(row =>
@@ -817,13 +842,13 @@ function speedChart(data, choose, compare, changeInput, select) {
     cloudToggle.parentElement.hidden = team || scope.checked || !cloudRows.some(chartReady);
     const pool = available();
     if (family && filtered(pool).length < 2) family = null;
-    if (!filtered(pool).length) effort = 'default';
+    if (!filtered(pool).length) effort = 'best';
     const levels = new Set(pool.map(row => row.effort));
     const focused = chips.contains(document.activeElement);
-    chips.innerHTML = Object.entries({default:'Default', ...effortLabels})
-      .filter(([key]) => key === 'default' || levels.has(key)).map(([key,label]) =>
+    chips.innerHTML = Object.entries({best:'Best value', ...effortLabels})
+      .filter(([key]) => key === 'best' || levels.has(key)).map(([key,label]) =>
         `<label><input type="radio" name="effort" value="${key}" ${key === effort ? 'checked' : ''}>${label}</label>`).join('');
-    get('#thinking').hidden = !!family || levels.size < 2;
+    get('#thinking').hidden = !!family || !levels.size;
     focus.hidden = !family;
     if (family) {
       const row = filtered(pool)[0];
@@ -842,8 +867,19 @@ function speedChart(data, choose, compare, changeInput, select) {
   sizes.onchange = event => refresh(event.target.value);
   cloudToggle.onchange = scope.onchange = () => refresh();
   chips.onchange = event => { effort = event.target.value; refresh(); };
+  function compareLevels(row) {
+    family = effortFamily(row);
+    effort = row.effort;
+    refresh();
+    focus.querySelector('button').focus({preventScroll:true});
+    get('#speeds').scrollIntoView();
+  }
+  levelMenu.onchange = () => {
+    const row = allRows.find(item => item.key === levelMenu.value);
+    if (row) compareLevels(row);
+  };
   search.oninput = draw;
-  focus.querySelector('button').onclick = () => { family = null; effort = 'default'; refresh(); };
+  focus.querySelector('button').onclick = () => { family = null; effort = 'best'; refresh(); };
   const neighbors = get('#neighbors');
   get('#neighbors-close').onclick = () => neighbors.close();
   neighbors.onclick = event => { if (event.target === neighbors) neighbors.close(); };
@@ -856,7 +892,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     const d = target.dataset;
     if (d.recommendProof) return showProof(chosen,size,team,d.recommendProof);
     if ('recommendSetup' in d) {
-      if (family || (effort !== 'default' && chosen.effort !== effort)) {
+      if (family || (effort !== 'best' && chosen.effort !== effort)) {
         effort = chosen.effort;
         family = null;
         setInput(size,team ? 'team' : 'solo');
@@ -865,14 +901,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     }
     let row = allRows.find(r => r.key === (d.result || d.score || d.speed || d.levels || d.setup));
     if (!row) return;
-    if (d.levels) {
-      family = effortFamily(row);
-      effort = row.effort;
-      refresh();
-      focus.querySelector('button').focus({preventScroll:true});
-      get('#speeds').scrollIntoView();
-      return;
-    }
+    if (d.levels) return compareLevels(row);
     if (d.setup) { if (family) effort = row.effort; return choose(row); }
     if (target.matches('.plot-mark') && event.detail && !event.target.closest('.mark-label')) {
       const distance = point => {
@@ -886,7 +915,7 @@ function speedChart(data, choose, compare, changeInput, select) {
         get('#neighbors-list').innerHTML = nearby.map(point => {
           const item = allRows.find(p => p.key === point.dataset.result);
           return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
-            <span>Quality ${item.run.qualityV1.score} (${fireVersion(item.run)}) · Speed ${item.run.speedScore.toFixed(1)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
+            <span>FIRE Score ${item.run.qualityV1.score} · Speed ${item.run.speedScore.toFixed(1)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
         }).join('');
         neighbors.showModal();
         return;
@@ -900,9 +929,25 @@ function speedChart(data, choose, compare, changeInput, select) {
     showProof(row,size,team,d.score ? 'quality' : 'speed',chosen);
   });
 
+  function updateLevelMenu(pool) {
+    const choices = new Map();
+    for (const row of pool) {
+      if (scope.checked && !matchesSetup(row)) continue;
+      const id = effortFamily(row);
+      if (!choices.has(id)) choices.set(id, []);
+      choices.get(id).push(row);
+    }
+    const groups = [...choices.values()].filter(group => group.length > 1);
+    levelMenu.replaceChildren(new Option('Compare levels', ''), ...groups.map(group => {
+      const row = group.find(item => item.bestValue) || group[0];
+      return new Option(row.model.title + (row.cloud ? '' : ' · ' + row.hardware), row.key);
+    }));
+    levelMenu.hidden = !groups.length;
+  }
   function draw() {
     const query = search.value.toLowerCase().trim().split(/\s+/);
     const pool = available();
+    updateLevelMenu(pool);
     const rows = filtered(pool).filter(row => (!scope.checked || matchesSetup(row)) &&
       query.every(word => [row.model.title,row.model.maker,row.model.family,row.pick?.best,row.setup,...(row.model.tags || [])]
         .join(' ').toLowerCase().includes(word)));
@@ -911,10 +956,9 @@ function speedChart(data, choose, compare, changeInput, select) {
     compareButton.hidden = !!family || comparison.length < 2;
     compareButton.onclick = () => compare(comparison);
     const withCloud = rows.some(row => row.cloud);
-    const fallbacks = rows.filter(row => !row.run.isDefault && effort === 'default' && !family);
     get('#input-note').textContent = [team ? 'Team' : 'Solo', contextLabel(+size) + ' input',
-      family ? 'Comparing levels' : effort === 'default' ? 'Default thinking' : 'Thinking ' + effortLabels[effort],
-      ...fallbacks.map(row => row.model.title + ' tested at ' + effortLabels[row.effort])].join(' · ');
+      family ? 'Comparing levels' : effort === 'best' ? 'Best value · Fuego’s pick for each model' :
+      'Thinking ' + effortLabels[effort]].join(' · ');
     get('#speed-guide').textContent = family ? 'Choose a thinking level to see its results.' : team ?
       'Higher means better answers. Farther right means faster replies for more people sharing the same hardware.' :
       withCloud ? 'Top right means fast and accurate. Pick a dot for setup commands or a diamond to compare with the cloud.' :
@@ -929,7 +973,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     get('#proof-table').hidden = !rows.length;
     if (!rows.length) {
       chart.innerHTML = '<div class="planned"><button type="button">No matches. Clear filters</button></div>';
-      chart.querySelector('button').onclick = () => { scope.checked = false; family = null; effort = 'default'; refresh(); };
+      chart.querySelector('button').onclick = () => { scope.checked = false; family = null; effort = 'best'; refresh(); };
       plot.replaceChildren();
       return;
     }
@@ -950,7 +994,7 @@ function speedChart(data, choose, compare, changeInput, select) {
         aria-label="${name} ${value.toFixed(1)} for ${escapeHTML(model.title)} · ${row.setup}">${value.toFixed(1)}${icon('arrow')}</button></td>`;
       return `<tr class="speed-row tone-${row.tone}${row===chosen ? ' on-setup' : ''}">
         <th scope="row"><button class="open-model" data-result="${key}"><span class="series-key"></span>${escapeHTML(model.title)}</button>
-          <small>${row.setup}${row.cloud ? ' · ' + run.delivery : ''}${mixed ? ' · ' + fireVersion(run) : ''}</small>
+          <small>${row.setup}${row.cloud ? ' · ' + run.delivery : ''}</small>
           ${row.cloud ? cloudDate(run) : ''}
           ${levels ? `<button class="level-link" data-levels="${key}">Compare levels ${icon('arrow')}</button>` : ''}</th>
         ${score('Quality','score',run.qualityV1.score)}${score('Speed','speed',run.speedScore)}
@@ -975,20 +1019,20 @@ function speedChart(data, choose, compare, changeInput, select) {
     get chosen() { return chosen; },
     leaveComparison() {
       family = null;
-      effort = 'default';
+      effort = 'best';
       setInput(size, team ? 'team' : 'solo');
     },
     restore(params) {
       const level = params.get('effort');
-      effort = Object.hasOwn(effortLabels,level) ? level : 'default';
+      effort = Object.hasOwn(effortLabels,level) ? level : 'best';
       cloudToggle.checked = params.get('cloud') !== '0';
       const group = allRows.find(row => row.key === params.get('levels'));
       family = group ? effortFamily(group) : null;
       setInput(params.get('input'),params.get('view'));
-      advanced(!!family || team || effort !== 'default' || size !== '8192' || !cloudToggle.checked);
+      advanced(!!family || team || effort !== 'best' || size !== '8192' || !cloudToggle.checked);
     },
     addInput(params) {
-      if (effort !== 'default') params.set('effort', effort);
+      if (effort !== 'best') params.set('effort', effort);
       if (!cloudToggle.checked) params.set('cloud','0');
       if (family) params.set('levels', filtered(available())[0].key);
       if (team) params.set('view','team');
@@ -998,7 +1042,7 @@ function speedChart(data, choose, compare, changeInput, select) {
       tier = next;
       topology = link;
       const local = profiles.filter(row => matchesSetup(row) && chartReady(row));
-      const byModel = defaults(local);
+      const byModel = local.filter(row => row.bestValue);
       for (const row of filtered(local)) {
         const i = byModel.findIndex(other => other.profile === row.profile);
         if (i < 0) byModel.push(row);
@@ -1014,7 +1058,7 @@ function speedChart(data, choose, compare, changeInput, select) {
         const button = event.target.closest('[data-pick]');
         if (!button) return;
         const row = byModel.find(r => r.key === button.dataset.pick);
-        if (family || (row.effort !== effort && effort !== 'default')) this.leaveComparison();
+        if (family || (row.effort !== effort && effort !== 'best')) this.leaveComparison();
         select(row);
       };
       recommend(data,tier,topology,chosen ? [chosen] : [],size,team);

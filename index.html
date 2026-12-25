@@ -26,12 +26,12 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=27">
+  <link rel="stylesheet" href="styles.css?v=28">
   <link rel="stylesheet" href="proof.css?v=1">
-  <link rel="stylesheet" href="recommendation.css?v=1">
-  <script src="proof.js?v=3" defer></script>
-  <script src="recommendation.js?v=1" defer></script>
-  <script src="app.js?v=31" defer></script>
+  <link rel="stylesheet" href="recommendation.css?v=2">
+  <script src="proof.js?v=4" defer></script>
+  <script src="recommendation.js?v=2" defer></script>
+  <script src="app.js?v=32" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -155,6 +155,7 @@
             <fieldset id="thinking">
               <legend>Thinking</legend>
               <div id="efforts" class="segments"></div>
+              <select id="compare-levels" aria-label="Compare thinking levels for a model" hidden></select>
             </fieldset>
             <div class="filters" hidden>
               <input id="speed-search" type="search" placeholder="Search models, makers or tasks" aria-label="Search models, makers or tasks">
@@ -229,21 +230,23 @@
         <details id="method">
           <summary>How we test</summary>
           <div class="quality-method">
-            <h3>Quality Score · FIRE</h3>
+            <h3>FIRE Score</h3>
             <p>Every model gets the same 240 questions. Knowledge, reasoning, coding and following instructions each count for 25%. We average the four percentages. One more correct answer changes the score by about 0.4 points. Small differences can come down to the questions we picked.</p>
-            <p><strong>Reply limits affected quality scores.</strong> In FIRE v1, local models had up to 512 tokens per answer or 768 for coding. Cloud clients didn’t enforce those limits. Some local answers were cut off, which can lower a score even when the model was on the right track.</p>
-            <p id="fire-update" hidden><strong>FIRE v1.1</strong> gives local models up to 4,096 tokens per answer with thinking off or 16,384 total tokens with thinking on. It also uses stricter rules to identify the final answer on multiple-choice questions. Open a quality score to see how many answers were cut off in each test. Compare quality scores within the same version.</p>
+            <p id="fire-short" hidden>Shorter Spark tests allowed 512 tokens per answer or 768 for coding. That limit cut some answers short, which can lower the score.</p>
+            <p id="fire-update" hidden>Spark tests with longer replies allow 4,096 tokens per answer with thinking off or 16,384 total tokens with thinking on. They also use stricter rules to identify the final answer on multiple-choice questions. Open the FIRE Score to see how many answers reached the limit in each test.</p>
+            <p id="fire-cloud" hidden>Cloud clients use their own reply limits. A longer reply can give a model room to finish its answer.</p>
             <p>Open a score for the test breakdown and file checksums. The <a href="data/catalog.json">public results</a> include local and cloud measurements. The <a href="benchmarks/v1.json">Spark test records</a> include individual timing trials. Original run files and test scripts require access to the Fuego repository.</p>
             <h3>Solo Speed Score</h3>
             <p>We time three fresh requests from the moment you send the prompt until the whole answer arrives. For each, we divide the number of visible tokens by the elapsed seconds. The middle of those three rates is R. The score is 100 × R / (R + 50). At 50 tokens per second you earn 50 points. At 100 you earn 66.7.</p>
             <p>The clock includes reading, thinking, network delays and writing. Local replies contain 256 visible tokens. Cloud replies can finish naturally with at least 80. Longer replies spread the initial wait across more tokens. Different models can also split the same words into different numbers of tokens. Open a point for the actual lengths and times.</p>
             <p>For streamed replies we can time the first text and the rest of the answer separately. For a 256-token estimate we add the time to write 255 more tokens to each initial wait and take the middle result. Buffered replies arrive all at once, so we show only the full timing. Estimates never affect scores.</p>
-            <h3>Team Speed Score · v2</h3>
+            <h3>Team Speed Score</h3>
             <p>How many people can share one local setup and still get a responsive answer? We test groups of 1, 2, 4 and 8 before counting a result, unless the server confirms a smaller capacity. We also test larger groups where possible. We count only groups that fit in the server’s active slots.</p>
             <p>Every reply in three rounds must start within 2 seconds at 1K, 5 seconds at 8K or 15 seconds at 32K, including time in line. Each must write at least 10 tokens per second. We use the largest tested group that passes both checks, C. For each round, we divide all visible output tokens by the time until the last reply finishes. G is the middle of those three rates.</p>
             <p>Team Speed = 60 × G / (G + 100) + 40 × C / (C + 4). Four people sharing 100 tokens per second earn 50 points. A completed test with no qualifying group earns zero. The score describes the groups tested. A safety limit can end a test before the absolute maximum is known.</p>
             <h3>Thinking and input size</h3>
-            <p>Default shows the tested starting setting for each model. If a default has yet to be verified, we label the tested alternative. Off disables thinking. Auto lets the model decide. Levels can work differently across providers. Compare levels shows one setup at a time. Lines join adjacent settings only for a verified common version.</p>
+            <p><strong>Best value</strong> is Fuego’s pick for each model and Spark setup. We average the FIRE Score and Solo Speed Score at 8K, giving each equal weight. If scores are within 0.1 points before rounding, we prefer Off, then the lowest thinking level. When two levels have no fixed order, we choose the faster one. The pick stays the same when you change the input size or switch to Team. We show it only where we have measurements.</p>
+            <p>Off disables thinking. Auto lets the model decide. Levels can work differently across providers. Compare levels shows one setup at a time. Lines connect adjacent settings tested on the same model build with the same grading rules.</p>
             <p>Input size counts everything we send, including client instructions, within 32 tokens of the target. The context limit covers the full conversation and reply. We pair each timing with the same model and thinking setting used for quality. Cloud dates are in UTC because providers can change their models over time.</p>
             <h3>Estimated API fees</h3>
             <p>We apply published US dollar rates to 1,000 uncached requests at the selected input size and 256 visible output tokens each. Thinking can cost extra. When available, the separate FIRE estimate uses measured input, output and thinking tokens from the full test. Local Sparks have no per-token API fee. Hardware and electricity still cost money.</p>

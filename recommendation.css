@@ -51,3 +51,5 @@
   #recommendation pre {margin-top:12px;max-height:118px;font-size:13px}
   .recommend-note {font-size:13px}
 }
+
+[data-copy-request] {min-height:24px;background:none;color:var(--fire);font:inherit;padding:0;border:0;text-decoration:underline;text-underline-offset:3px}
