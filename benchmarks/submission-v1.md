@@ -62,6 +62,16 @@ Solo uses three fresh trials for each input size. The chart opens at 8K. Measure
 
 Apply the same calculation to local, streamed cloud and buffered cloud results. Separately report actual length and elapsed time. Streamed trials also support a measured first-text wait, writing rate and standardized 256-token estimate. The estimate never enters the score.
 
+## FIRE v1.1 handoff
+
+The live reader pins v1. Keep those manifests and their grader revision immutable. Submit the new manifest commit, each file’s SHA-256 and the exact grader commit and SHA-256 for review before promoting a v1.1 run. A new checksum cannot replace an existing v1 pin.
+
+- Use `bench/results/quality_v1_1_protocol.json` for Off and `quality_v1_1_protocol_<effort>.json` in the same directory for other efforts. Preserve the four suite definitions, task ID hashes, selection seed, 60 questions per suite and equal weights. Include the exact `harness_sha256`.
+- Record actual `decoding.reasoning_effort`, `temperature`, `top_p`, a per-suite `max_tokens` map and the enforced channel budgets. The proposed Off settings use temperature 0, top-p 1 and 4,096 total tokens. Thinking uses temperature 0.6, top-p 0.95 and 16,384 total tokens, with up to 12,288 for reasoning and 4,096 for visible output. Verify sampler behavior and both limits in the engine. An additive headroom parameter alone cannot establish separate channel limits.
+- Keep the local registry and evaluation `index_v1` objects identical, with exactly `protocol_sha256`, `weights_revision` and `quantization`. Preserve the existing identity, diagnostics, parity, reasoning telemetry, question hashes, suite scores, revision and source checks. Include the new protocol digest everywhere that run declares one.
+- Record a top-level `truncated_count` in the hashed `eval.json` with exactly `gpqa`, `mmlu_pro`, `ifeval` and `livecodebench`. Each count must be an integer from 0 to 60 based on observed termination reasons. Keep all 60 questions per suite in the denominator. Unknown termination is missing evidence. Keep these counts outside the registry and `index_v1`.
+- Regrade saved responses when extraction changes. Verify the original gold labels separately. Reuse cloud generations only when their recorded settings, limits and finish evidence meet the new protocol. Keep other scores identified with the original protocol until a compatible rerun. Identical questions alone do not establish identical scoring or generation conditions.
+
 ## Shared use
 
 The optional local registry map `concurrency_sweep` links each profile to `concurrency_sweep.json` using `artifact`, `sha256`, tested `revision` and UTC `measured_at`. The artifact has `version` 1 and records `setup`, `model`, `topology`, `engine_revision`, `reasoning_effort`, `output_budget` 256, `max_seq`, `max_concurrent_slots` and `sizes`. Match the speed and quality build, weights, connection, context limit and thinking level. Keep the same task mix at each load.

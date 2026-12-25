@@ -918,6 +918,7 @@ function speedChart(data, choose, compare, changeInput, select) {
       'Pick a dot for setup commands. Higher means better answers. Farther right means faster output.';
     get('#build-note').hidden = new Set(rows.filter(r => !r.cloud).map(r => r.run.qualityV1.engineRevision)).size < 2;
     get('#cloud-note').hidden = !withCloud;
+    get('#quality-limits').hidden = !withCloud || !rows.some(row => !row.cloud);
     get('#proof-table summary span').textContent = rows.length + (rows.length === 1 ? ' result' : ' results');
     get('#proof-table').hidden = !rows.length;
     if (!rows.length) {
@@ -1146,11 +1147,15 @@ function configure(data) {
       get('#configurator').scrollIntoView();
       return;
     }
-    if (['#method', '#architecture'].includes(location.hash)) {
+    if (['#method', '#architecture', '#proof-table'].includes(location.hash)) {
       get(location.hash).open = true;
       get(location.hash).scrollIntoView();
     }
     if (['#models', '#benchmarks', '#playback'].includes(location.hash) && models.hidden) get('#speeds').scrollIntoView();
+  }
+  // A second visit to the same fragment does not fire hashchange.
+  for (const link of all('a[href="#proof-table"], a[href="#method"], a[href="#architecture"]')) {
+    link.addEventListener('click', () => { get(link.hash).open = true; });
   }
   window.addEventListener('hashchange', restore);
   models.onclick = event => {

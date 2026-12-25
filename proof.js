@@ -127,7 +127,8 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
     const names = {eval: 'Quality', protocol: 'Protocol', speed: 'Speed', shared: 'Team'};
     const hashes = Object.entries(run.hashes || {}).map(([key, value]) => [names[key], value]);
     const sources = run.references.map(({url, label}) => link(url, label));
-    if (!cloud) sources.unshift(link('benchmarks/v1.json', 'Public test data'));
+    if (!cloud) sources.unshift(link('benchmarks/v1.json', 'Spark trials'));
+    sources.unshift(link('data/catalog.json', 'Public test results'));
     if (run.contextSource) sources.push(link(run.contextSource, 'Context limit'));
     const revisions = [['Model', run.modelId], ['Version', run.version !== run.modelId && run.version],
       ['Engine', run.qualityV1.engineRevision], ['Weights', run.qualityV1.weightsRevision]];
@@ -135,6 +136,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null) {
       `<div class="proof-code">${name}<code>${escapeHTML(value)}</code></div>`).join('');
     return `<section><h4>Test records</h4>
       ${sources.length ? `<div class="proof-links">${sources.join('')}</div>` : ''}
+      <p>Original run files and test scripts require access to the Fuego repository.</p>
       ${codes(revisions)}${hashes.length ? `<h5>File hashes · SHA-256</h5>${codes(hashes)}` : ''}
     </section>`;
   }

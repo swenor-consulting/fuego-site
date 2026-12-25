@@ -75,7 +75,12 @@ async function test() {
     assert.equal(await at('.plot-mark.tone-cloud').count(),defaults.length);
     assert.equal(await at('[name=sparks][value="8"]').isDisabled(),!data.tiers.find(t=>t.count===8).picks.length);
     assert.doesNotMatch(await at('body').innerText(),/pending|subscription|undefined|NaN/i);
-    await click('#proof-table summary');
+    assert.equal(await at('.principles h2').count(),3);
+    await click('.principles a[href="#proof-table"]');
+    await at('#proof-table[open]').waitFor();
+    await click('#quality-limits');
+    await at('#method[open]').waitFor();
+    assert.match(await at('#method').innerText(),/512 tokens per answer or 768 for coding/);
     for (const width of [1280,1100,820,768,390,320]) await layout(width);
     await layout(1440);
     for (const [key,run] of local) {
@@ -87,6 +92,7 @@ async function test() {
       await click('[data-recommend-proof=quality]');
       assert.ok(await at('#speed-dialog[open] .proof-quality').count());
       assert.ok((await at('#speed-dialog').innerText()).includes(run.hashes.eval));
+      assert.equal(await at('.proof-links a[href="benchmarks/v1.json"]').count(),1);
       await close();
     }
     await click(mark('muse4'));
@@ -100,6 +106,7 @@ async function test() {
       assert.ok(proof.includes('4 Sparks') && proof.includes(model.title));
       assert.ok(proof.includes(model.measuredAt.slice(0,10)));
       assert.ok(proof.includes(model.hashes.speed));
+      assert.equal(await at('.proof-links a[href="data/catalog.json"]').count(),1);
       if (model.timings['8192'].delivery === 'buffered') {
         assert.match(proof,/Buffered/);
         assert.doesNotMatch(proof,/First visible text|Writing speed|Estimated time for 256/);
@@ -113,6 +120,7 @@ async function test() {
     await check('length',32768);
     await check('view','team');
     assert.equal(await at('.tone-cloud.plot-mark').count(),0);
+    assert.equal(await at('#quality-limits').isVisible(),false);
     for (const size of [1024,8192]) {
       await check('length',size);
       for (const [key,run] of local) {
