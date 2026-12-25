@@ -843,24 +843,48 @@ class EffortVariants(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "solve_time"):
             self.load()
 
-    def test_timed_protocol_keeps_grading_and_requires_live_measurements(self):
-        for level, digest in b.effort.V12_DIGESTS.items():
-            self.assertEqual(b.effort.version(level, digest), "1.2")
-            self.assertEqual(b.grader_revision(level, digest), b.effort.V12_REVISION)
+    def test_v12_requires_live_measurements(self):
+        self.check_timed_protocol("1.2", b.effort.V12_DIGESTS, b.effort.V12_REVISION, "V12_HARNESS_SHA256", .6)
+
+    def test_v13_pins_corrected_grader_and_requires_live_measurements(self):
+        self.assertNotEqual(b.effort.V13_REVISION, b.effort.V12_REVISION)
+        self.assertNotEqual(b.effort.V13_HARNESS_SHA256, b.effort.V12_HARNESS_SHA256)
+        self.check_timed_protocol("1.3", b.effort.V13_DIGESTS, b.effort.V13_REVISION, "V13_HARNESS_SHA256", 1.0)
+
+    def test_v14_pins_math_guard_and_requires_live_measurements(self):
+        self.assertNotEqual(b.effort.V14_HARNESS_SHA256, b.effort.V13_HARNESS_SHA256)
+        self.check_timed_protocol("1.4", b.effort.V14_DIGESTS, b.effort.V14_REVISION, "V14_HARNESS_SHA256", 1.0)
+
+    def check_timed_protocol(self, release, pins, revision, harness_field, temperature):
+        self.assertEqual(set(pins), set(b.effort.DIGESTS))
+        prefix = "quality_v" + release.replace(".", "_") + "_protocol"
+        for level, digest in pins.items():
+            self.assertEqual(b.effort.version(level, digest), release)
+            self.assertEqual(b.grader_revision(level, digest), revision)
+            suffix = "" if level == "none" else "_" + level
+            self.assertEqual(b.effort.path(level, release), f"bench/results/{prefix}{suffix}.json")
             self.assertIsNone(b.effort.version("low" if level == "none" else "none", digest))
-        protocol = json.dumps(dict(json.loads(self.protocol), version="1.1", protocol="quality_v1_2")).encode()
+        # The first two timed releases share an internal protocol label.
+        label = "quality_v1_4" if release == "1.4" else "quality_v1_2"
+        manifest = dict(json.loads(self.protocol), version="1.1", protocol=label)
+        manifest["decoding"].update(temperature=temperature, top_p=.95, max_tokens=dict.fromkeys(self.ids, 16384))
+        protocol = json.dumps(manifest).encode()
         digest = hashlib.sha256(protocol).hexdigest()
-        self.files[b.effort.path("low", "1.2")] = protocol
+        path = b.effort.path("low", release)
+        self.files[path] = protocol
         self.evaluation["index_v1"]["protocol_sha256"] = digest
         self.variant["quality"]["index_v1"]["protocol_sha256"] = digest
         self.evaluation.update(protocol_sha256=digest, truncated_count=dict.fromkeys(self.ids, 0),
             token_usage=dict(requests=240, reported=240, input_tokens=42000,
                              output_tokens=500000, max_input_tokens=900))
-        with patch.dict(b.effort.V12_DIGESTS, low=digest), patch.object(
-                b.effort, "V12_HARNESS_SHA256", hashlib.sha256(self.grader).hexdigest()):
+        with patch.dict(pins, low=digest), patch.object(
+                b.effort, harness_field, hashlib.sha256(self.grader).hexdigest()):
             with self.assertRaisesRegex(ValueError, "requires solve_time"):
                 b.eval_log(json.dumps(self.evaluation).encode())
             self.evaluation["solve_time"] = solve_times()
+            for field in ("truncated_count", "token_usage", "reasoning_usage", "protocol_sha256"):
+                with self.subTest(field=field), patch.dict(self.evaluation, {field: None}), self.assertRaises(ValueError):
+                    b.eval_log(json.dumps(self.evaluation).encode())
             source = self.variant["quality"]["source"]
             raw = json.dumps(self.evaluation).encode()
             source["sha256"] = hashlib.sha256(raw).hexdigest()
@@ -868,11 +892,16 @@ class EffortVariants(unittest.TestCase):
             result = self.load()["variants"]["muse2-low"]
             self.assertEqual(result["solveTime"]["score"], 50)
             self.assertEqual(result["truncatedCount"], dict.fromkeys(self.ids, 0))
-            self.assertEqual(result["qualityV1"]["version"], "1.2")
+            self.assertEqual(result["qualityV1"]["version"], release)
             refs = {r["label"]: r["url"] for r in result["references"]}
-            self.assertIn(b.effort.V12_REVISION, refs["FIRE grader"])
-            self.assertTrue(refs["Quality protocol"].endswith("quality_v1_2_protocol_low.json"))
-            self.files[b.effort.path("low", "1.2")] += b" "
+            self.assertIn(revision, refs["FIRE grader"])
+            self.assertTrue(refs["Quality protocol"].endswith(path))
+            with patch.dict(self.variant["quality"]), self.assertRaisesRegex(ValueError, "requires solve_time"):
+                del self.variant["quality"]["solve_time"]
+                b.compile_catalog(self.report, self.catalog, self.build)
+            with patch.object(b.effort, harness_field, "0"*64), self.assertRaisesRegex(ValueError, "grader"):
+                self.load()
+            self.files[path] += b" "
             with self.assertRaisesRegex(ValueError, "checksum"):
                 self.load()
 

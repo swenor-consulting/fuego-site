@@ -41,22 +41,50 @@ V12_DIGESTS = {
     "enabled": "e3f9e2309dee5d026affff5598c6b7c0e34280b8700a183885b766ee62f89b0d",
 }
 
+# These files retain the previous internal labels. Identify them by their published hashes.
+V13_REVISION = "0ef163d5666370cacfc084015da2009d90b1023f"
+V13_HARNESS_SHA256 = "1383d581445354935d229242f9fb8ae56235ebe1757507ce63428f007db44e2b"
+V13_DIGESTS = {
+    "none": "1d027bde2c3b16bf9587b2df9c4b8cc7c37d36cc0376d86940c8cd7d529f7846",
+    "low": "94d12a8372d71de6ab9604ea347ead22f62ca0e6a56c349ca5d4374dd7c8e982",
+    "medium": "8fcaeb9b09e0218b05d915167fa2e82a685105c231e81b5fdb4d160eb311718c",
+    "high": "c530ae2b15cd5326c97b911b2331a858a7bdee832c07369533f72a9ba8d37b52",
+    "xhigh": "4f1849742b7fe4eb54671d463c5f6f7b89e50ec7142b3315c933a97cfad6d154",
+    "max": "b41276edccdfbc671383bf74a8a673b58f6d70ec5ae45f924de465a321924ff4",
+    "adaptive": "dfa99f4ff82bf07a7fa0f9298e8247eeae85ef5194b64f856e71d363c594df91",
+    "enabled": "e1be9795554cb440df07e0db5c687071c49aee672ade7341c926028bcca25148",
+}
+
+V14_REVISION = "a6e43607c8bb88984b58a025defd590bc32f32e8"
+V14_HARNESS_SHA256 = "30276a0beb001e194ce1a8c27636e3edd2c7edf40938cfd1d772d271d43185be"
+V14_DIGESTS = {
+    "none": "1a31e5954d7c881b5e199c60938b4b38da2927032b797757e8341ab61d5dc3d8",
+    "low": "e2f3d502e6a8004b819f823daa64cedefed3553203658764daa720a7decb8c65",
+    "medium": "4feb5064bbbfdb02756803db67a5c2652f4021954694bfc569632bc161532af1",
+    "high": "da0a7cf968f16dd95be795940f4f2cc955cd269a27c33ab9a9050886c9e6d368",
+    "xhigh": "0bc0168e72048fa882b603e94379abcafbba82558978bdb6f4a3bb9a84de67a0",
+    "max": "aa3d005f34f0e62a4fb632365b181dbaba9d5464e7b31cf408c0387b42ea281b",
+    "adaptive": "155c9623c51a09b07240414e2a45f04857aabf44c433e6ab9fd948d5583cf8d9",
+    "enabled": "5d94309d3da1f9a74c6c37e49b067556f0c3850ce7e66b50de74a546dfcdac4a",
+}
+
+PINS = {"1": DIGESTS, "1.1": V11_DIGESTS, "1.2": V12_DIGESTS, "1.3": V13_DIGESTS, "1.4": V14_DIGESTS}
+TIMED = {"1.2", "1.3", "1.4"}
+WITH_TELEMETRY = TIMED | {"1.1"}
+
 
 def version(level, digest):
-    if level in DIGESTS and digest == DIGESTS[level]:
-        return "1"
-    if level in V11_DIGESTS and digest == V11_DIGESTS[level]:
-        return "1.1"
-    if level in V12_DIGESTS and digest == V12_DIGESTS[level]:
-        return "1.2"
+    for release, pins in PINS.items():
+        if level in pins and pins[level] == digest:
+            return release
     return None
 
 
 def path(level, release="1"):
-    if level not in DIGESTS:
-        raise ValueError("Unknown reasoning effort")
+    if release not in PINS or level not in PINS[release]:
+        raise ValueError("Unknown protocol or reasoning effort")
     suffix = "" if level == "none" else "_" + level
-    prefix = {"1": "quality_v1", "1.1": "quality_v1_1", "1.2": "quality_v1_2"}[release]
+    prefix = "quality_v" + release.replace(".", "_")
     return f"bench/results/{prefix}_protocol{suffix}.json"
 
 
@@ -73,10 +101,15 @@ def manifest(read, revision, level, digest):
     if release == "1.1" and (protocol.get("version") != release or
                              protocol.get("harness_sha256") != V11_HARNESS_SHA256):
         raise ValueError("Unexpected FIRE v1.1 grader or version")
-    if release == "1.2" and (protocol.get("version") != "1.1" or
-                             protocol.get("protocol") != "quality_v1_2" or
-                             protocol.get("harness_sha256") != V12_HARNESS_SHA256):
-        raise ValueError("Unexpected timed FIRE grader or version")
+    if release in TIMED:
+        label, harness = {
+            "1.2": ("quality_v1_2", V12_HARNESS_SHA256),
+            "1.3": ("quality_v1_2", V13_HARNESS_SHA256),
+            "1.4": ("quality_v1_4", V14_HARNESS_SHA256),
+        }[release]
+        if (protocol.get("version") != "1.1" or protocol.get("protocol") != label or
+                protocol.get("harness_sha256") != harness):
+            raise ValueError("Unexpected timed FIRE grader or version")
     return protocol
 
 

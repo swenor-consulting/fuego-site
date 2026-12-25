@@ -340,11 +340,12 @@ def eval_log(raw, revision=None):
         validate_index(data["index_v1"])
         result["index_v1"] = data["index_v1"]
         digest = data["index_v1"]["protocol_sha256"]
-        if digest in effort.V11_DIGESTS.values() or digest in effort.V12_DIGESTS.values():
+        if any(digest in effort.PINS[v].values() for v in effort.WITH_TELEMETRY):
             level = data.get("reasoning_effort")
-            require(effort.version(level, digest) in ("1.1", "1.2") and data.get("protocol_sha256") == digest,
+            release = effort.version(level, digest)
+            require(release in effort.WITH_TELEMETRY and data.get("protocol_sha256") == digest,
                     "Mismatched FIRE effort or protocol")
-            if digest in effort.V12_DIGESTS.values():
+            if release in effort.TIMED:
                 require("solve_time" in result, "Timed FIRE protocol requires solve_time")
             check_fire_telemetry(data, level)
             for field in ("reasoning_effort", "reasoning_usage", "token_usage", "truncated_count"):
@@ -502,7 +503,7 @@ def validate(report):
                     solve_summary(run["solve_time"])
                     fields.remove("solve_time")
                 if fields & {"token_usage", "truncated_count"}:
-                    require(effort.version(level, run.get("index_v1", {}).get("protocol_sha256")) in ("1.1", "1.2"),
+                    require(effort.version(level, run.get("index_v1", {}).get("protocol_sha256")) in effort.WITH_TELEMETRY,
                             "Unexpected FIRE telemetry")
                     check_fire_telemetry(run, level)
                     fields -= {"token_usage", "truncated_count"}
@@ -594,9 +595,9 @@ def check_ready(key, speed, quality, model, level="none"):
     index = quality.get("index_v1", {})
     release = effort.version(level, index.get("protocol_sha256"))
     check(release, "missing or unreviewed FIRE v1 protocol")
-    if release == "1.2":
+    if release in effort.TIMED:
         check("solve_time" in quality, "timed FIRE protocol requires solve_time")
-    if release in ("1.1", "1.2"):
+    if release in effort.WITH_TELEMETRY:
         check_fire_telemetry(quality, level)
     check(index.get("quantization") == model["quantization"], "recipe and evaluated precision differ")
     for name, total in {**PROTOCOL_TOTALS, "gsm8k": 40, "humaneval": 20}.items():
@@ -972,7 +973,8 @@ def test_summary(quality):
 
 def grader_revision(level, digest):
     return {"1": GRADER_REVISION, "1.1": effort.V11_REVISION,
-            "1.2": effort.V12_REVISION}[effort.version(level, digest)]
+            "1.2": effort.V12_REVISION, "1.3": effort.V13_REVISION,
+            "1.4": effort.V14_REVISION}[effort.version(level, digest)]
 
 
 def quality_index(quality, speed, level="none"):
@@ -1203,7 +1205,7 @@ def candidate(key, revision, speed_raw, eval_raw):
     require(json.loads(speed_raw).get("protocol_sha256", digest) == digest, "Wrong speed protocol")
     for section, name, (actual, record) in (
             ("speed", "speed", speed_json(speed_raw, revision, ready=True,
-                                          telemetry=effort.version("none", digest) in ("1.1", "1.2"))),
+                                          telemetry=effort.version("none", digest) in effort.WITH_TELEMETRY)),
             ("quality", "eval", eval_log(eval_raw, revision))):
         require(actual == key, f"{key}: {name}.json belongs to {actual}")
         record["source"]["artifact"] = f"bench/results/runs/{key}/{name}.json"

@@ -789,7 +789,7 @@ function speedChart(data, choose, compare, changeInput, select) {
   get('#solve-method').hidden = !allRows.some(row => row.run.solveTime);
   get('#pick-metric').textContent = solveReady ? 'Solve Speed Score' : 'Token Speed Score at 8K';
   get('#fire-short').hidden = !profiles.some(row => fireVersion(row.run) === '1');
-  get('#fire-update').hidden = !profiles.some(row => fireVersion(row.run) === '1.1');
+  get('#fire-update').hidden = !profiles.some(row => fireVersion(row.run) !== '1');
   get('#fire-cloud').hidden = !cloudRows.length;
   const sizes = get('#input-sizes'), views = get('#chart-view');
   const chips = get('#efforts'), focus = get('#level-focus');

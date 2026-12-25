@@ -2,7 +2,7 @@
 
 // The timing-only revision uses the same reply limits and grading as its predecessor.
 const fireVersion = run => run.qualityV1?.version === '1.2' ? '1.1' : run.qualityV1?.version ?? '1';
-const fireDifference = 'These tests used different reply limits and grading rules.';
+const fireDifference = 'These tests used different grading rules. Reply limits may also differ.';
 
 // Compare only measurements at the selected input size, keeping each setup's own effort.
 function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve = false) {

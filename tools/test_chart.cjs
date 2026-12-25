@@ -177,7 +177,7 @@ async function test() {
     await check('view','team');
     assert.equal(await at('.tone-cloud.plot-mark').count(),0);
     const mixedTeam = size => new Set(local.filter(([,run]) => run.teamV2?.[size])
-      .map(([,run]) => (run.qualityV1.version || '1') === '1')).size > 1;
+      .map(([,run]) => run.qualityV1.version === '1.2' ? '1.1' : run.qualityV1.version || '1')).size > 1;
     assert.equal(await at('#quality-limits').isVisible(),mixedTeam(await at('[name=length]:checked').inputValue()));
     for (const size of [1024,8192]) {
       await check('length',size);
@@ -250,7 +250,7 @@ async function test() {
     await click('[data-pick="deep4-switch"]');
     assert.match(await at('#recommend-title').innerText(),/DeepSeek/);
     assert.match(await at('#recommendation pre').innerText(),/deepseek/);
-    assert.match(await at('#quality-limits').innerText(), /different reply limits and grading rules/);
+    assert.match(await at('#quality-limits').innerText(), /different grading rules/);
     await click('[data-recommend-proof=quality]');
     const quality = await at('.proof-quality').innerText();
     assert.equal(await at('.proof-quality h4').innerText(),'FIRE Score');
@@ -328,8 +328,8 @@ async function test() {
     await at('#install').waitFor();
     await checkHigh();
     assert.match(await at('#install').innerText(),/"reasoning_effort":"high"/);
-    for (const run of Object.values(data.benchmarks)) {
-      run.qualityV1.version = '1.1';
+    for (const run of [...Object.values(data.benchmarks), ...Object.values(data.variants)]) {
+      run.qualityV1.version = '1.4';
       run.truncatedCount = {gpqa:0,mmlu_pro:0,livecodebench:0,ifeval:0};
     }
     await load();
