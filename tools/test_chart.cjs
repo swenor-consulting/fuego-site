@@ -61,6 +61,11 @@ async function test() {
         return issues;
       });
       assert.deepEqual(problems,[],String(width));
+      for (const model of defaults.filter(m => m.maker === 'OpenAI')) {
+        const label = at(mark('cloud-' + model.slug) + ' .mark-label');
+        assert.ok(await label.isVisible(), model.title + ' hidden at ' + width);
+        assert.equal(await label.innerText(), model.title);
+      }
     }
     await load();
     assert.equal(await at('select').count(),0);

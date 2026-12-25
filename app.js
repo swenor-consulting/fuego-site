@@ -638,7 +638,7 @@ function scatter(rows, matchesSetup, team, comparing) {
     const label = escapeHTML([model.title, setup, detail, ...info].join(' · '));
     const sameTier = rows.some(other => other.tier === row.tier && other.profile !== row.profile);
     const name = comparing ? effortLabels[row.effort] : row.cloud ?
-      model.title.replace(/^Claude |^GPT [0-9.]+ /, '') :
+      model.title.replace(/^Claude /, '') :
       (model.short || model.title) + ' · ' + (sameTier ? row.hardware : countLabel(row.tier.count));
     return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 50 ? 'to-left' : ''} ${y > 50 ? 'below' : ''}"
       data-result="${key}" data-x="${x}" data-y="${100-y}" aria-label="${label}. ${row.cloud ? 'Compare results' : 'Select this setup'}"
