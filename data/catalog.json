@@ -1389,16 +1389,16 @@
     },
     "deep": {
       "name": "DeepSeek-V4.1-Flash-1214",
-      "engine": "MXFP4/FP8 + DSpark",
-      "paths": "DeepSeek MXFP4/FP8 weights with DSpark layers and tokenizer.json in the same directory",
-      "args": "--model-dir /models/deepseek-v4.1-flash-1214 --max-seq 16384",
+      "engine": "FP8+MXFP4 + DSpark",
+      "paths": "DeepSeek FP8+MXFP4 weights with DSpark layers and tokenizer.json in the same directory",
+      "args": "--model-dir /models/deepseek-v4.1-flash-1214 --max-seq 36864",
       "title": "DeepSeek V4.1 Flash",
       "short": "DeepSeek",
       "family": "DeepSeek V4",
       "type": "language",
       "maker": "DeepSeek",
       "work": "Tuning response speed",
-      "quantization": "MXFP4/FP8"
+      "quantization": "FP8+MXFP4"
     }
   },
   "tiers": [

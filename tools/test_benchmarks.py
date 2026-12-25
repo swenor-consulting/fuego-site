@@ -148,7 +148,24 @@ class OfficialResults(unittest.TestCase):
                 if "followup" in turns:
                     turns["followup"][0]["cached"] = 0
                     with self.assertRaises(ValueError):
-                        b.check_sweep(sweep)
+                        b.check_sweep(sweep, self.report["speed"][key]["model"])
+
+    def test_deepseek_prompt_snapshot_and_followup(self):
+        fresh = dict(tokens=8175, cached=0, output=256, ttft_ms=1490, decode_tps=90, total_ms=4323)
+        followup = dict(fresh, tokens=8470, cached=8174)
+        sweep = dict(revision="a"*40, sizes={"8192": dict(fresh=[fresh]*3, followup=[followup]*3)})
+        b.check_sweep(sweep, "deep")
+        with self.assertRaises(ValueError):
+            b.check_sweep(sweep, "muse")
+        for change in (dict(cached=8175), dict(cached=8172), dict(cached=8176),
+                       dict(cached=8431), dict(tokens=8431), dict(tokens=8560)):
+            with self.subTest(change=change), patch.dict(followup, change), self.assertRaises(ValueError):
+                b.check_sweep(sweep, "deep")
+        fresh["tokens"] = 8176
+        b.check_sweep(sweep, "deep")
+        fresh["cached"] = 68
+        with self.assertRaises(ValueError):
+            b.check_sweep(sweep, "deep")
 
     def test_ready_needs_all_evidence(self):
         for field in ("quality", "speed", "references", "parity"):

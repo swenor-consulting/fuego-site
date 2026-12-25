@@ -98,7 +98,7 @@ SHARED_REFERENCE_TPS = 100
 SPEED_WEIGHTS = {"soloWait": 15, "loadedWait": 10, "writing": 30, "output": 35, "capacity": 10}
 
 
-def check_sweep(sweep):
+def check_sweep(sweep, model):
     groups = sweep["sizes"]
     require(set(sweep) == {"revision", "sizes"} and re.fullmatch("[0-9a-f]{40}", sweep["revision"]),
             "Invalid context test revision")
@@ -116,11 +116,19 @@ def check_sweep(sweep):
                 positive(trial["decode_tps"])
                 if turn == "fresh":
                     # The fixed Muse system header may survive a reset between new chats.
-                    require(abs(tokens - int(size)) <= 32 and cached in (0, 68), "Invalid new chat")
+                    require(abs(tokens - int(size)) <= 32 and (cached == 0 or model == "muse" and cached == 68),
+                            "Invalid new chat")
                 else:
                     previous = turns["fresh"][i]
-                    require(abs(cached - previous["tokens"] - previous["output"]) <= 4
-                            and tokens - cached <= 128, "Inconsistent follow-up")
+                    if model == "deep":
+                        # DSpark restores the prompt-end snapshot on an even token boundary.
+                        # The follow-up still contains the prior reply and a new question.
+                        added = tokens - previous["tokens"] - previous["output"]
+                        require(cached % 2 == 0 and 0 <= previous["tokens"] - cached <= 2
+                                and 0 < added <= 128, "Inconsistent DeepSeek follow-up")
+                    else:
+                        require(abs(cached - previous["tokens"] - previous["output"]) <= 4
+                                and tokens - cached <= 128, "Inconsistent follow-up")
 
 
 def context_sweep(data, key, level="none", *, telemetry=False):
@@ -150,7 +158,7 @@ def context_sweep(data, key, level="none", *, telemetry=False):
                                    "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
                                    "decode_tps": t["decode_tps"], "total_ms": t["total_ms"]} for t in trials]
     sweep = {"revision": raw["engine_revision"], "sizes": groups}
-    check_sweep(sweep)
+    check_sweep(sweep, RUNS[key][0])
     return sweep
 
 
@@ -429,7 +437,7 @@ def validate(report):
                 validate_evidence(run["source"], {"sse"})
                 if "context_sweep" in fields:
                     fields.remove("context_sweep")
-                    check_sweep(run["context_sweep"])
+                    check_sweep(run["context_sweep"], run["model"])
                 if "rust_request" in fields:
                     fields.remove("rust_request")
                     request = run["rust_request"]
