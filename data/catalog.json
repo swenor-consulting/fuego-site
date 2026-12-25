@@ -1572,7 +1572,7 @@
     }
   },
   "cloud": {
-    "revision": "64123b28aff68d5433f2d03a8044edbd57b5bc09",
+    "revision": "eca4fec6167a837bdc7f949cbc933ee175655b1b",
     "models": [
       {
         "slug": "claude-haiku-5-5-none",
@@ -1665,11 +1665,11 @@
         "references": [
           {
             "label": "Quality run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/64123b28aff68d5433f2d03a8044edbd57b5bc09/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/eca4fec6167a837bdc7f949cbc933ee175655b1b/bench/results/runs/cloud/claude-haiku-5-5-none/eval.json"
           },
           {
             "label": "Speed run",
-            "url": "https://github.com/swenor-consulting/fuego/blob/64123b28aff68d5433f2d03a8044edbd57b5bc09/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
+            "url": "https://github.com/swenor-consulting/fuego/blob/eca4fec6167a837bdc7f949cbc933ee175655b1b/bench/results/runs/cloud/claude-haiku-5-5-none/speed.json"
           },
           {
             "label": "FIRE protocol",
