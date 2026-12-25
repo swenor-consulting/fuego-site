@@ -173,12 +173,13 @@ class OfficialResults(unittest.TestCase):
             run = self.catalog["benchmarks"][key]
             self.assertEqual(run["shared"], src["measurements"])
             for size, shared in run["shared"].items():
-                limit = 2 * run["inputSizes"][size]["fresh"]["firstTokenMs"]
-                self.assertEqual(shared["productiveV1"], b.productive_v1(shared["points"], limit, shared["stop"]))
+                budget = {"1024": 2000, "8192": 5000, "32768": 15000}[size]
+                self.assertEqual(shared["productiveV1"], b.productive_v1(shared["points"], budget, shared["stop"]))
                 for point in shared["points"]:
                     self.assertEqual(point["requests"], point["users"] * 3)
-                    self.assertEqual(point["qualified"], point["onTime"] / point["requests"] >= .9
-                                     and point["meanDecode"] > 10)
+                    self.assertTrue(0 < point["meanWeight"] <= 1)
+                    self.assertEqual(point["effectiveAgents"], point["users"] * point["meanWeight"])
+                    self.assertEqual(point["usableTotal"], point["total"] * point["meanWeight"])
             broken = deepcopy(self.report)
             del broken["speed"][key]["source"]["revision"]
             with self.assertRaisesRegex(ValueError, "invalid shared-use evidence"):
@@ -370,7 +371,8 @@ class SharedUse(unittest.TestCase):
         self.assertEqual(result["bestUsers"], 24)
         self.assertEqual(best, dict(users=24, total=24*256/5, typicalMs=2661.5, slowestMs=2673,
                                     meanFirstMs=111.5, typicalFirstMs=111.5, slowestFirstMs=123,
-                                    meanDecode=100, onTime=72, requests=72, qualified=True))
+                                    meanDecode=100, requests=72, meanWeight=1.0,
+                                    effectiveAgents=24, usableTotal=24*256/5))
         score = result["productiveV1"]
         self.assertEqual(score["agents"], 32)
         self.assertEqual(score["capacityScore"], 90)
@@ -381,53 +383,74 @@ class SharedUse(unittest.TestCase):
         self.assertNotIn("prompt_id", str(result))
 
     def test_capacity_curve(self):
-        for agents, points in [(1, 0), (2, 20), (4, 40), (8, 60), (16, 80), (32, 90),
+        for agents, points in [(0, 0), (.8, 0), (1, 0), (2, 20), (4, 40), (8, 60), (16, 80), (32, 90),
                                (64, 95), (128, 97.5), (256, 98.75)]:
             self.assertEqual(b.capacity_score(agents), points)
         self.assertAlmostEqual(b.capacity_score(3), 31.6992500144)
         self.assertAlmostEqual(b.capacity_score(24), 86.6666666667)
-        for n in (0, -1, True, 1.5):
+        self.assertAlmostEqual(b.capacity_score(1.5), 11.6992500144)
+        self.assertAlmostEqual(b.capacity_score(16.5), 100 - 320 / 16.5)
+        for n in (-1, True, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
                 b.capacity_score(n)
 
-    def test_responsiveness_boundaries(self):
-        waits = [200] * 27 + [201] * 3
-        rates = [9] * 15 + [11] * 15
-        self.assertFalse(b.responsiveness(waits, rates, 200)["qualified"])
-        rates[0] += .01
-        self.assertTrue(b.responsiveness(waits, rates, 200)["qualified"])
-        waits[0] += .01
-        self.assertFalse(b.responsiveness(waits, rates, 200)["qualified"])
+    def test_smooth_request_credit(self):
+        self.assertEqual(b.WAIT_BUDGET_MS, {"1024": 2000, "8192": 5000, "32768": 15000})
+        for budget in b.WAIT_BUDGET_MS.values():
+            self.assertEqual(b.responsiveness([budget], [10], budget), 1)
+            self.assertEqual(b.responsiveness([budget / 2], [100], budget), 1)
+            self.assertAlmostEqual(b.responsiveness([budget + 70], [10], budget), budget / (budget + 70))
+            self.assertEqual(b.responsiveness([budget * 2], [5], budget), .25)
+            self.assertEqual(b.responsiveness([budget, budget * 2], [5, 10], budget), .5)
+            self.assertEqual(b.responsiveness([budget, budget * 2], [10, 5], budget), .625)
+        with self.assertRaises(ValueError):
+            b.responsiveness([1000], [], 5000)
 
-    def test_exclude_slow_groups_without_losing_raw_peak(self):
-        # A single outlier must not inflate the median solo baseline.
-        for trial, wait in zip(self.speed["context_sweep"]["sizes"]["8192"]["fresh"], (51, 55, 2500)):
-            trial["ttft_ms"] = wait
+    def test_solo_speed_does_not_change_shared_credit(self):
+        original = self.measure()
+        for trial in self.speed["context_sweep"]["sizes"]["8192"]["fresh"]:
+            trial["ttft_ms"] = 1
+        result = self.measure()
+        self.assertEqual(result["productiveV1"]["waitBudgetMs"], 5000)
+        self.assertEqual(result["points"][1:], original["points"][1:])
+        self.assertEqual(result["productiveV1"], original["productiveV1"])
+
+    def test_solo_requests_get_individual_credit(self):
+        anchor = self.speed["context_sweep"]["sizes"]["8192"]["fresh"]
+        for trial, wait, rate in zip(anchor, (5000, 10000, 10000), (10, 10, 5)):
+            trial.update(ttft_ms=wait, decode_tps=rate, total_ms=wait + 255000 / rate)
+        solo = self.measure()["points"][0]
+        self.assertAlmostEqual(solo["meanWeight"], (1 + .5 + .25) / 3)
+        self.assertEqual(solo["effectiveAgents"], solo["meanWeight"])
+
+    def test_adjusted_peak_and_capacity_are_independent(self):
+        # Preserve the peak at 24, but make the two largest groups slower to start.
+        for level, record in self.levels.items():
+            for repeat in record.get("repeats", []) + record.get("recheck_initial_repeats", []):
+                repeat["wall_ms"] *= 2
+                if level in ("24", "32"):
+                    wait = 8000 if level == "24" else 7500
+                    for req in repeat["requests"]:
+                        req.update(ttft_ms=wait, total_ms=wait + 1275, decode_tps=200)
         result = self.measure()
         score = result["productiveV1"]
-        self.assertEqual(score["waitLimitMs"], 110)
         self.assertEqual(result["bestUsers"], 24)
-        self.assertEqual(score["bestUsers"], 12)
-        self.assertEqual(score["agents"], 12)
-        self.assertEqual(score["meanFirstMs"], 105.5)
-        self.assertEqual(score["total"], 12 * 256 / 5)
-        self.assertEqual(result["points"][-1]["onTime"], 33)
-        self.assertEqual(result["points"][-1]["requests"], 96)
+        self.assertEqual(score["bestUsers"], 20)
+        self.assertEqual(score["meanFirstMs"], 109.5)
+        self.assertEqual(score["total"], 20 * 256 / 10)
+        self.assertEqual(result["points"][-2]["effectiveAgents"], 15)
+        self.assertEqual(score["capacityUsers"], 32)
+        self.assertAlmostEqual(score["agents"], 32 * 2 / 3)
 
-    def test_no_qualifying_level_is_not_a_zero_score(self):
-        for trial in self.speed["context_sweep"]["sizes"]["8192"]["fresh"]:
-            trial.update(ttft_ms=30, decode_tps=10)
-        result = self.measure()
-        self.assertTrue(result["points"])
-        for name in ("bestUsers", "total", "agents", "capacityScore", "meanFirstMs"):
-            self.assertIsNone(result["productiveV1"][name])
-
-    def test_only_solo_qualifies(self):
-        for trial in self.speed["context_sweep"]["sizes"]["8192"]["fresh"]:
-            trial.update(ttft_ms=30, decode_tps=20)
-        result = self.measure()["productiveV1"]
-        self.assertEqual(result["agents"], 1)
-        self.assertEqual(result["capacityScore"], 0)
+    def test_fractional_capacity_and_usable_tie(self):
+        points = [dict(users=4, usableTotal=40, meanFirstMs=5000, effectiveAgents=3.25),
+                  dict(users=2, usableTotal=40, meanFirstMs=3000, effectiveAgents=2)]
+        result = b.productive_v1(points, 5000, "decline")
+        self.assertEqual(result["bestUsers"], 2)
+        self.assertEqual(result["meanFirstMs"], 3000)
+        self.assertEqual(result["capacityUsers"], 4)
+        self.assertEqual(result["agents"], 3.25)
+        self.assertEqual(result["capacityScore"], b.capacity_score(3.25))
 
     def test_no_estimate_for_rejected_level(self):
         self.levels["32"] = {"status": "capacity_exceeded", "reason": "server_capacity", "confirmed": True}

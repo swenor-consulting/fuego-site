@@ -27,7 +27,7 @@
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
   <link rel="stylesheet" href="styles.css?v=21">
-  <script src="app.js?v=23" defer></script>
+  <script src="app.js?v=24" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -224,8 +224,10 @@
           <div class="quality-method">
             <h3>How many agents can work at once?</h3>
             <p>We test 1, 2, 4 and 8 agents whenever capacity and safety limits allow. A slowdown at 2 or 4 can hide a gain at 8. From 8 onward, we keep doubling until a second test confirms that total output has stopped improving.</p>
-            <p>For each prompt size, we first measure the usual wait for one agent. A group passes if at least 90% of replies start within twice that wait and writing averages over 10 tokens per second per agent.</p>
-            <p>We show the fastest total that meets both targets. The largest group that passes earns a separate capacity score. Each doubling earns 20 points up to 16 agents. After that, each doubling earns half the remaining points. That gives 16 agents 80 points, 32 agents 90 and 64 agents 95.</p>
+            <p>A reply earns full credit if it starts within 2 seconds for a 1K prompt, 5 seconds for 8K or 15 seconds for 32K, and writes at least 10 tokens per second. The wait includes time in line.</p>
+            <p>Each reply earns partial credit as it slows down. Taking twice the target time to start earns half the wait credit. Writing at half the target speed earns half the writing credit. We multiply the two, so a reply that does both earns 25%.</p>
+            <p>We multiply the average credit by the measured total to get adjusted output, and by the group size to get effective agents. For example, four agents averaging 75% credit count as three effective agents. The fastest adjusted output and the highest effective count can come from different groups.</p>
+            <p>Capacity starts at zero points for one effective agent or less. Each doubling earns 20 points up to 16 effective agents. Each doubling after that earns half the remaining points. A safety stop leaves the capacity score open.</p>
             <p>Select a reply time to see the measured groups when a shared test is available. The chart shows the time for one reply. Agent capacity has no effect on FIRE.</p>
           </div>
           <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>

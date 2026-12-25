@@ -86,7 +86,9 @@ def legacy_profile(key):
     return {**profile(key), "topology": "unspecified"} if key == "muse2" else profile(key)
 
 
-CONTEXT_SIZES = {"1024", "8192", "32768"}
+WAIT_BUDGET_MS = {"1024": 2000, "8192": 5000, "32768": 15000}
+WRITING_TARGET = 10.0
+CONTEXT_SIZES = frozenset(WAIT_BUDGET_MS)
 MIN_DECLINE_AGENTS = 8
 
 
@@ -485,31 +487,31 @@ def check_eval_identity(key, data):
             for k in ("parity_matched", "parity_total")), f"{key}: need all 5 parity prompts matched")
 
 
-def capacity_score(users):
-    """Credit every productive agent, with half the remaining credit per doubling past 16."""
-    count(users)
-    return 20 * math.log2(users) if users <= 16 else 100 - 320 / users
+def capacity_score(agents):
+    """Diminishing credit for fractional effective capacity."""
+    require(type(agents) in (int, float) and math.isfinite(agents) and agents >= 0, "Invalid effective capacity")
+    if agents <= 1:
+        return 0.0
+    return 20 * math.log2(agents) if agents <= 16 else 100 - 320 / agents
 
 
-def responsiveness(waits, writing, limit_ms):
-    """Pool all requests from the three scored repeats, including time spent queued."""
+def responsiveness(waits, writing, budget_ms):
+    """Pair each request's wait and writing rate before averaging over the three rounds."""
     require(len(waits) == len(writing) > 0, "Missing request measurements")
-    on_time = sum(wait <= limit_ms for wait in waits)
-    mean = fmean(writing)
-    return {"meanDecode": mean, "onTime": on_time, "requests": len(waits),
-            "qualified": mean > 10 and 10 * on_time >= 9 * len(waits)}
+    weights = (min(1.0, max(0.0, rate / WRITING_TARGET)) * min(1.0, budget_ms / max(wait, 1e-6))
+               for wait, rate in zip(waits, writing))
+    return fmean(weights)
 
 
-def productive_v1(points, limit_ms, stop):
-    """Separate peak usable throughput from the largest responsive group."""
-    eligible = [p for p in points if p["qualified"]]
-    peak = max(eligible, key=lambda p: (p["total"], -p["users"]), default=None)
-    agents = max((p["users"] for p in eligible), default=None)
-    return {"waitLimitMs": limit_ms, "bestUsers": peak["users"] if peak else None,
-            "total": peak["total"] if peak else None,
-            "meanFirstMs": peak["meanFirstMs"] if peak else None,
-            "agents": agents,
-            "capacityScore": capacity_score(agents) if agents and stop != "safety_limit" else None}
+def productive_v1(points, budget_ms, stop):
+    """The best adjusted output and highest effective capacity can occur at different loads."""
+    peak = max(points, key=lambda p: (p["usableTotal"], -p["users"]))
+    capacity = max(points, key=lambda p: (p["effectiveAgents"], -p["users"]))
+    agents = capacity["effectiveAgents"]
+    return {"waitBudgetMs": budget_ms, "writingTarget": WRITING_TARGET,
+            "bestUsers": peak["users"], "total": peak["usableTotal"], "meanFirstMs": peak["meanFirstMs"],
+            "agents": agents, "capacityUsers": capacity["users"],
+            "capacityScore": None if stop == "safety_limit" else capacity_score(agents)}
 
 
 def shared_measurements(key, raw, speed):
@@ -554,7 +556,7 @@ def shared_measurements(key, raw, speed):
 
     for size, sweep in data["sizes"].items():
         anchor = speed["context_sweep"]["sizes"][size]["fresh"]
-        limit_ms = 2 * median(r["ttft_ms"] for r in anchor)
+        budget_ms = WAIT_BUDGET_MS[size]
         levels = sweep["levels"]
         check(all(re.fullmatch("[1-9][0-9]*", n) for n in levels) and {"1", "2"} <= set(levels),
               "need a single-user anchor and a tested second user")
@@ -588,10 +590,13 @@ def shared_measurements(key, raw, speed):
                           "missing recheck evidence")
                     first, _, _, _ = batches(size, users, record["recheck_initial_repeats"], seen)
                     initial[users] = median(first)
-            points.append({"users": users, "total": median(rates), "typicalMs": median(times),
+            total = median(rates)
+            weight = responsiveness(waits, writing, budget_ms)
+            points.append({"users": users, "total": total, "typicalMs": median(times),
                            "slowestMs": max(times), "meanFirstMs": fmean(waits),
                            "typicalFirstMs": median(waits), "slowestFirstMs": max(waits),
-                           **responsiveness(waits, writing, limit_ms)})
+                           "requests": len(waits), "meanDecode": fmean(writing), "meanWeight": weight,
+                           "effectiveAgents": users * weight, "usableTotal": total * weight})
         best = max(points, key=lambda p: p["total"])
         check(count(sweep["peak_concurrency"]) == best["users"], "reported peak differs from measured total")
         # Replay the doubling phase before considering intermediate measurements.
@@ -625,7 +630,7 @@ def shared_measurements(key, raw, speed):
             if hi - lo >= 2:
                 check(str((lo + hi) // 2) in levels, f"missing midpoint between {lo} and {hi}")
         results[size] = {"points": points, "bestUsers": best["users"], "stop": stop, "rejected": rejected,
-                         "slots": slots, "maxSeq": capacity, "productiveV1": productive_v1(points, limit_ms, stop)}
+                         "slots": slots, "maxSeq": capacity, "productiveV1": productive_v1(points, budget_ms, stop)}
     return results
 
 

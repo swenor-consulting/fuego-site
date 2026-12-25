@@ -12,7 +12,7 @@ The [chart](https://enfuego.dev/#speeds) opens with all released setups and high
 
 Short uses the original coding test. For 1K, 8K and 32K, the importer reads `context_sweep` from the same speed artifact. Each released Muse input length has three fresh trials and three follow-ups. The starting input must be within 32 tokens of the target. New chats may reuse the fixed 68-token Muse header. Follow-ups must reuse the preceding input and reply. The harness runs with a 36K server limit. Recipe limits are displayed independently. Show the median of each metric, including total request time only when all three replies reach 256 tokens. The chart defaults to 8K when verified times are available. Unmeasured setups stay out of the graph. The context limit is independent of the selected input length and FIRE Score.
 
-For shared tests, open a reply time to see which groups stayed responsive. The site keeps the raw results and highlights the highest total that passed both the writing and wait targets. [Productive concurrency v1](benchmarks/submission-v1.md#productive-concurrency-v1) defines the thresholds, capacity curve and Speed Score inputs. A missing sweep adds no score or chart estimates.
+For shared tests, open a reply time to compare measured and adjusted output. Each request gets proportional credit based on its wait for first text and writing speed. The wait targets are 2 seconds at 1K, 5 at 8K and 15 at 32K. The site highlights the best adjusted output and reports the highest effective agent count separately. [Productive concurrency v1](benchmarks/submission-v1.md#productive-concurrency-v1) defines the thresholds, capacity curve and Speed Score inputs. A missing sweep adds no score or chart estimates.
 
 ## Link previews
 

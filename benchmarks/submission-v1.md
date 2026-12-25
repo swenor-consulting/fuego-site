@@ -66,22 +66,22 @@ Each completed level has three batches. For each batch divide all output tokens 
 
 Use the [engine protocol](https://github.com/swenor-consulting/fuego/blob/main/bench/TESTING_PROTOCOL.md) for collection. The website derives these results from checked requests for each setup and input size independently. A future cloud submission needs the same per-request evidence to qualify. A subscription limit alone tells us nothing about responsiveness.
 
-1. Take the median wait for first text across the three fresh solo requests. Double it to get the time limit. Compare in milliseconds before display rounding.
-2. For each completed group of `n` agents, including one, pool the `3 * n` requests from the three final batches. Keep the initial pass of a recheck for audit only. Count queue time in each wait.
-3. Require an arithmetic mean of individual writing rates strictly above 10 tok/s after first text. Separately, at least 90% of requests must start within the time limit, including equality. Use `10 * on_time >= 9 * request_count`. The average writing rate differs from total output divided by group size, which includes waiting.
-4. Keep every measured group. Select the highest median total among passing groups, breaking ties toward fewer agents. Use that group's mean wait for first text. Select the largest passing group independently for the capacity score. These are observed results, with no interpolation of missing groups.
-5. For an observed qualifying count `n` up to 16, capacity earns `20 * log2(n)` points. Above 16 it earns `100 - 320 / n`. There is no hard cap on eligible agents. One qualifying agent earns zero. Missing evidence, no qualifying group or a safety stop earns no score.
+1. Set the wait budget to 2,000 ms for 1,024 input tokens, 5,000 ms for 8,192 or 15,000 ms for 32,768. Include queue time. A faster solo run leaves these targets unchanged.
+2. For each completed level, including solo, pool all requests in the three final repeats. Keep any initial recheck pass for audit only. For each request compute `writing = min(1, max(0, decode_tps / 10))` and `wait = min(1, budget_ms / max(ttft_ms, 0.000001))`. Its credit is `writing * wait`.
+3. Take the arithmetic mean of the individual credits. Multiply that mean by the number of concurrent agents to get the effective agent count and by the median total tok/s to get usable throughput. Round only for display.
+4. Use the highest usable throughput, breaking exact ties toward fewer agents. Take the arithmetic mean wait for first text at that same level. Independently select the highest effective agent count across all levels.
+5. For an effective count `n <= 1`, capacity earns zero. For `1 < n <= 16` it earns `20 * log2(n)`. Above 16 it earns `100 - 320 / n`. Use fractional counts directly. Missing evidence or a safety stop yields no capacity score.
 
-The importer preserves the raw peak in `bestUsers`. The separate `productiveV1` object records the qualifying peak, its mean wait, largest qualifying group, capacity score and wait threshold. The group rows retain pass status, mean writing speed and the number of on-time replies. A safety stop permits observations only.
+The importer preserves the raw peak in `bestUsers`. Each point records `meanWeight`, `usableTotal` and `effectiveAgents`. The separate `productiveV1` object records the wait budget, writing target, best adjusted output and its mean wait, highest effective capacity and its measured group size, and capacity score. A safety stop permits observations only.
 
 ### Speed Score inputs
 
 | Input | Weight | Measurement |
 | --- | ---: | --- |
 | Solo wait | 15% | Median first text time for one agent |
-| Wait under load | 10% | Mean first text time at the best qualifying total |
+| Wait under load | 10% | Mean first text time at the best adjusted total |
 | Solo writing | 30% | Median writing rate for one agent |
-| Usable output | 35% | Best qualifying median total, including queue time |
-| Agent capacity | 10% | Diminishing credit for the largest tested group that passed |
+| Usable output | 35% | Highest median total multiplied by its mean credit |
+| Agent capacity | 10% | Diminishing credit for the highest effective agent count |
 
 Keep these weights fixed across setups. Do not redistribute missing weights. Full Speed Score publication requires a complete sweep and fixed reference rates for the two throughput inputs. Until those rates are calibrated, the chart uses measured seconds for a 256-token reply. FIRE is independent of speed.
