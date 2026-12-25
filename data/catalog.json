@@ -1256,7 +1256,7 @@
       "api=http://{first}:8080",
       "curl -fsS \"$api/health\" && echo",
       "curl -fsS \"$api/v1/chat/completions\" -H 'Content-Type: application/json' \\",
-      "  -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Write a Rust function that reverses a string.\"}],\"temperature\":0,\"max_tokens\":128,\"stream\":false}' | \\",
+      "  -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Write a Rust function that reverses a string.\"}],\"temperature\":0,\"reasoning_effort\":\"{effort}\",\"max_tokens\":{checkTokens},\"stream\":false}' | \\",
       "  python3 -c 'import sys,json; r=json.load(sys.stdin); print(r[\"choices\"][0][\"message\"]); print(r[\"usage\"][\"completion_tokens\"], \"tokens,\", r[\"timings\"][\"tok_per_sec\"], \"tok/s\")'"
     ],
     "muse4": [

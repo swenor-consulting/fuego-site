@@ -2,6 +2,7 @@
 """Import Fuego output into a strict public record and compile the site catalog."""
 import argparse
 import hashlib
+import effort
 from datetime import datetime
 from urllib.parse import urlsplit
 import json
@@ -30,9 +31,9 @@ QUALITY_V1 = {"mmlu_pro": "Knowledge", "gpqa": "Reasoning",
               "livecodebench": "Coding", "ifeval": "Following instructions"}
 # The grading code is versioned independently of the engine binary being tested.
 GRADER_REVISION = "e7a40ad717fb554795c32cce61344e148b9d5bbe"
-PROTOCOL_SHA256 = "4348240469357cc5c931d14f881af06a4b3e6640c7cce7c7f09063c836c34ff0"
+PROTOCOL_SHA256 = effort.DIGESTS["none"]
 PROTOCOL_TOTALS = dict.fromkeys(QUALITY_V1, 60)
-PROTOCOL_PATH = "bench/results/quality_v1_protocol.json"
+PROTOCOL_PATH = effort.path("none")
 
 
 def require(condition, message):
@@ -122,12 +123,12 @@ def check_sweep(sweep):
                             and tokens - cached <= 128, "Inconsistent follow-up")
 
 
-def context_sweep(data, key):
+def context_sweep(data, key, level="none", *, telemetry=False):
     """Keep numerical observations and the exact engine revision from the speed artifact."""
     raw = data["context_sweep"]
     fields = {"setup", "topology", "engine_revision", "output_budget", "reasoning_effort"}
     require(raw["setup"] == key and raw["topology"] == RUNS[key][2]
-            and raw["output_budget"] == 256 and raw["reasoning_effort"] == "none", "Wrong sweep settings")
+            and raw["output_budget"] == 256 and raw["reasoning_effort"] == level, "Wrong sweep settings")
     if "sizes" in raw:
         require(set(raw) == fields | {"model", "sizes"} and raw["model"] == data["model"],
                 "Mismatched context test model or fields")
@@ -143,6 +144,8 @@ def context_sweep(data, key):
         groups[size] = {}
         for turn, trials in sizes[size].items():
             require(len({trial["prompt_id"] for trial in trials}) == len(trials), "Duplicate trial")
+            for trial in trials:
+                effort.trial(trial, level, required=telemetry)
             groups[size][turn] = [{"tokens": t["prompt_tokens"], "cached": t["cached_prefix_tokens"],
                                    "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
                                    "decode_tps": t["decode_tps"], "total_ms": t["total_ms"]} for t in trials]
@@ -161,9 +164,10 @@ def sweep_summary(groups):
     } for turn, records in turns.items()} for size, turns in groups.items()}
 
 
-def speed_json(raw, revision=None, *, ready=False):
+def speed_json(raw, revision=None, *, ready=False, effort_level="none", telemetry=False):
     """Only project vetted numerical fields. Never publish prompts, addresses or labels."""
     data = json.loads(raw)
+    effort.check_level(data, effort_level, required=telemetry)
     samples = data["workloads"]
     require(set(samples) == set(WORKLOADS), "Incomplete or unknown workload set")
     modes = {s["timings"]["mode"] for s in samples.values()}
@@ -179,9 +183,12 @@ def speed_json(raw, revision=None, *, ready=False):
         require(match, "Expected Fuego DSpark on four Sparks")
         key = "deep4-" + match[1]
         require(data.get("topology", match[1]) == match[1], "Mismatched DeepSeek connection")
+    require(data.get("setup", key) == key, "Mismatched speed setup")
     result = {**profile(key), "source": evidence(raw, "sse", revision),
               "decode": {}, "prefill": {}, "concurrency": {}}
     for workload, sample in samples.items():
+        effort.trial(sample, effort_level, required=telemetry)
+        effort.check_level(sample["timings"], effort_level, required=False)
         output = count(sample["completion_tokens"])
         result["decode"][workload] = positive(sample["decode_tps"])
         if ready:
@@ -191,7 +198,7 @@ def speed_json(raw, revision=None, *, ready=False):
             require(positive(sample["total_ms"]) > positive(sample["ttft_ms"]), label + " invalid duration")
             check_timing({**sample, "output": output}, sample["decode_tps"], label)
     if "context_sweep" in data:
-        result["context_sweep"] = context_sweep(data, key)
+        result["context_sweep"] = context_sweep(data, key, effort_level, telemetry=telemetry)
     rust = samples["code_rust"]
     if "ttft_ms" in rust and "prompt_tokens" in rust:
         result["rust_request"] = {"tokens": count(rust["prompt_tokens"]),
@@ -330,22 +337,53 @@ def validate_index(index):
             and re.fullmatch("[A-Za-z0-9._/+ -]{1,40}", index["quantization"]), "Invalid tested variant")
 
 
+def expanded(report):
+    """Index variants by slug while retaining their original record objects for verification."""
+    views = {name: dict(report.get(name, {})) for name in ("status", "quality", "speed", "concurrency_sweep")}
+    ids = {key: (key, "none") for key in RUNS}
+    seen = set(ids.values())
+    variants = report.get("variants", {})
+    require(isinstance(variants, dict), "Expected a variants object")
+    for slug, item in variants.items():
+        require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", slug) and slug not in RUNS and
+                not slug.startswith("cloud-"), "Invalid or reserved variant ID")
+        require(set(item) <= {"profile", "reasoning_effort", "status", "quality", "speed", "concurrency_sweep"},
+                "Unexpected variant data")
+        key, level, state = item["profile"], item["reasoning_effort"], item["status"]
+        require(key in RUNS and level in effort.DIGESTS and (key, level) not in seen,
+                "Invalid or duplicate profile and reasoning effort")
+        seen.add((key, level))
+        require(state in ("planned", "tuning", "ready"), "Unknown variant status")
+        if state != "ready":
+            continue
+        require("speed" in item and "quality" in item, "Ready variant needs its own speed and quality")
+        require(RUNS[key][0] != "muse" or level in ("low", "medium", "high"), "Unsupported Muse effort")
+        ids[slug] = (key, level)
+        for name in views:
+            if name in item:
+                views[name][slug] = item[name]
+    return {**report, **views}, ids
+
+
 def validate(report):
-    require(set(report) <= {"version", "speed", "quality", "status", "references", "concurrency_sweep"}
+    require(set(report) <= {"version", "speed", "quality", "status", "references", "concurrency_sweep", "variants"}
             and report["version"] == 1, "Unknown report version")
-    status = report.get("status", {})
+    for section in ("speed", "quality", "status", "concurrency_sweep"):
+        require(set(report.get(section, {})) <= set(RUNS), "Unknown profile")
+    report, ids = expanded(report)
+    status = report["status"]
     refs = report.get("references", {})
     require(set(refs) <= {"muse", "deep"}, "Unknown model reference")
     for ref in refs.values():
         validate_references(ref)
-    require(set(status) <= set(RUNS) and set(report["speed"]) <= set(RUNS), "Unknown profile")
     for key, src in report.get("concurrency_sweep", {}).items():
         require(key in report["speed"] and src["artifact"] == f"bench/results/runs/{key}/concurrency_sweep.json"
                 and src.get("revision") and src["revision"] == report["speed"][key]["source"].get("revision")
                 and "measured_at" in src,
                 f"{key}: invalid shared-use evidence")
         validate_evidence({"kind": "shared", **{k: v for k, v in src.items() if k != "measurements"}}, {"shared"})
-    for key, (model, _, _) in RUNS.items():
+    for key, (physical, level) in ids.items():
+        model = RUNS[physical][0]
         if key == "muse2-ring" and not any(key in report.get(field, {}) for field in ("speed", "quality", "status")):
             continue  # Compatible with registries published before the direct-link tests.
         state = status.get(key, "tuning")
@@ -357,15 +395,20 @@ def validate(report):
     for section in ("quality", "speed"):
         for key, run in report[section].items():
             legacy = section == "speed" and run["source"]["kind"] in ("engine-report", "cli")
-            base = legacy_profile(key) if legacy else profile(key)
+            physical, level = ids[key]
+            base = legacy_profile(physical) if legacy else profile(physical)
+            effort.check_level(run, level, required=False)
             if base["topology"] == "unspecified":
                 require(status.get(key) != "ready", "Ready results need an explicit connection")
             require(type(run["sparks"]) is int and all(run[k] == v for k, v in base.items()), "Mismatched hardware or model")
-            fields = set(run) - set(base) - {"source"}
+            fields = set(run) - set(base) - {"source", "reasoning_effort"}
             if "artifact" in run["source"]:
                 require(run["source"]["artifact"].startswith(f"bench/results/runs/{key}/"), "Wrong profile artifact")
             if section == "quality":
                 validate_evidence(run["source"], {"engine-report", "eval"})
+                if "reasoning_usage" in fields:
+                    effort.usage(run, level)
+                    fields.remove("reasoning_usage")
                 if "exact_match_ar" in run:
                     require(type(run["exact_match_ar"]) is bool, "Expected a parity boolean")
                 for suite, score in run.get("reference_scores", {}).items():
@@ -436,7 +479,7 @@ LEGACY_MUSE1 = ("1e8642ed676014f6bdcb553d3cd62987291b22d974bb9aaeefa5ee8f1ab350a
                 "65de0e11f3e45d6d1406004877955b3894d763e6")
 
 
-def check_ready(key, speed, quality, model):
+def check_ready(key, speed, quality, model, level="none"):
     """Apply the publication template to normalized results before any files change."""
     def check(condition, reason):
         require(condition, f"{key}: {reason}")
@@ -449,7 +492,7 @@ def check_ready(key, speed, quality, model):
         check(record["source"].get("artifact") == path, f"expected {path}")
     check(revision and revision == quality["source"].get("revision"), "speed and quality builds differ")
     index = quality.get("index_v1", {})
-    check(index.get("protocol_sha256") == PROTOCOL_SHA256, "missing or unreviewed FIRE v1 protocol")
+    check(index.get("protocol_sha256") == effort.DIGESTS[level], "missing or unreviewed FIRE v1 protocol")
     check(index.get("quantization") == model["quantization"], "recipe and evaluated precision differ")
     for name, total in {**PROTOCOL_TOTALS, "gsm8k": 40, "humaneval": 20}.items():
         check(name in quality["scores"] and quality["scores"][name][1] == total, f"need {total} {name} results")
@@ -486,7 +529,8 @@ def check_eval_identity(key, data):
     model, sparks, topology = RUNS[key]
     expected = SERVER_MODELS[model]
     mode = f"tp{sparks}-dflash2" if model == "muse" else f"ds1214-tp4-{topology}-dspark"
-    require(data.get("model") == expected and data.get("mode") == mode and data.get("topology") == topology,
+    require(data.get("setup", key) == key and data.get("model") == expected and
+            data.get("mode") == mode and data.get("topology") == topology,
             f"{key}: evaluation model, mode or connection differs from speed run")
     require(data.get("exact_match_ar") is True and all(type(data.get(k)) is int and data[k] == 5
             for k in ("parity_matched", "parity_total")), f"{key}: need all 5 parity prompts matched")
@@ -542,7 +586,7 @@ def speed_index(fresh, shared):
     return {"score": round(points, 1), "components": components}
 
 
-def shared_measurements(key, raw, speed):
+def shared_measurements(key, raw, speed, level="none", *, telemetry=False):
     """Verify the load sweep and export only timings from complete batches."""
     def check(condition, message):
         require(condition, f"{key} shared use: {message}")
@@ -552,7 +596,7 @@ def shared_measurements(key, raw, speed):
           and data["engine_revision"] == speed["source"]["revision"] == speed["context_sweep"]["revision"]
           and speed["model"] == RUNS[key][0] and data["model"] == SERVER_MODELS[speed["model"]],
           "wrong model, build or setup")
-    check(data["output_budget"] == 256 and data["reasoning_effort"] == "none", "wrong generation settings")
+    check(data["output_budget"] == 256 and data["reasoning_effort"] == level, "wrong generation settings")
     slots = count(data["max_concurrent_slots"])
     capacity = count(data["max_seq"])
     check(data["sizes"] and set(data["sizes"]) <= CONTEXT_SIZES, "unknown or missing input sizes")
@@ -567,6 +611,7 @@ def shared_measurements(key, raw, speed):
             check(len(requests) == users and all(type(r["slot"]) is int for r in requests)
                   and {r["slot"] for r in requests} == set(range(users)), "missing or duplicate user")
             for r in requests:
+                effort.trial(r, level, required=telemetry)
                 prompt = r["prompt_id"]
                 check(isinstance(prompt, str) and prompt.strip() and prompt not in seen, "reused prompt ID")
                 seen.add(prompt)
@@ -592,8 +637,8 @@ def shared_measurements(key, raw, speed):
         check(stop in ("decline", "capacity_exceeded", "safety_limit") and
               sweep["peak_confirmed"] is (stop != "safety_limit"), "inconsistent stopping rule")
         points, rejected, initial, seen = [], [], {}, set()
-        for level in sorted(levels, key=int):
-            record, users = levels[level], int(level)
+        for load in sorted(levels, key=int):
+            record, users = levels[load], int(load)
             if record["status"] == "capacity_exceeded":
                 check(users > 1 and set(record) == {"status", "reason", "confirmed"}
                       and record["reason"] == "server_capacity" and record["confirmed"] is True,
@@ -662,8 +707,20 @@ def shared_measurements(key, raw, speed):
     return results
 
 
+# These Muse binaries predate per-request telemetry. Their pinned protocol and sweeps require Off.
+LEGACY_OFF_BUILDS = {LEGACY_MUSE1[1], "ab576fa69cc48257f9cf3b1e0bce8cb37d309808",
+                     "949a7f0131be04e5971aac006130ddaf66b24d58"}
+
+
 def verify_artifacts(report, revision):
+    report, ids = expanded(report)
     files = {}
+
+    def needs_usage(key):
+        physical, level = ids[key]
+        return report["status"].get(key) == "ready" and not (
+            RUNS[physical][0] == "muse" and level == "none" and
+            report["speed"][key]["source"]["revision"] in LEGACY_OFF_BUILDS)
 
     def read(path, commit):
         if (path, commit) not in files:
@@ -675,6 +732,7 @@ def verify_artifacts(report, revision):
             require(read(path, revision), "Missing benchmark harness")
     for section in ("speed", "quality"):
         for key, run in report[section].items():
+            physical, level = ids[key]
             source = run["source"]
             if source.get("artifact"):
                 raw = read(source["artifact"], revision)
@@ -683,16 +741,23 @@ def verify_artifacts(report, revision):
             else:
                 raise ValueError("Missing benchmark artifact for " + key)
             require(hashlib.sha256(raw).hexdigest() == source["sha256"], f"{key}: {section} artifact checksum mismatch")
+            if source["kind"] in ("sse", "eval") and report["status"].get(key) == "ready":
+                payload = json.loads(raw) if source["kind"] == "sse" else eval_payload(raw)
+                require(payload.get("engine_revision", source["revision"]) == source["revision"],
+                        f"{key}: incorrect tested engine revision")
+                require(payload.get("protocol_sha256", effort.DIGESTS[level]) == effort.DIGESTS[level],
+                        f"{key}: wrong artifact protocol")
             if source["kind"] == "engine-report":
                 speed, quality = readme_records(raw, source["revision"])
                 expected = (speed if section == "speed" else quality)[key]
             else:
                 if source["kind"] == "sse":
-                    parsed_key, expected = speed_json(raw, ready=report.get("status", {}).get(key) == "ready")
+                    parsed_key, expected = speed_json(raw, ready=report["status"].get(key) == "ready",
+                                                     effort_level=level, telemetry=needs_usage(key))
                 else:
                     parser = {"cli": cli_log, "eval": eval_log}[source["kind"]]
                     parsed_key, expected = parser(raw)
-                require(parsed_key == key, "Mismatched artifact profile")
+                require(parsed_key == physical, "Mismatched artifact profile")
                 if section == "speed" and source["kind"] == "sse":
                     # The registry omits per-prompt latency. Only the verified artifact may supply it.
                     for field in ("rust_request", "context_sweep"):
@@ -702,17 +767,21 @@ def verify_artifacts(report, revision):
                             require(field not in run, "Unverified request data")
                 if section == "quality":
                     if report.get("status", {}).get(key) == "ready":
-                        check_eval_identity(key, eval_payload(raw))
+                        check_eval_identity(physical, payload)
+                        effort.check_level(payload, level, required=needs_usage(key))
+                        if needs_usage(key) or "reasoning_usage" in payload:
+                            usage = effort.usage(payload, level)
+                            require(run.get("reasoning_usage", usage) == usage, "Unverified reasoning usage")
+                            run.update(reasoning_effort=level, reasoning_usage=usage)
+                        else:
+                            require("reasoning_usage" not in run, "Unverified reasoning usage")
                     require(run.get("exact_match_ar") == expected.get("exact_match_ar"), "Unverified parity")
                     require(run.get("index_v1") == expected.get("index_v1"), "Unverified variant metadata")
                     if "index_v1" in run:
-                        manifest = read(PROTOCOL_PATH, revision)
-                        digest = hashlib.sha256(manifest).hexdigest()
-                        require(digest == run["index_v1"]["protocol_sha256"], "Incorrect quality protocol checksum")
-                        if digest == PROTOCOL_SHA256:
-                            protocol = json.loads(manifest)
-                            harness = read("scripts/eval_broad.py", GRADER_REVISION)
-                            verify_fire_inputs(protocol, eval_payload(raw), harness)
+                        digest = run["index_v1"]["protocol_sha256"]
+                        protocol = effort.manifest(read, revision, level, digest)
+                        harness = read("scripts/eval_broad.py", GRADER_REVISION)
+                        verify_fire_inputs(protocol, eval_payload(raw), harness)
             for field, value in expected.items():
                 if field != "source":
                     require(run.get(field) == value, f"Artifact mismatch in {key} {field}")
@@ -721,7 +790,9 @@ def verify_artifacts(report, revision):
         require(set(src) == {"artifact", "sha256", "revision", "measured_at"}, f"{key}: unexpected sweep metadata")
         raw = read(src["artifact"], revision)
         require(hashlib.sha256(raw).hexdigest() == src["sha256"], f"{key}: shared-use checksum mismatch")
-        src["measurements"] = shared_measurements(key, raw, report["speed"][key])
+        physical, level = ids[key]
+        src["measurements"] = shared_measurements(physical, raw, report["speed"][key], level,
+                                                  telemetry=needs_usage(key))
 
 
 def validate_catalog(catalog):
@@ -754,10 +825,10 @@ def test_summary(quality):
     return {"passed": passed, "total": total, "percent": f"{100 * passed / total:.1f}", "suites": suites}
 
 
-def quality_index(quality, speed):
+def quality_index(quality, speed, level="none"):
     """Score only matching, complete releases. Diagnostics never affect the index."""
     metadata = quality.get("index_v1")
-    if not metadata or not PROTOCOL_SHA256 or metadata["protocol_sha256"] != PROTOCOL_SHA256:
+    if not metadata or metadata["protocol_sha256"] != effort.DIGESTS[level]:
         return None
     if (quality.get("exact_match_ar") is not True or speed["source"]["kind"] != "sse"
             or not quality["source"].get("revision")
@@ -795,11 +866,13 @@ def fire_score(results):
 def compile_catalog(report, catalog, revision=None):
     validate(report)
     validate_catalog(catalog)
+    report, ids = expanded(report)
     results = {}
     for key, run in report["speed"].items():
         if report.get("status", {}).get(key) != "ready":
             continue
-        check_ready(key, run, report["quality"][key], catalog["models"][run["model"]])
+        physical, level = ids[key]
+        check_ready(key, run, report["quality"][key], catalog["models"][run["model"]], level)
         workload = "code_rust" if run["source"]["kind"] == "sse" else "coding"
         metrics = {name: f"{run['decode'][k]:,.1f} tok/s" for k, name in WORKLOADS.items()
                    if k in run["decode"] and k != workload}
@@ -834,7 +907,7 @@ def compile_catalog(report, catalog, revision=None):
                     links.append(link)
         note = {"engine-report": "Published Fuego CLI results.", "cli": "Fuego CLI run.",
                 "sse": "Fuego SSE run on the " + run["topology"] + " topology."}[run["source"]["kind"]]
-        if key == "muse2-ring":
+        if physical == "muse2-ring":
             note = "Fuego SSE run on two directly connected Sparks."
         if run["topology"] == "unspecified":
             note += " The test did not specify the interconnect."
@@ -865,7 +938,12 @@ def compile_catalog(report, catalog, revision=None):
                     f"{key}: shared-use context differs from recipe")
             results[key]["shared"] = shared["measurements"]
             links.append({"label": "Shared use", "url": repo + revision + "/" + shared["artifact"]})
-        index = quality_index(quality, run)
+        if "reasoning_usage" in quality:
+            results[key]["reasoningUsage"] = quality["reasoning_usage"]
+        if physical != key:
+            require("reasoning_usage" in quality, "Missing verified variant reasoning usage")
+            results[key].update(profile=physical, reasoningEffort=level)
+        index = quality_index(quality, run, level)
         if index and revision and catalog["models"][run["model"]]["type"] == "language":
             require(index["quantization"] == catalog["models"][run["model"]]["quantization"],
                     "Mismatched recipe and evaluated model quantization")
@@ -876,10 +954,15 @@ def compile_catalog(report, catalog, revision=None):
                 if score is not None:
                     results[key].setdefault("speedV1", {})[size] = score
             links.append({"label": "FIRE grader", "url": repo + GRADER_REVISION + "/scripts/eval_broad.py"})
-            links.append({"label": "Quality protocol", "url": repo + revision + "/" + PROTOCOL_PATH})
+            links.append({"label": "Quality protocol", "url": repo + revision + "/" + effort.path(level)})
     catalog["inProgress"] = {key: profile(key) for key in RUNS
                              if report.get("status", {}).get(key) == "tuning"}
-    catalog["benchmarks"] = results
+    catalog["benchmarks"] = {k: r for k, r in results.items() if k in RUNS}
+    variants = {k: r for k, r in results.items() if k not in RUNS}
+    if variants:
+        catalog["variants"] = variants
+    else:
+        catalog.pop("variants", None)
     return catalog
 
 
@@ -957,6 +1040,9 @@ def candidate(key, revision, speed_raw, eval_raw):
     report["status"][key] = "ready"
     artifact = eval_payload(eval_raw)
     check_eval_identity(key, artifact)
+    effort.check_level(artifact, "none", required=False)
+    if "reasoning_usage" in artifact:
+        effort.usage(artifact, "none")
     compile_catalog(report, catalog, revision)
     protocol = engine_file(PROTOCOL_PATH, GRADER_REVISION)
     require(hashlib.sha256(protocol).hexdigest() == PROTOCOL_SHA256, "Incorrect pinned protocol")
@@ -1015,14 +1101,19 @@ def main():
         # External comparisons are outside the public report.
         for ref in report.get("references", {}).values():
             ref.pop("baselines", None)
-        for metrics in report["quality"].values():
+        for metrics in expanded(report)[0]["quality"].values():
             metrics.pop("reference_scores", None)
+        for variant in report.get("variants", {}).values():
+            if variant["status"] != "ready":
+                for section in ("quality", "speed", "concurrency_sweep"):
+                    variant.pop(section, None)
         catalog["engineReport"] = args.pull
     elif args.engine_report or args.speed or args.quality:
         catalog.pop("engineReport", None)
     catalog = compile_catalog(report, catalog, catalog.get("engineReport"))
     if args.preflight:
-        print("Validated", args.pull, "ready profiles:", ", ".join(catalog["benchmarks"]) or "none")
+        published = [*catalog["benchmarks"], *catalog.get("variants", {})]
+        print("Validated", args.pull, "ready profiles:", ", ".join(published) or "none")
         return
     def formatted(data):
         return json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n"

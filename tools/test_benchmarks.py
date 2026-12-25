@@ -68,6 +68,18 @@ class OfficialResults(unittest.TestCase):
         for key, result in self.catalog["benchmarks"].items():
             self.assertEqual(result["testSummary"], b.test_summary(self.report["quality"].get(key)))
 
+    def test_all_released_efforts_map_to_verified_runs(self):
+        expected = {slug for slug, record in self.report.get("variants", {}).items() if record["status"] == "ready"}
+        self.assertEqual(expected, set(self.catalog.get("variants", {})))
+        for slug in expected:
+            source = self.report["variants"][slug]
+            run = self.catalog["variants"][slug]
+            self.assertEqual(run["profile"], source["profile"])
+            self.assertEqual(run["reasoningEffort"], source["reasoning_effort"])
+            self.assertEqual(run["reasoningUsage"], source["quality"]["reasoning_usage"])
+            self.assertEqual(run["inputSizes"], b.sweep_summary(source["speed"]["context_sweep"]["sizes"]))
+            self.assertEqual(run.get("shared"), source.get("concurrency_sweep", {}).get("measurements"))
+
     def test_chart_covers_published_profiles_once(self):
         profiles = []
         for tier in self.catalog["tiers"]:
@@ -182,6 +194,7 @@ class OfficialResults(unittest.TestCase):
                 b.validate_catalog(catalog)
 
     def test_tuning_with_complete_evidence_stays_private(self):
+        self.report.pop("variants", None)
         self.report["status"]["muse4"] = "tuning"
         catalog = b.compile_catalog(self.report, self.catalog)
         self.assertNotIn("muse4", catalog["benchmarks"])
@@ -220,6 +233,7 @@ class OfficialResults(unittest.TestCase):
                 b.validate(broken)
 
     def test_no_releases(self):
+        self.report.pop("variants", None)
         self.report["status"] = dict.fromkeys(self.report["speed"], "tuning")
         catalog = b.compile_catalog(self.report, self.catalog)
         self.assertFalse(catalog["benchmarks"])
@@ -325,7 +339,7 @@ class OfficialResults(unittest.TestCase):
         _, quality = b.eval_log(raw, "c"*40)
         speed = {"source": {"kind": "sse", "revision": "c"*40}}
         sizes = {k: v[1] for k, v in scores.items()}
-        with patch.object(b, "PROTOCOL_SHA256", "a"*64), patch.object(b, "PROTOCOL_TOTALS", sizes):
+        with patch.dict(b.effort.DIGESTS, none="a"*64), patch.object(b, "PROTOCOL_TOTALS", sizes):
             result = b.quality_index(quality, speed)
             self.assertEqual(result["score"], 43.8)
             self.assertEqual(len(result["categories"]), 4)
@@ -614,21 +628,117 @@ class SharedUse(unittest.TestCase):
                     self.measure()
 
 
+class EffortVariants(unittest.TestCase):
+    """Offline artifacts exercise verification, projection and privacy without publishing any fixtures."""
+    def setUp(self):
+        self.catalog = json.loads(b.CATALOG.read_text())
+        self.build = "e" * 40
+        self.grader = b"fixture"
+        self.ids = {k: hashlib.sha256(k.encode()).hexdigest() for k in b.QUALITY_V1}
+        self.protocol = json.dumps(dict(decoding=dict(reasoning_effort="low"),
+            harness_sha256=hashlib.sha256(self.grader).hexdigest(), scoring=dict(weights=dict.fromkeys(self.ids, .25)),
+            suites={k: dict(total=60, task_ids_sha256=v) for k, v in self.ids.items()})).encode()
+        self.digest = hashlib.sha256(self.protocol).hexdigest()
+        self.report = dict(version=1, status=dict.fromkeys(b.RUNS, "planned"), quality={}, speed={},
+                           references={"muse": json.loads(b.REPORT.read_text())["references"]["muse"]})
+        self.variant = dict(profile="muse2", reasoning_effort="low", status="ready")
+        self.report["variants"] = {"muse2-low": self.variant,
+                                   "muse2-high": dict(profile="muse2", reasoning_effort="high", status="tuning")}
+        settings = dict(model=b.SERVER_MODELS["muse"], topology="switch", reasoning_effort="low")
+        mode = "tp2-dflash2"
+        self.evaluation = dict(**settings, mode=mode, scores={k: [30, 60] for k in b.QUALITY_V1},
+            index_v1=dict(protocol_sha256=self.digest, weights_revision="b"*40, quantization="NVFP4"),
+            gsm8k_total=40, gsm8k_correct=20, humaneval_total=20, humaneval_pass=10, task_ids_sha256=self.ids,
+            exact_match_ar=True, parity_matched=5, parity_total=5,
+            reasoning_usage=dict(requests=240, reported=240, nonzero=0, total_tokens=0, max_tokens=0))
+        sample = dict(completion_tokens=256, decode_tps=100, ttft_ms=200, total_ms=2750, reasoning_tokens=0)
+        sizes = {s: {turn: [dict(sample, prompt_id=f"{s}-{turn}-{i}", prompt_tokens=int(s)+(300 if j else 0),
+                                  cached_prefix_tokens=int(s)+256 if j else 0) for i in range(3)]
+                     for j, turn in enumerate(("fresh", "followup"))} for s in b.CONTEXT_SIZES}
+        self.speed = dict(**settings, context_sweep=dict(**settings, setup="muse2", engine_revision=self.build,
+            output_budget=256, sizes=sizes), workloads={k: dict(sample, timings=dict(mode=mode), prompt_tokens=100)
+                                                      for k in b.WORKLOADS},
+            prefill={str(n): dict(prompt_tokens=n, prefill_tps=100) for n in (512, 1024, 2048, 4096)},
+            concurrency={str(n): dict(users=n, total_tokens=256*n, agg_tps=100, avg_ttft_ms=100) for n in (1, 4)},
+            prefix_cache=dict(turn2_cached_tokens=30, turn2_ttft_ms=50, speedup_x=2))
+        self.files = {b.effort.path("low"): self.protocol, "scripts/eval_broad.py": self.grader}
+        for filename, field in (("speed", "speed"), ("eval", "quality")):
+            path = "bench/results/runs/muse2-low/" + filename + ".json"
+            raw = json.dumps(self.speed if field == "speed" else self.evaluation).encode()
+            self.files[path] = raw
+            _, record = (b.speed_json(raw, self.build, ready=True, effort_level="low", telemetry=True)
+                         if field == "speed" else b.eval_log(raw, self.build))
+            record["source"]["artifact"] = path
+            self.variant[field] = record
+        del self.variant["speed"]["context_sweep"], self.variant["speed"]["rust_request"]
+
+    def load(self):
+        with patch.dict(b.effort.DIGESTS, low=self.digest), patch.object(
+                b, "engine_file", lambda path, rev: self.files.get(path, b"harness")):
+            b.validate(self.report)
+            b.verify_artifacts(self.report, self.build)
+            return b.compile_catalog(self.report, self.catalog, self.build)
+
+    def test_independent_profile_with_zero_observed_thinking(self):
+        catalog = self.load()
+        self.assertFalse(catalog["benchmarks"])
+        run = catalog["variants"]["muse2-low"]
+        self.assertEqual((run["profile"], run["reasoningEffort"]), ("muse2", "low"))
+        self.assertEqual(run["reasoningUsage"]["total_tokens"], 0)
+        self.assertNotIn("speedV1", run)
+        published = json.loads(public_content("data/catalog.json", json.dumps(catalog)))
+        self.assertIn("peer", published["install"])
+        report = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
+        self.assertEqual(list(report["variants"]), ["muse2-low"])
+        self.assertIn("muse", report["references"])
+
+    def test_no_cross_effort_or_duplicate_evidence(self):
+        for change in (dict(reasoning_effort="none"), dict(reasoning_effort="medium"),
+                       dict(reasoning_effort="automatic"), dict(profile="muse4")):
+            with patch.dict(self.variant, change), self.assertRaises(ValueError):
+                self.load()
+        with patch.dict(self.report["variants"], duplicate=self.variant), self.assertRaises(ValueError):
+            self.load()
+        with patch.dict(self.variant["quality"]["source"], artifact="bench/results/runs/muse2/eval.json"):
+            with self.assertRaisesRegex(ValueError, "Wrong profile artifact"):
+                self.load()
+
+    def test_nested_timing_and_digest_mismatch(self):
+        for obj, change in ((self.speed, dict(reasoning_effort="none")),
+                            (self.speed["context_sweep"], dict(reasoning_effort="medium")),
+                            (self.speed["workloads"]["code_rust"], dict(reasoning_tokens=None)),
+                            (self.speed["context_sweep"]["sizes"]["8192"]["fresh"][1], dict(reasoning_tokens=-1))):
+            with patch.dict(obj, change), self.assertRaises(ValueError):
+                b.speed_json(json.dumps(self.speed).encode(), ready=True, effort_level="low", telemetry=True)
+        self.files[b.effort.path("low")] += b" "
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            self.load()
+
+    def test_usage_bounds(self):
+        for change in [dict(requests=241), dict(reported=239), dict(max_tokens=1), dict(nonzero=1),
+                       dict(total_tokens=True), dict(nonzero=2, max_tokens=6, total_tokens=6),
+                       dict(nonzero=2, max_tokens=6, total_tokens=13)]:
+            with patch.dict(self.evaluation["reasoning_usage"], change), self.assertRaises(ValueError):
+                b.effort.usage(self.evaluation, "low")
+
+
 class CloudReferences(unittest.TestCase):
     def setUp(self):
         # Offline synthetic artifacts. No external model requests or hosted test data.
-        self.client = dict(model_id="gemini-4-carbon", access_path="subscription-cli",
+        self.client = dict(reasoning_effort="none", model_id="gemini-4-carbon", access_path="subscription-cli",
                            tools_enabled=False, web_search_enabled=False, measured_at="2026-12-24T19:00:00Z")
         self.entry = dict(self.client, status="ready", provider="Google", display_name="Carbon")
         self.grader = b"fixture"
         self.ids = {key: hashlib.sha256(key.encode()).hexdigest() for key in b.QUALITY_V1}
-        self.protocol = json.dumps({"harness_sha256": hashlib.sha256(self.grader).hexdigest(),
+        self.protocol = json.dumps({"decoding": {"reasoning_effort": "none"}, "harness_sha256": hashlib.sha256(self.grader).hexdigest(),
                                     "scoring": {"weights": dict.fromkeys(self.ids, .25)},
                                     "suites": {k: dict(total=60, task_ids_sha256=v) for k, v in self.ids.items()}}).encode()
         self.digest = hashlib.sha256(self.protocol).hexdigest()
+        self.entry["protocol_sha256"] = self.digest
         self.evaluation = dict(self.client, scores={k: [30, 60] for k in self.ids},
                                measured_at="2026-12-23T12:00:00Z", task_ids_sha256=self.ids,
-                               protocol_sha256=self.digest)
+                               protocol_sha256=self.digest, reasoning_usage=dict(
+                                   requests=240, reported=240, nonzero=0, total_tokens=0, max_tokens=0))
         trials = [dict(prompt_id=str(i), prompt_tokens=8192, completion_tokens=256, ttft_ms=i,
                        delivery="streamed", token_source="provider", reasoning_tokens=0,
                        decode_tps=50, total_ms=5100+i) for i in (300, 100, 200)]
@@ -646,7 +756,7 @@ class CloudReferences(unittest.TestCase):
                 "bench/results/runs/cloud/carbon/speed.json": json.dumps(self.speed).encode()}[path]
 
     def load(self, previous=None):
-        with patch.object(cloud, "PROTOCOL_SHA256", self.digest), patch.object(cloud, "engine_file", self.read):
+        with patch.dict(b.effort.DIGESTS, none=self.digest), patch.object(cloud, "engine_file", self.read):
             return cloud_update("a"*40, previous)
 
     def test_cloud_scores_and_dates(self):
@@ -682,6 +792,46 @@ class CloudReferences(unittest.TestCase):
             with self.subTest(missing=field), patch.dict(trial):
                 del trial[field]
                 self.assertIn("Cloud update rejected", self.load()[1])
+
+    def test_cloud_off_needs_zero_complete_evidence(self):
+        for obj, change in [(self.evaluation["reasoning_usage"], dict(reported=239)),
+                            (self.evaluation["reasoning_usage"], dict(nonzero=1, total_tokens=5, max_tokens=5)),
+                            (self.speed, dict(reasoning_effort="low")), (self.evaluation, dict(reasoning_effort="low")),
+                            (self.entry, dict(reasoning_effort=None)), (self.entry, dict(protocol_sha256="a"*64))]:
+            with patch.dict(obj, change):
+                self.assertIn("Cloud update rejected", self.load()[1])
+
+    def test_cloud_multiple_efforts_and_duplicate_guard(self):
+        protocol = json.loads(self.protocol)
+        protocol["decoding"]["reasoning_effort"] = "low"
+        manifest = json.dumps(protocol).encode()
+        digest = hashlib.sha256(manifest).hexdigest()
+        ev = dict(self.evaluation, reasoning_effort="low", protocol_sha256=digest,
+                  reasoning_usage=dict(requests=240, reported=240, nonzero=2, total_tokens=17, max_tokens=10))
+        speed = deepcopy(self.speed)
+        speed["reasoning_effort"] = "low"
+        speed["sizes"]["8192"]["fresh"][1]["reasoning_tokens"] = 5
+        extras = {b.effort.path("low"): manifest}
+        registry = json.loads(self.read(cloud.REGISTRY, ""))
+        entry = dict(self.entry, reasoning_effort="low", protocol_sha256=digest)
+        for name, data in (("eval", ev), ("speed", speed)):
+            raw = json.dumps(data).encode()
+            extras["bench/results/runs/cloud/carbon-low/" + name + ".json"] = raw
+            entry[name + "_sha256"] = hashlib.sha256(raw).hexdigest()
+        registry["models"]["carbon-low"] = entry
+
+        def read(path, rev):
+            if path == cloud.REGISTRY:
+                return json.dumps(registry).encode()
+            return extras[path] if path in extras else self.read(path.replace("duplicate/", "carbon/"), rev)
+
+        with patch.dict(b.effort.DIGESTS, none=self.digest, low=digest), patch.object(cloud, "engine_file", read):
+            models = cloud.compile_cloud("a"*40)["models"]
+            self.assertEqual([m["reasoningEffort"] for m in models], ["none", "low"])
+            self.assertEqual(models[1]["reasoningUsage"]["total_tokens"], 17)
+            registry["models"]["duplicate"] = registry["models"]["carbon"]
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                cloud.compile_cloud("a"*40)
 
     def test_cloud_input_includes_client_overhead(self):
         group = self.speed["sizes"]["8192"]

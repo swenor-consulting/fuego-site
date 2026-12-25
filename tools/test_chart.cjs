@@ -26,6 +26,7 @@ data.benchmarks.muse4.shared = {8192: {bestUsers: 3, rejected: [], stop: 'declin
     slowestFirstMs: p.users <= 2 ? 150 : 150 * p.users, meanDecode: 10 * p.meanWeight,
     requests: p.users * 3, usableTotal: p.total * p.meanWeight, effectiveAgents: p.users * p.meanWeight}))}};
 delete data.cloud;
+delete data.variants;
 const setups = Object.values(data.benchmarks);
 
 async function test() {
@@ -159,7 +160,7 @@ async function test() {
     assert.match(await page.locator('#cloud-note').innerText(), /No cloud results/);
     assert.equal(await page.locator('.plot-mark.tone-cloud').count(), 0);
     const suites = ['MMLU-Pro', 'GPQA', 'LiveCodeBench', 'IFEval'];
-    const cloud = {title: 'Example cloud', maker: 'Example provider', modelId: 'example',
+    const cloud = {slug: "example", reasoningEffort: "none", title: 'Example cloud', maker: 'Example provider', modelId: 'example',
       qualityAt: '2026-12-23T12:00:00Z', speedAt: '2026-12-24T19:00:00Z', references: [],
       qualityV1: {score: 50, range: [30, 70], categories: Object.fromEntries(suites.map(k => [k, k]))},
       testSummary: {suites: Object.fromEntries(suites.map(k => [k, [30, 60]]))},
@@ -189,7 +190,7 @@ async function test() {
       await toggle.uncheck();
       assert.equal(await point.count(), 0);
     }
-    data.cloud.models = Array.from({length: 10}, (_, i) => ({...cloud, modelId: 'example-' + i, title: 'Example ' + i}));
+    data.cloud.models = Array.from({length: 10}, (_, i) => ({...cloud, slug: "example-" + i, modelId: 'example-' + i, title: 'Example ' + i}));
     await load();
     await toggle.check();
     assert.equal(await page.locator('.plot-mark.tone-cloud').count(), 10);
@@ -200,6 +201,66 @@ async function test() {
     await page.keyboard.press('Escape');
     await toggle.uncheck();
     assert(await page.locator('#speeds .filters').isHidden());
+    delete data.cloud;
+    delete data.variants;
+    // Each selection and copied verification request must use exactly its own effort.
+    const meta = {engineRevision:'a'.repeat(40), weightsRevision:'b'.repeat(40), quantization:'NVFP4'};
+    Object.assign(setups[1].qualityV1, meta);
+    const variant = (level, time, score) => ({...fixture('switch', time), profile:'muse4',
+      reasoningEffort:level, qualityV1:{...meta, score}, reasoningUsage:{requests:240, nonzero:0, total_tokens:0}});
+    data.variants = {'muse4-low':variant('low',5700,67), 'muse4-high':variant('high',9100,75)};
+    for (const width of [1280, 375, 320]) {
+      await page.setViewportSize({width, height:900});
+      await load();
+      assert.deepEqual(await page.locator('#efforts input').evaluateAll(nodes => nodes.map(n => n.value)),
+        ['none','low','high']);
+      assert.equal(await page.locator('.plot-mark').count(), 2);
+      await page.locator('[name=effort][value=low]').check();
+      assert.equal(await page.locator('.plot-mark').count(), 1);
+      assert.equal(await page.locator('.plot-mark').getAttribute('data-result'), 'muse4-low');
+      await page.locator('.plot-mark').click();
+      assert.match(page.url(), /effort=low/);
+      assert.match(await page.locator('#install-panel-0').innerText(), /"reasoning_effort":"low"/);
+      assert.match(await page.locator('#install-panel-0').innerText(), /a{40}/);
+      await page.reload();
+      await page.waitForSelector('#install-panel-0');
+      assert(await page.locator('[name=effort][value=low]').isChecked());
+      await page.locator('[data-levels=muse4-low]').click();
+      assert.equal(await page.locator('.plot-mark').count(), 3);
+      assert.equal(await page.locator('.effort-lines line').count(), 1, 'Missing Medium must leave a gap');
+      assert.equal(await page.locator('[data-levels]').count(), 0);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.locator('.open-model[data-result=muse4-high] .speed-label').click();
+      assert.match(await page.locator('#install-panel-0').innerText(), /"reasoning_effort":"high"/);
+      await page.reload();
+      await page.waitForSelector('#install-panel-0');
+      assert.equal(await page.locator('.plot-mark').count(), 3);
+      await page.locator('#level-focus button').click();
+      assert(await page.locator('[name=effort][value=high]').isChecked());
+      assert.equal(await page.locator('.plot-mark').count(), 1);
+      assert(await page.locator('#install').isHidden());
+    }
+    data.variants['muse4-high'].qualityV1.engineRevision = 'f'.repeat(40);
+    await load();
+    await page.locator('[data-levels=muse4]').click();
+    assert.equal(await page.locator('.plot-mark').count(), 2);
+    delete data.variants;
+    data.cloud = {models:[{...cloud, version:'fixed-1'}, {...cloud, version:'fixed-1',
+      slug:'example-low', reasoningEffort:'low', timings:{8192:{...cloud.timings[8192], replyMs:4500}}}]};
+    await load();
+    await page.locator('#show-cloud').check();
+    await page.locator('[data-levels=cloud-example]').click();
+    assert.equal(await page.locator('.plot-mark.tone-cloud').count(), 2);
+    assert.equal(await page.locator('.effort-lines line').count(), 1);
+    await page.locator('.open-model[data-result=cloud-example-low] .speed-label').click();
+    assert.match(await page.locator('#score-setup').textContent(), /Thinking Low/);
+    assert(await page.locator('#install').isHidden());
+    await page.keyboard.press('Escape');
+    for (const row of data.cloud.models) delete row.version;
+    await load();
+    await page.locator('#show-cloud').check();
+    await page.locator('[data-levels=cloud-example]').click();
+    assert.equal(await page.locator('.effort-lines line').count(), 0);
     delete data.cloud;
     data.benchmarks = {};
     data.benchmarks.muse2 = fixture('switch', 7100);

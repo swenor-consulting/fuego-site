@@ -26,8 +26,8 @@
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <script src="theme.js?v=4"></script>
-  <link rel="stylesheet" href="styles.css?v=22">
-  <script src="app.js?v=25" defer></script>
+  <link rel="stylesheet" href="styles.css?v=23">
+  <script src="app.js?v=26" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -137,6 +137,13 @@
               </div>
             </fieldset>
           </div>
+          <fieldset id="thinking">
+            <legend>Thinking</legend>
+            <div id="efforts" class="segments"></div>
+          </fieldset>
+          <div id="level-focus" hidden>
+            <span role="status"></span><button type="button">Back to all models</button>
+          </div>
           <p id="input-note" role="status"></p>
           <p id="cloud-note" class="tone-cloud" role="status" hidden></p>
           <div id="fire-chart" hidden></div>
@@ -228,6 +235,11 @@
             <h3>FIRE Score v1</h3>
             <p>The score gives equal weight to knowledge (MMLU-Pro), reasoning (GPQA Diamond), coding (LiveCodeBench) and following instructions (IFEval). We average the four percentages to get a score out of 100. Context limits, speed and the shorter math and coding checks stay separate.</p>
             <p>We show a score only when the exact model version has completed the same four tests on that setup. The range shows how much the score might vary with a different set of questions. Small differences can be inconclusive.</p>
+          </div>
+          <div class="quality-method">
+            <h3>Thinking levels</h3>
+            <p>Some models spend extra time working through a question before answering. Off shows tests with thinking disabled. Other levels show the setting used for the whole test, even if a particular answer needed no extra tokens. Auto lets the model decide. On means the model offers a simple switch. The same level can work differently across providers.</p>
+            <p>Compare levels shows one setup at a time. Lines join neighboring settings only when we can verify the same model version and setup. Each point needs its own quality and timing tests. The clock starts when you send the question. We count only the visible answer toward the 256 tokens.</p>
           </div>
           <div class="quality-method">
             <h3>Speed Score v1</h3>

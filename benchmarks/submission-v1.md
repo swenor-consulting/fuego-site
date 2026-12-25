@@ -93,9 +93,35 @@ These v1 weights and half-credit points are fixed for every model, topology, inp
 
 Publish `speedV1[size]` only with verified FIRE, fresh solo measurements and a matching confirmed group sweep for that setup and size. A confirmed decline or repeated capacity rejection qualifies. A safety stop leaves the observations and solo reply time available without a Speed Score. Never redistribute missing weights or borrow another size’s measurements. FIRE is independent of speed.
 
+## Thinking variants
+
+Keep the existing local maps for Off. The original Muse runs with pinned Off protocols and explicit Off context sweeps predate usage reporting. Never infer Off from a missing count or from a Low run that happened to use zero thinking tokens.
+
+Add optional `variants` to the local registry. Each key is a unique slug, separate from the physical profile. For example, a planned measurement can start as follows.
+
+```json
+{
+  "variants": {
+    "muse2-high": {
+      "profile": "muse2",
+      "reasoning_effort": "high",
+      "status": "tuning"
+    }
+  }
+}
+```
+
+For ready variants include separate `speed`, `quality` and optional `concurrency_sweep` entries in the same object, using the existing record shapes. Store files in `bench/results/runs/<slug>/`. The setup field inside artifacts names the physical profile. Only model references and hardware templates are shared. A missing sweep cannot inherit a Speed Score. The existing candidate generator targets Off. Use registry preflight to check a proposed variant.
+
+Use `none`, `low`, `medium`, `high`, `xhigh`, `max`, `adaptive` or `enabled` only where supported. Muse accepts Off through High. Use the same setting in every request and include it in the eval, speed, context sweep and shared sweep artifacts. Pin the original FIRE protocol for Off and `quality_v1_protocol_<effort>.json` for the other variants, using the exact SHA-256 values in [the reader](../tools/effort.py). Keep the local digest in `quality.index_v1.protocol_sha256`. All eight protocols use identical questions and grading.
+
+Each new eval artifact must supply `reasoning_usage` with integer fields `requests`, `reported`, `nonzero`, `total_tokens` and `max_tokens`. Both counts must cover all 240 FIRE requests. Exclude diagnostics. Each timed workload, fresh and follow-up trial and individual shared request must supply a nonnegative integer `reasoning_tokens`. Off requires zero throughout. Keep unknown counts in tuning. Reasoning time counts toward the first visible text and total duration. Only visible output counts toward the 256 tokens.
+
 ## Cloud references
 
 Use subscription clients with tools and web search disabled. Include the actual client overhead in both timing and input counts. Record the UTC measurement date on each artifact and the returned model version when available. Keep the original test plan and every attempt. Never select requests after seeing the results.
+
+Keep the registry's original top-level Off protocol digest. Use a unique slug for each provider, model, snapshot and effort. Include `reasoning_effort` in each ready entry and both artifacts, with matching `protocol_sha256` in the entry and eval. Never reinterpret an adaptive run as Off. Retain measured dates and exact returned versions.
 
 A ready model needs both a complete pinned FIRE evaluation and at least one comparable speed test. Keep the existing v1 identity fields, settings, dates and file hashes. Each published size in `speed.json` needs three distinct, preselected requests in `sizes.<size>.fresh`. Set `output_budget` to 256. Each request must include all of the following.
 
@@ -105,7 +131,7 @@ A ready model needs both a complete pinned FIRE evaluation and at least one comp
 | `prompt_tokens` | Provider count including client instructions and schemas, within 32 of 1024, 8192 or 32768. Optional `short` uses the standard short Rust request with a 103-token target. |
 | `completion_tokens` | Exactly 256 visible output tokens on a successful request |
 | `token_source` | `provider` for measured usage |
-| `reasoning_tokens` | Explicit integer zero from measured usage |
+| `reasoning_tokens` | Measured nonnegative integer, always zero for Off |
 | `delivery` | `streamed` with independently observable visible text during generation |
 | `ttft_ms`, `total_ms` | Elapsed milliseconds from submission to first visible text and to completion |
 | `decode_tps` | `255000 / (total_ms - ttft_ms)`, allowing for timestamp and rate rounding |

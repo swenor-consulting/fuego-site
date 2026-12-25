@@ -55,16 +55,20 @@ def public_content(path, content):
         if "concurrency_sweep" in data:
             data["concurrency_sweep"] = {k: v for k, v in data["concurrency_sweep"].items() if k in ready}
         models = {run["model"] for run in data["speed"].values()}
+        if "variants" in data:
+            data["variants"] = {k: v for k, v in data["variants"].items() if v["status"] == "ready"}
+            models.update(v["speed"]["model"] for v in data["variants"].values())
         data["references"] = {k: v for k, v in data.get("references", {}).items() if k in models}
     elif path == "data/catalog.json":
         data = json.loads(content)
         launches, published, models = set(), set(), set()
+        ready = set(data["benchmarks"]) | {run["profile"] for run in data.get("variants", {}).values()}
         for tier in data["tiers"]:
             for pick in tier["picks"]:
                 launches.add(pick["launch"])
                 result = pick["result"]
                 keys = [result] if isinstance(result, str) else result.values()
-                if any(k in data["benchmarks"] for k in keys):
+                if any(k in ready for k in keys):
                     published.add(pick["launch"])
                     models.add(pick["model"])
                 else:

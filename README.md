@@ -16,6 +16,12 @@ Short uses the original coding test. For 1K, 8K and 32K, the importer reads `con
 
 For shared tests, open a reply time to compare measured and adjusted output. Each request gets proportional credit based on its wait for first text and writing speed. The wait targets are 2 seconds at 1K, 5 at 8K and 15 at 32K. The site highlights the best adjusted output and reports the highest effective agent count separately. [Productive concurrency v1](benchmarks/submission-v1.md#productive-concurrency-v1) defines the thresholds, capacity curve and Speed Score inputs. A missing sweep adds no score or chart estimates.
 
+## Thinking levels
+
+The chart starts on Off. Thinking chips select one verified effort at a time. Choose Compare levels below a model to isolate that setup. Lines join neighboring ordered settings only for the same build, weights, precision and connection, or the same reported cloud snapshot. Auto and On have no position on the ordered scale. A missing level leaves a gap. The URL and copyable verification request preserve the selected effort.
+
+The [submission rules](benchmarks/submission-v1.md#thinking-variants) cover variants, telemetry, and the per-effort FIRE protocol hashes. The importer keeps legacy Off records separate from additional effort measurements. A failed or incomplete result cannot supply a chart point.
+
 ## Link previews
 
 Chat crawlers read the Open Graph and X card tags directly from the homepage. All URL fragments share this preview. To refresh the artwork, capture `tools/share-card.html` in Chromium at 1200 by 630 CSS pixels, device scale 1, with the bundled fonts loaded. Save the JPEG (quality 91) and PNG as `assets/fuego-social.jpg` and `assets/fuego-social.png`. The release checks both files on the live domain.
@@ -65,4 +71,4 @@ The optional **Show cloud models** switch starts off. The release checks the eng
 
 The cloud registry has `version: 1`, the pinned `protocol_sha256` and a `models` object keyed by slug. For each ready entry, [the verifier](tools/cloud.py) checks the provider, model ID, display name, `eval_sha256` and `speed_sha256` against sanitized files in `bench/results/runs/cloud/<slug>/`. Both files and the entry declare `access_path` as `subscription-cli`, tools and web search disabled, the model ID and a UTC `measured_at` timestamp ending in Z. The registry uses the later test timestamp. Any reported `model_version` must agree across files. A provider may update an alias without reporting its underlying version.
 
-The evaluation needs the same four suite counts, question hashes and pinned FIRE protocol as the local tests. Cloud clients cannot verify local greedy parity. The [cloud submission rules](benchmarks/submission-v1.md#cloud-references) require three fresh streamed replies of exactly 256 visible tokens with provider counts and zero reasoning tokens. Keep natural-length and buffered timings as separate observations. Missing sizes stay off the chart. An invalid cloud update retains the previous verified references and reports the error separately so a valid Spark update can still ship.
+The evaluation needs the same four suite counts, question hashes and pinned FIRE protocol as the local tests. Cloud clients cannot verify local greedy parity. The [cloud submission rules](benchmarks/submission-v1.md#cloud-references) require three fresh streamed replies of exactly 256 visible tokens with provider counts and measured reasoning tokens. Off requires zero reasoning tokens. Keep natural-length and buffered timings as separate observations. Missing sizes stay off the chart. An invalid cloud update retains the previous verified references and reports the error separately so a valid Spark update can still ship.

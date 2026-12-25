@@ -341,15 +341,15 @@ function bindPlayback(entries) {
   get('.restart').onclick = () => play(true);
 }
 
-function recipes(data, tier, pick, topo) {
+function recipes(data, tier, pick, topo, run, effort) {
   const r = data.install;
-  const index = data.benchmarks[resultKey(pick, topo)].qualityV1;
+  const index = run.qualityV1;
   const m = data.models[pick.model];
   const count = tier.count, group = pick.group;
   const nodes = r.addresses.slice(0, count);
   const network = data.topologies[topo];
   const values = {
-    ...m, revision: index?.engineRevision || data.engineReport || "HEAD", group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
+    ...m, effort, checkTokens: effort === 'none' ? 128 : 2048, revision: index?.engineRevision || data.engineReport || "HEAD", group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
     first: count === 1 ? '127.0.0.1' : nodes[0],
     network: count === 1 ? 'Bind to loopback.' : networkName(network, count) + '. ' +
       network[group === 2 ? 'pair' : 'group']
@@ -357,6 +357,7 @@ function recipes(data, tier, pick, topo) {
   const fill = line => line.replace(/(?<!\$)\{(\w+)\}/g, (_, key) => values[key]);
   values.prerequisites = fill(r.prerequisites);
   if (index) values.prerequisites += ` Use the tested ${index.quantization} weights at revision ${index.weightsRevision}.`;
+  values.prerequisites += ` Set reasoning_effort to "${effort}" in each chat request.`;
   const launch = r[pick.launch];
   values.commands = [...r.build, ...(group > 1 ? r.mapping : []), ...launch, ')'].map(fill).join('\n');
   values.verify = r.verify.map(fill).join('\n');
@@ -369,10 +370,9 @@ function recipes(data, tier, pick, topo) {
   };
 }
 
-function installPanel(data, tier, pick, topo) {
+function installPanel(data, tier, pick, topo, {run, effort}) {
   const model = data.models[pick.model];
-  const recipe = recipes(data, tier, pick, topo);
-  const run = data.benchmarks[resultKey(pick, topo)];
+  const recipe = recipes(data, tier, pick, topo, run, effort);
   const id = 'install';
   const tabs = ['Ask an AI assistant', 'Terminal commands'];
   const tab = (label, n) => `<button role="tab" id="${id}-tab-${n}" aria-controls="${id}-panel-${n}" aria-selected="${n === 0}" tabindex="${n ? -1 : 0}">${label}</button>`;
@@ -381,7 +381,7 @@ function installPanel(data, tier, pick, topo) {
   const weights = run.references.filter(link => link.url.startsWith('https://huggingface.co/'));
   return `<div class="kicker">04 / Installation</div>
       <h2 id="install-title" tabindex="-1">Set up ${model.title}</h2>
-      <p class="context">${countLabel(tier.count)} · ${connection} · Ready</p>
+      <p class="context">${countLabel(tier.count)} · ${connection} · Thinking ${effortLabels[effort]} · Ready</p>
       <p class="intro-help">You’ll need access to the Fuego repository and the model files. Copy the instructions into Claude Code, Codex or OpenCode on your Spark, or use the terminal commands.</p>
       <details><summary>Requirements and model files</summary>
       <p class="caption">${recipe.note}</p>
@@ -704,6 +704,10 @@ function showTests({model, setup, run, cloud}) {
   get('#score-note').textContent = index ?
     `Each skill counts equally. One question changes the score by about ${(100 / questions).toFixed(1)} points. Small differences can be inconclusive.` :
     'These counts cover only the problems tested here. We publish a FIRE Score once all four skills have been tested under the same rules.';
+  if (run.reasoningUsage) {
+    const usage = run.reasoningUsage;
+    get('#score-note').textContent += ` The model used extra thinking tokens on ${usage.nonzero} of ${usage.requests} questions, averaging ${(usage.total_tokens / usage.requests).toFixed(1)} per question.`;
+  }
   const timing = get('#cloud-timing');
   timing.hidden = !cloud;
   get('#score-dialog .text-link').hidden = !!cloud;
@@ -712,7 +716,7 @@ function showTests({model, setup, run, cloud}) {
     timing.innerHTML = `<strong>${replyLabel(run.replyMs)} for a 256-token reply</strong>
       <p>First text in ${waitLabel(run.firstTokenMs)} · ${run.decode} tok/s</p>
       ${stamp('Speed', run.speedAt)}${stamp('Quality', run.qualityAt)}`;
-    get('#score-setup').textContent = model.maker + ' · Cloud reference';
+    get('#score-setup').textContent = model.maker + ' · ' + setup;
   }
   get('#score-details').open = false;
   if (!cloud) get('#score-details div').innerHTML = `<p>${escapeHTML(model.name)} · ${escapeHTML(model.engine)}</p>
@@ -771,11 +775,33 @@ function chartReady({run, capacity, missing, cloud}) {
     run.replyMs > run.firstTokenMs;
 }
 
-function scatter(rows, maximum, selected, matchesSetup, scored) {
+const effortLabels = {none:'Off', low:'Low', medium:'Medium', high:'High', xhigh:'Extra high', max:'Max', adaptive:'Auto', enabled:'On'};
+const orderedEfforts = ['none','low','medium','high','xhigh','max'];
+
+function effortFamily(row) {
+  const q = row.run.qualityV1;
+  if (row.cloud) return JSON.stringify(['cloud', row.model.maker, row.model.modelId, row.model.version || null]);
+  return JSON.stringify([row.profile, q?.engineRevision, q?.weightsRevision, q?.quantization]);
+}
+
+function scatter(rows, maximum, selected, matchesSetup, scored, comparing) {
   const ticks = Array.from({length: 6}, (_, i) => scored ? i * 20 : (5-i) * maximum / 5);
   const tick = (n, unit = '') => `<span>${+n.toPrecision(5)}${unit}</span>`;
   // Shorter elapsed times appear farther right.
   const percent = ({run}) => scored ? run.speedScore : 100 * (1 - run.replyMs / 1000 / maximum);
+  function connections() {
+    if (!comparing || rows.length < 2) return '';
+    const first = rows[0], index = first.run.qualityV1;
+    if (first.cloud ? !first.model.version || first.model.version === first.model.modelId :
+        !index.engineRevision || !index.weightsRevision || !index.quantization) return '';
+    const points = new Map(rows.map(row => [row.effort, row]));
+    const lines = orderedEfforts.slice(1).map((name, i) => {
+      const a = points.get(orderedEfforts[i]), b = points.get(name);
+      if (!a || !b || effortFamily(a) !== effortFamily(b)) return '';
+      return `<line x1="${percent(a)}%" y1="${100 - a.run.qualityV1.score}%" x2="${percent(b)}%" y2="${100 - b.run.qualityV1.score}%"/>`;
+    }).join('');
+    return `<svg class="effort-lines tone-${first.tone}" aria-hidden="true">${lines}</svg>`;
+  }
   function mark(row) {
     const {run, model, key, setup, tone} = row;
     const index = run.qualityV1;
@@ -785,26 +811,26 @@ function scatter(rows, maximum, selected, matchesSetup, scored) {
     const value = scored ? 'Speed ' + run.speedScore.toFixed(1) : replyLabel(run.replyMs);
     const label = escapeHTML(`${model.title} · ${setup} · ${value} · ${detail} · ${limit}`);
     const x = percent(row);
-    const name = row.cloud ? escapeHTML(model.title) + cloudDate(run) : rows.some(other => other.tier === row.tier && other.run.topology !== run.topology) ?
+    const name = comparing ? effortLabels[row.effort] + (row.cloud ? cloudDate(run) : '') : row.cloud ? escapeHTML(model.title) + cloudDate(run) : rows.some(other => other.tier === row.tier && other.run.topology !== run.topology) ?
       escapeHTML(setup) : countLabel(row.tier.count);
     const title = escapeHTML(model.short || model.title);
     return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 53 ? 'to-left' : ''} ${index?.score > 75 ? 'below' : ''}"
       data-result="${key}" data-x="${x}" data-y="${100-index.score}" aria-label="${label}. View model details"
       ${row.cloud ? 'aria-haspopup="dialog" aria-controls="score-dialog"' : `aria-expanded="${selected === key}" aria-controls="models install"`}>
       <span class="plot-dot"></span>
-      <span class="mark-label">${row.cloud ? '' : `<span class="mark-title">${title} · </span>`}${name}<b>${scored ? detail + ' · ' : ''}${value}</b></span>
+      <span class="mark-label">${row.cloud || comparing ? '' : `<span class="mark-title">${title} · </span>`}${name}<b>${scored ? detail + ' · ' : ''}${value}</b></span>
       <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail} · ${value}<br>${limit}</span>
     </button>`;
   }
   const legend = [...new Map(rows.filter(row => !row.cloud).map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
   const cloudKey = rows.some(row => row.cloud) ? '<span class="tone-cloud"><i></i>Cloud</span>' : '';
-  return `<figure class="fire-graph ${rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus ${scored ? 'Speed Score' : 'reply time'}">
+  return `<figure class="fire-graph ${comparing ? 'by-effort' : rows.length > 4 ? 'dense' : ''}" aria-label="FIRE Score versus ${scored ? 'Speed Score' : 'reply time'}">
     <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
         <div class="plot-y" aria-hidden="true">${[100,80,60,40,20,0].map(n => tick(n)).join('')}</div>
-        ${rows.map(mark).join('')}
+        ${connections()}${rows.map(mark).join('')}
       </div>
       <div class="plot-x" aria-hidden="true">${ticks.map(n => tick(n, scored ? '' : 's')).join('')}</div>
     </div>
@@ -825,6 +851,18 @@ function arrangeLabels(chart) {
     const {width, height} = label.getBoundingClientRect();
     if (!width) continue;
     const {left, right, top, bottom} = mark.getBoundingClientRect();
+    if (field.closest('.by-effort')) {
+      const x = Math.min(bounds.right - width, Math.max(bounds.left, (left + right - width) / 2));
+      const y = [top - height - 2, bottom + 2].find(y => y >= bounds.top && y + height <= bounds.bottom &&
+        occupied.every(r => x + width <= r.left || x >= r.right || y + height <= r.top || y >= r.bottom));
+      label.hidden = y === undefined || width > bounds.width;
+      if (!label.hidden) {
+        label.style.left = (x - left) + 'px';
+        label.style.top = (y - top) + 'px';
+        occupied.push({left:x - 4, right:x + width + 4, top:y - 3, bottom:y + height + 3});
+      }
+      continue;
+    }
     const y = (top + bottom - height) / 2;
     const choices = [right + 4, left - 4 - width];
     if (mark.classList.contains('to-left')) choices.reverse();
@@ -847,26 +885,50 @@ function speedChart(data, choose, compare, changeInput) {
   const scope = get('#my-setup');
 
   const profiles = [];
+  const entries = [...Object.entries(data.benchmarks), ...Object.entries(data.variants || {})];
   for (const tier of data.tiers) {
     for (const pick of tier.picks) {
       const model = data.models[pick.model];
       if (model.type !== 'language') continue;
       const keys = typeof pick.result === 'string' ? [pick.result] : Object.values(pick.result);
-      for (const key of new Set(keys)) {
-        const run = data.benchmarks[key];
-        if (run?.status !== 'ready') continue;
+      for (const [key, run] of entries) {
+        const profile = run.profile || key;
+        if (!keys.includes(profile) || run.status !== 'ready') continue;
+        const effort = run.reasoningEffort || (profile === key ? 'none' : null);
+        if (!Object.hasOwn(effortLabels, effort)) continue;
         const connection = run.topology === 'switch' ? 'Switch' :
           run.topology === 'ring' ? tier.count === 2 ? 'Direct link' : 'Ring' : '';
-        const setup = [countLabel(tier.count), connection].filter(Boolean).join(' · ');
+        const hardware = [countLabel(tier.count), connection].filter(Boolean).join(' · ');
+        const setup = hardware + ' · Thinking ' + effortLabels[effort];
         const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
-        profiles.push({key, tier, pick, capacity, model, setup, run, tone: data.tiers.indexOf(tier) % 5});
+        profiles.push({key, profile, effort, hardware, tier, pick, capacity, model, setup, run, base:run, tone: data.tiers.indexOf(tier) % 5});
       }
     }
   }
   const cloudToggle = get('#show-cloud');
-  const cloudRows = (data.cloud?.models || []).map(run => ({
-    cloud: true, key: 'cloud-' + run.modelId, model: run, setup: 'Cloud reference', tone: 'cloud', run
+  const cloudRows = (data.cloud?.models || []).filter(run => Object.hasOwn(effortLabels, run.reasoningEffort)).map(run => ({
+    cloud: true, key: 'cloud-' + run.slug, model: run, effort:run.reasoningEffort, tone:'cloud', run,
+    hardware:'Cloud reference', setup:'Cloud reference · Thinking ' + effortLabels[run.reasoningEffort]
   }));
+  const allRows = profiles.concat(cloudRows);
+  const chips = get('#efforts'), focus = get('#level-focus');
+  let effort = 'none', family = null;
+  const relevant = row => family ? effortFamily(row) === family : row.effort === effort;
+  const availableRows = () => cloudToggle.checked ? allRows : profiles;
+  function renderEfforts() {
+    const levels = new Set(availableRows().filter(row => !row.cloud || chartReady(row)).map(row => row.effort));
+    levels.add(effort);
+    const focused = chips.contains(document.activeElement);
+    chips.innerHTML = Object.entries(effortLabels).filter(([key]) => levels.has(key)).map(([key, label]) =>
+      `<label><input type="radio" name="effort" value="${key}" ${key === effort ? 'checked' : ''}>${label}</label>`).join('');
+    get('#thinking').hidden = !!family;
+    scope.parentElement.hidden = !!family;
+    focus.hidden = !family;
+    if (family) {
+      const first = allRows.find(relevant);
+      focus.querySelector('span').textContent = first.model.title + ' · ' + first.hardware + ' · Thinking levels';
+    } else if (focused) chips.querySelector(':checked').focus({preventScroll:true});
+  }
   const sizes = get('#input-sizes');
   const views = get('#chart-view');
   const scoreOption = views.querySelector('[value="score"]');
@@ -884,7 +946,7 @@ function speedChart(data, choose, compare, changeInput) {
       row.run = {...row.model, ...timing};
     }
     for (const row of profiles) {
-      const base = data.benchmarks[row.key];
+      const base = row.base;
       const timing = base.inputSizes?.[size]?.fresh;
       const followup = base.inputSizes?.[size]?.followup;
       const testLabel = timing ?
@@ -912,7 +974,9 @@ function speedChart(data, choose, compare, changeInput) {
       }
       if (!row.missing && !row.run.replyMs) row.missing = 'No time';
     }
-    scoreOption.disabled = !profiles.some(row => chartReady(row) && row.run.speedScore != null);
+    const candidates = availableRows().filter(row => relevant(row) && chartReady(row));
+    scoreOption.disabled = candidates.filter(row => row.run.speedScore != null).length < (family ? 2 : 1);
+    renderEfforts();
     scored = preference === 'score' && !scoreOption.disabled;
     views.querySelector(scored ? '[value="score"]' : '[value="reply"]').checked = true;
     sort = primary();
@@ -939,13 +1003,25 @@ function speedChart(data, choose, compare, changeInput) {
   const filters = get('#speeds .filters');
   let facets = [];
   function updateFilters() {
-    const options = cloudToggle.checked && !scored ? profiles.concat(cloudRows.filter(chartReady)) : profiles;
+    const options = family ? [] : availableRows().filter(row => relevant(row) && (!row.cloud || (!scored && chartReady(row))));
     filters.querySelectorAll('.facet').forEach(group => group.remove());
     filters.hidden = new Set(options.map(p => p.model)).size < 5;
     facets = modelFilters(filters, options, draw);
     search.value = '';
   }
   updateFilters();
+  function changeEffort(level, group = null) {
+    effort = level;
+    family = group;
+    setInput(size);
+    updateFilters();
+    changeInput();
+  }
+  chips.onchange = event => changeEffort(event.target.value);
+  focus.querySelector('button').onclick = () => {
+    changeEffort(effort);
+    chips.querySelector(':checked').focus({preventScroll:true});
+  };
   const neighbors = get('#neighbors');
   get('#neighbors-close').onclick = () => neighbors.close();
   neighbors.onclick = event => { if (event.target === neighbors) neighbors.close(); };
@@ -956,11 +1032,19 @@ function speedChart(data, choose, compare, changeInput) {
   get('#score-close').onclick = () => dialog.close();
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
   get('#configurator').addEventListener('click', event => {
+    const compareLevels = event.target.closest('[data-levels]');
+    if (compareLevels) {
+      const row = allRows.find(item => item.key === compareLevels.dataset.levels);
+      changeEffort(row.effort, effortFamily(row));
+      focus.querySelector('button').focus({preventScroll:true});
+      get('#speeds').scrollIntoView();
+      return;
+    }
     const rate = event.target.closest('[data-speed]');
-    if (rate) return showSpeed([...profiles, ...cloudRows].find(p => p.key === rate.dataset.speed), size, rate.hasAttribute('data-breakdown'));
+    if (rate) return showSpeed(allRows.find(p => p.key === rate.dataset.speed), size, rate.hasAttribute('data-breakdown'));
     const target = event.target.closest('[data-score],[data-result]');
     if (!target) return;
-    const row = [...profiles, ...cloudRows].find(p => p.key === (target.dataset.score || target.dataset.result));
+    const row = allRows.find(p => p.key === (target.dataset.score || target.dataset.result));
     if (!row) return;
     // Offer a choice if more than one real point falls within a single tap target.
     if (target.matches('.plot-mark')) {
@@ -971,7 +1055,7 @@ function speedChart(data, choose, compare, changeInput) {
       });
       if (nearby.length > 1) {
         get('#neighbors-list').innerHTML = nearby.map(point => {
-          const item = [...profiles, ...cloudRows].find(p => p.key === point.dataset.result);
+          const item = allRows.find(p => p.key === point.dataset.result);
           return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
             <span>FIRE ${item.run.qualityV1.score} · ${scored ? 'Speed ' + item.run.speedScore.toFixed(1) : replyLabel(item.run.replyMs)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
         }).join('');
@@ -981,15 +1065,16 @@ function speedChart(data, choose, compare, changeInput) {
     }
     if (neighbors.open) neighbors.close();
     if (row.cloud || target.hasAttribute('data-score')) showTests(row);
-    else choose(row);
+    else { effort = row.effort; choose(row); }
   });
   let tier, topology, selected;
   const matchesSetup = row => row.tier === tier && (tier.count === 1 || row.run.topology === topology);
-  const label = ({model, setup, run, cloud}) => {
-    if (cloud) return `<span class="speed-label">${escapeHTML(model.title)}<span>${escapeHTML(model.maker)} · Cloud reference</span>${cloudDate(run)}</span>`;
+  const label = ({model, setup, run, cloud, effort}) => {
+    const name = family ? 'Thinking ' + effortLabels[effort] : escapeHTML(model.title);
+    if (cloud) return `<span class="speed-label">${name}<span>${escapeHTML(model.maker)} · ${family ? escapeHTML(model.title) : escapeHTML(setup)}</span>${cloudDate(run)}</span>`;
     const variant = run.qualityV1?.quantization || model.quantization;
     const observed = run.shared?.[size]?.stop === 'safety_limit';
-    return `<span class="speed-label">${escapeHTML(model.title)}<span>${escapeHTML([model.maker, variant, setup].filter(Boolean).join(' · '))}</span>
+    return `<span class="speed-label">${name}<span>${family ? escapeHTML(model.title) : escapeHTML([model.maker, variant, setup].filter(Boolean).join(' · '))}</span>
       ${observed ? '<span class="observed">Safety limit reached · Peak unconfirmed</span>' : ''}</span>`;
   };
   const modelButton = (row, content) => row.cloud ?
@@ -1000,12 +1085,13 @@ function speedChart(data, choose, compare, changeInput) {
     <span class="sr">View details and install</span>${icon('arrow')}</button>`;
   function draw() {
     const query = search.value.toLowerCase().trim().split(/\s+/);
-    const available = profiles.filter(matchesSetup);
-    const inputs = new Set(profiles.map(row => row.run.promptTokens));
-    const sample = size === 'short' ? (inputs.size === 1 && profiles[0]?.run.promptTokens ?
-      `Short coding prompt (${profiles[0].run.promptTokens} tokens).` : 'Short coding prompt.') :
+    const local = profiles.filter(relevant);
+    const available = local.filter(matchesSetup);
+    const inputs = new Set(local.map(row => row.run.promptTokens));
+    const sample = size === 'short' ? (inputs.size === 1 && local[0]?.run.promptTokens ?
+      `Short coding prompt (${local[0].run.promptTokens} tokens).` : 'Short coding prompt.') :
       `About ${(Math.round(Number(size) * .75 / 100) * 100).toLocaleString('en-US')} English words of input.`;
-    const visibleCloud = cloudToggle.checked && !scored ? cloudRows.filter(chartReady) : [];
+    const visibleCloud = cloudToggle.checked && !scored ? cloudRows.filter(row => relevant(row) && chartReady(row)) : [];
     get('#scope-name').textContent = visibleCloud.length ? 'Limit Sparks to my setup' : 'My setup only';
     const note = get('#cloud-note');
     note.hidden = !cloudToggle.checked;
@@ -1013,7 +1099,7 @@ function speedChart(data, choose, compare, changeInput) {
       'Cloud tests measure one reply at a time. Choose Reply time to see verified cloud results where available.' : visibleCloud.length ?
       'Blue diamonds show cloud models. Times include the subscription app and network. Select a diamond for the test dates and scores.' :
       'No cloud results verified for this input size yet. Each model needs all 240 questions and three timed replies.';
-    const matches = (scope.checked ? available : profiles).concat(visibleCloud).filter(({model, pick}) => {
+    const matches = (scope.checked && !family ? available : local).concat(visibleCloud).filter(({model, pick}) => {
       const text = [model.title, model.name, model.maker, model.family, model.quantization, pick?.rank, pick?.best, ...(model.tags || [])].join(' ').toLowerCase();
       return query.every(word => text.includes(word)) && facets.every(f => !f.value || f.value === model[f.key]);
     });
@@ -1031,16 +1117,23 @@ function speedChart(data, choose, compare, changeInput) {
       '<span>FIRE Score</span> vs. ' + (scored ? 'Speed Score' : 'reply time');
     const compareButton = get('#compare-models');
     const comparable = matches.filter(row => !row.missing && matchesSetup(row)).sort(orderBy('quality'));
-    compareButton.hidden = comparable.length < 2;
+    compareButton.hidden = !!family || comparable.length < 2;
     compareButton.onclick = () => compare(comparable);
     const guide = get('#speed-guide');
     const support = tier.status ? countLabel(tier.count) + ' · ' + tier.status + '.' :
       'No verified recipe for this setup yet.';
-    guide.textContent = visibleCloud.length && !matches.some(row => !row.cloud) ?
+    guide.textContent = family ?
+      'Each point is a separate test. Compare how long you wait and how often the model gets the answer right.' :
+      visibleCloud.length && !matches.some(row => !row.cloud) ?
       'Cloud models are shown for comparison. Select one to see its test results.' : visibleCloud.length && available.length ?
       'Select a Spark setup to install a model or a cloud model to see its test results.' : available.length ?
       'Select a model to install it or a score to see the breakdown.' :
       support + ' Showing other tested setups.';
+    if (!matches.length && !local.length && !visibleCloud.length) {
+      guide.textContent = 'No verified results at this thinking level and input size.';
+      plot.innerHTML = '<div class="planned"><span>Choose another thinking level or input size.</span></div>';
+      return;
+    }
     if (!matches.length) {
       const pending = tier.picks.filter(p => data.inProgress?.[resultKey(p, topology)]).map(p => data.models[p.model].title);
       const filtered = !scope.checked || available.length > 0;
@@ -1067,12 +1160,12 @@ function speedChart(data, choose, compare, changeInput) {
       const active = sort === metric;
       return `<button data-sort="${metric}" aria-pressed="${active}">${name}${active ? (metric.endsWith('Ms') ? ' ↑' : ' ↓') : ''}</button>`;
     };
-    const max = Math.max(1, ...profiles.concat(visibleCloud).filter(chartReady).map(({run}) =>
+    const max = Math.max(1, ...local.concat(visibleCloud).filter(chartReady).map(({run}) =>
       run.replyMs / 1000));
     const scale = 10 ** Math.floor(Math.log10(max / 5));
     const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15].map(n => n * scale).find(n => n * 5 >= max * 1.1);
     if (complete.length) {
-      chart.innerHTML = scatter(complete, step * 5, selected, matchesSetup, scored);
+      chart.innerHTML = scatter(complete, step * 5, selected, matchesSetup, scored, !!family);
       // The site CSP blocks style attributes in markup. Set individual properties via CSSOM.
       for (const point of chart.querySelectorAll('.plot-mark')) {
         point.style.left = point.dataset.x + '%';
@@ -1084,6 +1177,9 @@ function speedChart(data, choose, compare, changeInput) {
       const first = row.run.firstTokenMs;
       const inspect = chartReady(row);
       const title = escapeHTML(row.model.title) + ' on ' + row.setup;
+      const canCompare = !family && inspect && availableRows().some(other => other.effort !== row.effort &&
+        chartReady(other) && effortFamily(other) === effortFamily(row));
+      const compareLink = canCompare ? `<button class="level-link" data-levels="${row.key}" aria-label="Compare thinking levels for ${title}">Compare levels ${icon('arrow')}</button>` : '';
       const reply = inspect ? `<button class="${scored ? 'wait-value' : 'rate-value'}" data-name="Reply time" data-speed="${row.key}"
         aria-label="Reply time ${replyLabel(row.run.replyMs)} for ${title}. View timings"
         aria-haspopup="dialog" aria-controls="speed-dialog">${replyLabel(row.run.replyMs)}${scored ? '' : icon('arrow')}</button>` : '';
@@ -1098,7 +1194,7 @@ function speedChart(data, choose, compare, changeInput) {
         ${scored && inspect ? '<span class="wait-spacer" aria-hidden="true"></span>' :
           `<span class="wait-value" data-name="${scored ? 'Reply time' : 'First text'}">${!scored && first != null && (!row.missing || row.missing === 'No time') ? waitLabel(first) : empty}</span>`}
         <span class="limit-value">${row.cloud ? 'Not tested' : contextLabel(row.capacity) + ' <small>tokens</small>'}</span>`;
-      return `<li class="speed-row tone-${row.tone}${matchesSetup(row) ? ' on-setup' : ''}">${modelButton(row, details)}${speed}${reply}${fireResult(row)}</li>`;
+      return `<li class="speed-row tone-${row.tone}${matchesSetup(row) ? ' on-setup' : ''}">${modelButton(row, details)}${speed}${reply}${fireResult(row)}${compareLink}</li>`;
     }).join('');
     const untested = rows.some(row => row.missing === 'Pending');
     const noTime = rows.some(row => row.missing === 'No time');
@@ -1123,14 +1219,32 @@ function speedChart(data, choose, compare, changeInput) {
     facets.forEach(f => f.reset());
   }
   cloudToggle.onchange = () => {
-    updateFilters();
-    draw();
+    if (cloudToggle.checked && cloudRows.some(chartReady)) preference = 'reply';
+    changeEffort(effort);
   };
   scope.onchange = draw;
   search.oninput = draw;
   return {
-    profiles, setInput,
+    get profiles() { return profiles.filter(row => row.effort === effort && relevant(row)); },
+    leaveComparison() {
+      if (!family) return;
+      family = null;
+      setInput(size);
+      updateFilters();
+    },
+    restore(params) {
+      const level = params.get('effort') || 'none';
+      effort = Object.hasOwn(effortLabels, level) ? level : 'none';
+      cloudToggle.checked = params.get('cloud') === '1';
+      const group = availableRows().find(row => row.key === params.get('levels') && row.effort === effort);
+      family = group ? effortFamily(group) : null;
+      setInput(params.get('input'), params.get('view'));
+      updateFilters();
+    },
     addInput(params) {
+      if (effort !== 'none') params.set('effort', effort);
+      if (cloudToggle.checked) params.set('cloud', '1');
+      if (family) params.set('levels', allRows.find(row => relevant(row) && row.effort === effort).key);
       if (preference === 'reply') params.set('view', preference);
       if (size !== defaultSize || params.has('model') || params.has('compare')) params.set('input', size);
     },
@@ -1203,7 +1317,7 @@ function configure(data) {
     heading.textContent = row.model.title;
     comparisonBox.innerHTML = modelDetails(row);
     bindPlayback([row]);
-    install.innerHTML = installPanel(data, tier, row.pick, topo);
+    install.innerHTML = installPanel(data, tier, row.pick, topo, row);
     focusDetails();
   }
   function compare(entries) {
@@ -1226,26 +1340,28 @@ function configure(data) {
     }
   }
   get('#tiers').onchange = event => {
+    chart.leaveComparison();
     tier = data.tiers.find(t => t.count === Number(event.target.value));
     syncLink();
     render();
   };
   network.onchange = event => {
+    chart.leaveComparison();
     topo = event.target.value;
     syncLink();
     render();
   };
   function restore() {
     if (hashTier()) {
-      chart.setInput(parameters().get('input'), parameters().get('view'));
+      chart.restore(parameters());
       tier = hashTier();
       topo = parameters().get('topo') === 'ring' ? 'ring' : 'switch';
       render();
       const id = parameters().get('model');
       const ids = new Set((parameters().get('compare') || '').split(',').slice(0,2));
-      const rows = chart.profiles.filter(row => row.tier === tier && resultKey(row.pick, topo) === row.key);
+      const rows = chart.profiles.filter(row => row.tier === tier && resultKey(row.pick, topo) === row.profile);
       const selected = rows.find(row => row.pick.model === id);
-      if (selected) return choose(selected);
+      if (selected && Object.hasOwn(effortLabels, parameters().get('effort') || 'none')) return choose(selected);
       const compared = rows.filter(row => !row.missing && ids.has(row.pick.model));
       if (compared.length === 2) return compare(compared);
       if (id || parameters().has('compare')) return get('#speeds').scrollIntoView();
@@ -1263,7 +1379,7 @@ function configure(data) {
   models.onclick = event => {
     const button = event.target.closest('[data-model]');
     if (button) choose(chart.profiles.find(row => row.tier === tier && row.pick.model === button.dataset.model &&
-      resultKey(row.pick, topo) === row.key));
+      resultKey(row.pick, topo) === row.profile));
   };
   install.onclick = e => {
     const tab = e.target.closest('[role="tab"]');
