@@ -1,6 +1,6 @@
 # Fuego benchmark checklist
 
-Generated from engine registry `3f2c12029add15c118ad313ec2154731498e63ad`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
+Generated from engine registry `41015ed1f5e4160678489d63c2b8f422b6798331`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
 
 ## Collect next
 
@@ -26,7 +26,7 @@ Record engine revision, exact model and draft weight revisions, quantization, re
 
 The v1 answer quality score equally weights MMLU-Pro, GPQA Diamond, LiveCodeBench and IFEval. Keep GSM8K and HumanEval separate. Only publish an index for a ready setup with complete results from the pinned protocol, recorded weights and matching engine revisions.
 
-Scored setups: muse1, muse2, muse4, deep4-switch.
+Scored setups: muse1, muse2, muse4.
 
 - Collect MMLU-Pro results for deep4-ring.
 - Collect IFEval results for deep4-ring.
