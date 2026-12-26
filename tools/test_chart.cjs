@@ -84,22 +84,71 @@ async function test() {
         assert.match(await at(mark(key)).getAttribute('aria-label'),/Fuego’s pick/);
       }
     }
-    async function layout(width) {
+    async function layout(width, checkNames = false) {
       await page.setViewportSize({width,height:900});
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      const problems = await page.evaluate(() => {
+      const {issues, x, y} = await page.evaluate(() => {
         const all = selector => [...document.querySelectorAll(selector)];
         const rect = el => el.getBoundingClientRect();
         const field = document.querySelector('.plot-field');
         const bounds = rect(field);
         const issues = [];
         if (document.documentElement.scrollWidth > innerWidth) issues.push('page overflow');
+        // Infer both scales from the printed ticks, independently of the chart code.
+        function axis(name, start, size) {
+          const ticks = all('.plot-' + name + ' span');
+          const values = ticks.map(tick => Number(tick.innerText));
+          const first = values[0], last = values.at(-1);
+          if (ticks.length < 2 || !(name === 'x' ? last > first : first > last))
+            issues.push('invalid ' + name + ' domain');
+          const fraction = score => (score - first) / (last - first);
+          const grid = all('.plot-grid line').map(rect).filter(r => name === 'x' ? r.width === 0 : r.height === 0);
+          if (grid.length !== ticks.length - 2) issues.push(name + ' grid count');
+          let previousEnd = -Infinity;
+          for (const [i,tick] of ticks.entries()) {
+            const value = values[i];
+            const range = document.createRange();
+            range.selectNodeContents(tick);
+            const box = rect(range);
+            const offset = name === 'x' ? box.x : box.y;
+            const length = name === 'x' ? box.width : box.height;
+            const center = offset + length/2;
+            if (!(box.width && box.height && tick.innerText.trim() && value >= 0 && value <= 100) ||
+                offset < previousEnd || box.left < 0 || box.right > innerWidth ||
+                (i && fraction(value) <= fraction(values[i-1])) ||
+                Math.abs(center - start - size * fraction(value)) > 2)
+              issues.push(name + ' tick ' + tick.textContent + ' misplaced');
+            if (i && i < ticks.length - 1 && !grid.some(r => Math.abs(r[name]-center) <= 2))
+              issues.push(name + ' grid misses ' + value);
+            previousEnd = offset + length;
+          }
+          return {fraction, bounds:[Math.min(first,last), Math.max(first,last)]};
+        }
+        const left = bounds.x + field.clientLeft, top = bounds.y + field.clientTop;
+        const x = axis('x',left,field.clientWidth), y = axis('y',top,field.clientHeight);
+        const zoomed = [x,y].some(axis => axis.bounds[0] > 0 || axis.bounds[1] < 100);
+        if (/zoomed/i.test(document.querySelector('.fire-graph figcaption').innerText) !== zoomed)
+          issues.push('incorrect zoom note');
         const marks = all('.plot-mark');
-        for (const point of marks) {
+        const centers = marks.map(point => {
           const box = rect(point);
-          if (Math.abs(box.x + box.width/2 - bounds.x - field.clientLeft - field.clientWidth * point.dataset.x/100) > 1 ||
-              Math.abs(box.y + box.height/2 - bounds.y - field.clientTop - field.clientHeight * point.dataset.y/100) > 1)
+          const cx = box.x + box.width/2, cy = box.y + box.height/2;
+          const horizontal = x.fraction(+point.dataset.x), vertical = y.fraction(100 - point.dataset.y);
+          if (![horizontal,vertical].every(f => f >= -1e-9 && f <= 1+1e-9) ||
+              !(Math.abs(horizontal * 100 - point.dataset.left) < 1e-6 &&
+                Math.abs(vertical * 100 - point.dataset.top) < 1e-6) ||
+              Math.abs(cx - left - field.clientWidth * horizontal) > 1 ||
+              Math.abs(cy - top - field.clientHeight * vertical) > 1)
             issues.push(point.dataset.result + ' misplaced');
+          return {cx,cy};
+        });
+        for (const line of all('.effort-lines line, .leader-lines line')) {
+          const ends = line.closest('.effort-lines') ? [0,line.getTotalLength()] : [0];
+          for (const distance of ends) {
+            const point = line.getPointAtLength(distance).matrixTransform(line.getScreenCTM());
+            if (!centers.some(({cx,cy}) => Math.hypot(point.x-cx,point.y-cy) < 1.5))
+              issues.push('detached connector');
+          }
         }
         const labels = all('.mark-label:not([hidden])').map(rect);
         const dots = all('.plot-dot').map(rect);
@@ -108,14 +157,16 @@ async function test() {
             issues.push('label overlap');
         }
         if (marks.length !== all('.speed-row').length) issues.push('table mismatch');
-        return issues;
+        return {issues,x:x.bounds,y:y.bounds};
       });
-      assert.deepEqual(problems,[],String(width));
+      assert.deepEqual(issues,[],String(width));
+      if (!checkNames) return {x,y};
       for (const model of cloud.filter(m => m.maker === 'OpenAI')) {
         const label = at(mark('cloud-' + model.slug) + ' .mark-label');
         assert.ok(await label.isVisible(), model.title + ' hidden at ' + width);
         assert.equal(await label.innerText(), model.title);
       }
+      return {x,y};
     }
     assert.equal(await at('select#compare-levels').count(),1);
     assert.equal(await view(),solveReady ? 'solve' : 'solo');
@@ -148,7 +199,11 @@ async function test() {
       run.status === 'ready' && (!run.qualityV1.version || run.qualityV1.version === '1')));
     assert.equal(await at('.quality-method h3').first().innerText(),'FIRE Score');
     await checkScoreLabels();
-    for (const width of [1280,1100,820,768,390,320]) await layout(width);
+    const initial = await layout(1440,true);
+    for (const width of [1280,1100,820,768,390,320]) assert.deepEqual(await layout(width,true),initial);
+    if (solveReady && data.engineReport === '3f2c12029add15c118ad313ec2154731498e63ad' &&
+        data.cloud.revision === '8c14c41285c1558466fdf0a5c516d3205dde5da1')
+      assert.deepEqual(initial,{x:[30,75],y:[60,95]});
     await layout(1440);
     for (const [key,run] of local) {
       await click(mark(key)+' .mark-label');
@@ -188,6 +243,48 @@ async function test() {
     }
     await click('#options-button');
     assert.equal(await at('#chart-view label:has([value=solve])').isVisible(),solveReady);
+    // Every eligible effort retains its raw scores, even when a tight group shares labels.
+    await check('effort','all');
+    const allRows = [
+      ...Object.entries(localRuns).filter(([,run]) => run.status === 'ready'),
+      ...data.cloud.models.map(run => ['cloud-' + run.slug, run])
+    ].filter(([,run]) => (run.timings?.['8192'] || run.inputSizes?.['8192']?.fresh)?.soloScore != null);
+    assert.deepEqual(await chartKeys('.plot-mark'),allRows.map(([key]) => key).sort());
+    const fastest = new Map();
+    for (const [key,run] of allRows) {
+      const group = run.modelId || run.profile || key;
+      const speed = solveReady ? run.solveTime.score : (run.timings?.['8192'] || run.inputSizes['8192'].fresh).soloScore;
+      assert.equal(+(await at(mark(key)).getAttribute('data-x')),speed,key);
+      assert.equal(+(await at(mark(key)).getAttribute('data-y')),100-run.qualityV1.score,key);
+      fastest.set(group,Math.max(fastest.get(group) ?? 0,speed));
+    }
+    const expanded = await layout(320);
+    assert.deepEqual(await layout(1440),expanded);
+    await check('effort','fastest');
+    const winners = await chartKeys('.plot-mark');
+    assert.equal(winners.length,fastest.size);
+    for (const key of winners) {
+      const [,run] = allRows.find(([id]) => id === key);
+      const group = run.modelId || run.profile || key;
+      assert.equal(+(await at(mark(key)).getAttribute('data-x')),fastest.get(group),key);
+      fastest.delete(group);
+    }
+    await layout(390);
+    await check('effort','best');
+    assert.deepEqual(await layout(1440),initial);
+    // Single-result and empty searches must not leave an invalid or stale scale.
+    await at('#speed-search').fill('Haiku');
+    assert.equal(await at('.plot-mark').count(),1);
+    await layout(390);
+    await at('#speed-search').fill('no-such-model');
+    assert.equal(await at('.plot-field').count(),0);
+    await at('#speed-search').fill('');
+    assert.deepEqual(await layout(1440),initial);
+    await click('#show-cloud');
+    assert.equal(await at('.plot-mark.tone-cloud').count(),0);
+    await layout(390);
+    await click('#show-cloud');
+    assert.deepEqual(await layout(1440),initial);
     // Inspect Off directly even if a different effort wins Best value.
     const exceptions = Object.entries(localRuns).filter(([,run]) => run.status === 'ready' &&
       (run.reasoningEffort || 'none') === 'none' && run.reasoningUsage?.nonzero);
@@ -208,8 +305,10 @@ async function test() {
     if (solveReady) await check('view','solo');
     await check('length',1024);
     await checkCloudPicks(1024);
+    await layout(390);
     await check('length',32768);
     await checkCloudPicks(32768);
+    await layout(1440);
     await check('view','team');
     assert.equal(await at('.tone-cloud.plot-mark').count(),0);
     const mixedTeam = size => new Set(local.filter(([,run]) => run.teamV2?.[size])
@@ -217,6 +316,7 @@ async function test() {
     assert.equal(await at('#quality-limits').isVisible(),mixedTeam(await at('[name=length]:checked').inputValue()));
     for (const size of [1024,8192]) {
       await check('length',size);
+      await layout(1440);
       assert.equal(await at('#quality-limits').isVisible(),mixedTeam(size));
       for (const [key,run] of local) {
         const group = run.teamV2?.[size];
@@ -236,6 +336,8 @@ async function test() {
     assert.equal(await at('[name=view]:checked').inputValue(),'team');
     await check('view','solo');
     await check('effort','low');
+    await layout(390);
+    await layout(1440);
     assert.equal(await at('.plot-mark.tone-cloud').count(),data.cloud.models.filter(m=>m.reasoningEffort==='low').length);
     await check('effort','best');
     await checkCloudPicks(8192);
@@ -243,6 +345,8 @@ async function test() {
     await at('#compare-levels').selectOption(await comparison.getAttribute('value'));
     assert.ok(await at('#level-focus').isVisible());
     assert.equal(await at('.plot-mark').count(),data.cloud.models.filter(m => m.modelId === 'claude-haiku-5-5').length);
+    await layout(390);
+    await layout(1440);
     await click('#level-focus button');
     await checkCloudPicks(8192);
     if (!await at('#proof-table').evaluate(el=>el.open)) await click('#proof-table summary');
@@ -455,6 +559,21 @@ async function test() {
       await load(setup);
       assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),pick);
     }
+    // Exact boundary scores exercise clamping. Filtering removes both outliers.
+    for (const [key,value] of [['muse1',0],['muse2',100]]) {
+      data.benchmarks[key].qualityV1.score = value;
+      data.benchmarks[key].inputSizes['8192'].fresh.soloScore = value;
+    }
+    for (const run of data.cloud.models.filter(m => m.modelId === haiku.modelId))
+      run.version = 'test-snapshot';
+    await load();
+    await click('#options-button');
+    await check('view','solo');
+    assert.deepEqual(await layout(320),{x:[0,100],y:[0,100]});
+    await at('#compare-levels').selectOption(await comparison.getAttribute('value'));
+    assert.ok(await at('.effort-lines line').count());
+    const zoomed = await layout(1440);
+    assert.ok(zoomed.x[1] - zoomed.x[0] < 100 && zoomed.y[1] - zoomed.y[0] < 100);
     assert.deepEqual(errors,[]);
     console.log('Chart, proof, recommendations and recipes passed under production CSP');
   } finally { await browser.close(); }

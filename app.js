@@ -606,7 +606,10 @@ function chartReady({run, missing, cloud}) {
 }
 
 const effortLabels = {none:'Off', low:'Low', medium:'Medium', high:'High', xhigh:'Extra high', max:'Max', adaptive:'Auto', enabled:'On'};
+const comparisonModes = {best:'Best value', fastest:'Fastest', all:'All settings'};
 const orderedEfforts = ['none','low','medium','high','xhigh','max'];
+
+const modelGroup = row => row.cloud ? 'cloud:' + row.model.modelId : row.profile;
 
 // Rank one common metric across the catalog, before rounding for display.
 function markBestValue(rows, useSolve) {
@@ -622,7 +625,7 @@ function markBestValue(rows, useSolve) {
     const correct = suites.reduce((total, name) => total + run.testSummary.suites[name][0], 0);
     const fire = 100 * correct / 240;
     const speed = useSolve ? base.solveTime.score : 100 * trial.effectiveTps / (trial.effectiveTps + 50);
-    const id = row.cloud ? 'cloud:' + row.model.modelId : row.profile;
+    const id = modelGroup(row);
     if (!candidates.has(id)) candidates.set(id, []);
     candidates.get(id).push({row, speed, value:(fire + speed) / 2});
   }
@@ -647,8 +650,35 @@ function effortFamily(row) {
   return JSON.stringify([row.profile, q?.engineRevision, q?.weightsRevision, q?.quantization]);
 }
 
-function scatter(rows, matchesSetup, team, comparing, solve) {
-  const ticks = [0,20,40,60,80,100];
+// Use the same linear projection for ticks, dots and connections. Keep at
+// least 15 points of context so a small difference never fills the plot.
+function scoreAxis(values) {
+  const low = Math.min(...values), high = Math.max(...values);
+  const pad = Math.max(2.5, (high - low) / 10);
+  let min = Math.max(0, Math.floor((low - pad) / 5) * 5);
+  let max = Math.min(100, Math.ceil((high + pad) / 5) * 5);
+  if (max - min < 15) {
+    min = Math.max(0, Math.min(85, Math.round(((low + high) / 2 - 7.5) / 5) * 5));
+    max = min + 15;
+  }
+  const step = max - min <= 45 ? 5 : max - min <= 80 ? 10 : 20;
+  min = Math.floor(min / step) * step;
+  max = Math.ceil(max / step) * step;
+  const ticks = Array.from({length:(max - min) / step + 1}, (_,i) => min + i * step);
+  return {min, max, ticks, percent: value => 100 * (value - min) / (max - min)};
+}
+
+function scatter(rows, matchesSetup, team, comparing, solve, allSettings) {
+  const speedAxis = scoreAxis(rows.map(row => row.run.speedScore));
+  const fireAxis = scoreAxis(rows.map(row => row.run.qualityV1.score));
+  const left = row => speedAxis.percent(row.run.speedScore);
+  const top = row => 100 - fireAxis.percent(row.run.qualityV1.score);
+  const zoomed = [speedAxis,fireAxis].some(axis => axis.min > 0 || axis.max < 100);
+  const grid = (axis, coord) => axis.ticks.slice(1,-1).map(value => {
+    const pos = axis.percent(value) + '%';
+    return coord === 'x' ? `<line x1="${pos}" x2="${pos}" y2="100%"/>` :
+      `<line y1="${pos}" y2="${pos}" x2="100%"/>`;
+  }).join('');
   const tick = n => `<span>${n}</span>`;
   function connections() {
     if (!comparing || rows.length < 2) return '';
@@ -659,7 +689,7 @@ function scatter(rows, matchesSetup, team, comparing, solve) {
     const lines = orderedEfforts.slice(1).map((name, i) => {
       const a = points.get(orderedEfforts[i]), b = points.get(name);
       if (!a || !b || effortFamily(a) !== effortFamily(b) || fireVersion(a.run) !== fireVersion(b.run)) return '';
-      return `<line x1="${a.run.speedScore}%" y1="${100 - a.run.qualityV1.score}%" x2="${b.run.speedScore}%" y2="${100 - b.run.qualityV1.score}%"/>`;
+      return `<line x1="${left(a)}%" y1="${top(a)}%" x2="${left(b)}%" y2="${top(b)}%"/>`;
     }).join('');
     return `<svg class="effort-lines tone-${first.tone}" aria-hidden="true">${lines}</svg>`;
   }
@@ -673,14 +703,18 @@ function scatter(rows, matchesSetup, team, comparing, solve) {
     if (run.token8k) info.unshift(`8K · ${run.token8k.effectiveTps.toFixed(2)} tok/s · ${replyLabel(run.token8k.actualMs)} per reply`);
     if (run.solveTime) info.unshift(`Median ${replyLabel(run.solveTime.median_ms)} · 90th percentile ${replyLabel(run.solveTime.p90_ms)}`);
     const label = escapeHTML([model.title, setup, detail, ...info].join(' · '));
-    const sameTier = rows.some(other => other.tier === row.tier && other.profile !== row.profile);
+    const showConnection = !row.cloud && rows.some(other => other.tier === row.tier &&
+      other.pick?.model === row.pick.model && other.profile !== row.profile);
     const name = comparing ? effortLabels[row.effort] : row.cloud ?
       model.title.replace(/^Claude /, '') :
-      (model.short || model.title) + ' · ' + (sameTier ? row.hardware : countLabel(row.tier.count));
-    return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${x > 50 ? 'to-left' : ''} ${y > 50 ? 'below' : ''}"
-      data-result="${key}" data-x="${x}" data-y="${100-y}" aria-label="${label}. ${row.cloud ? 'Compare results' : 'Select this setup'}"
+      (model.short || model.title) + ' · ' + (showConnection ? row.hardware : countLabel(row.tier.count));
+    const caption = allSettings && rows.some(other => other !== row && modelGroup(other) === modelGroup(row))
+      ? name + ' · ' + effortLabels[row.effort] : name;
+    const showLabel = !allSettings || rows.length <= 16 || row.bestValue || matchesSetup(row);
+    return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${left(row) > 50 ? 'to-left' : ''} ${top(row) < 50 ? 'below' : ''}"
+      data-left="${left(row)}" data-top="${top(row)}" data-result="${key}" data-x="${x}" data-y="${100-y}" aria-label="${label}. ${row.cloud ? 'Compare results' : 'Select this setup'}"
       ${row.cloud ? 'aria-haspopup="dialog" aria-controls="speed-dialog"' : 'aria-controls="recommendation"'}>
-      <span class="plot-dot"></span><span class="mark-label">${escapeHTML(name)}</span>
+      <span class="plot-dot"></span>${showLabel ? `<span class="mark-label">${escapeHTML(caption)}</span>` : ''}
       <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail}<br>${info.join('<br>')}</span>
     </button>`;
   }
@@ -688,17 +722,18 @@ function scatter(rows, matchesSetup, team, comparing, solve) {
     .map(([count,tone]) => `<span class="tone-${tone}"><i></i>${countLabel(count)}</span>`).join('');
   const cloudKey = rows.some(row => row.cloud) ? '<span class="tone-cloud"><i></i>Cloud</span>' : '';
   const speed = solve ? 'Solve Speed Score' : team ? 'Team Speed Score' : 'Token Speed Score';
-  return `<figure class="fire-graph" aria-label="Quality Score versus ${speed}">
+  return `<figure class="fire-graph" aria-label="FIRE Score ${fireAxis.min} to ${fireAxis.max} versus ${speed} ${speedAxis.min} to ${speedAxis.max}, both out of 100">
     <div class="graph-cap"><span><img alt="" width="17" height="20" src="assets/flame.svg"> FIRE Score ↑</span><div class="plot-key">${legend}${cloudKey}</div></div>
     <div class="graph-frame">
       <div class="plot-field">
-        <div class="plot-y" aria-hidden="true">${ticks.slice().reverse().map(tick).join('')}</div>
+        <div class="plot-y" aria-hidden="true">${fireAxis.ticks.slice().reverse().map(tick).join('')}</div>
+        <svg class="plot-grid" aria-hidden="true">${grid(speedAxis,'x')}${grid(fireAxis,'y')}</svg>
         <svg class="leader-lines" aria-hidden="true"></svg>
         ${connections()}${rows.map(mark).join('')}
       </div>
-      <div class="plot-x" aria-hidden="true">${ticks.map(tick).join('')}</div>
+      <div class="plot-x" aria-hidden="true">${speedAxis.ticks.map(tick).join('')}</div>
     </div>
-    <figcaption>${speed} →</figcaption>
+    <figcaption>${speed} →${zoomed ? '<span>Zoomed axes · Scores out of 100</span>' : ''}</figcaption>
   </figure>`;
 }
 
@@ -708,12 +743,13 @@ function arrangeLabels(chart) {
   if (!field || !field.clientWidth) return;
   const width = field.clientWidth, height = field.clientHeight;
   const marks = [...field.querySelectorAll('.plot-mark')].map(mark => ({
-    mark, x:width * mark.dataset.x / 100, y:height * mark.dataset.y / 100
+    mark, x:width * mark.dataset.left / 100, y:height * mark.dataset.top / 100
   })).sort((a,b) => a.y - b.y);
   const occupied = marks.map(({x,y}) => ({x:x-12,y:y-12,w:24,h:24}));
   const lines = [];
   for (const {mark,x,y} of marks) {
     const label = mark.querySelector('.mark-label');
+    if (!label) continue;
     label.hidden = false;
     const w = label.offsetWidth, h = label.offsetHeight;
     const choices = [];
@@ -814,6 +850,18 @@ function speedChart(data, choose, compare, changeInput, select) {
   }
   function filtered(pool) {
     if (family) return pool.filter(row => effortFamily(row) === family);
+    if (effort === 'all') return pool;
+    if (effort === 'fastest') {
+      const fastest = new Map();
+      for (const row of pool) {
+        const id = modelGroup(row);
+        const prior = fastest.get(id);
+        if (!prior || row.run.speedScore > prior.run.speedScore ||
+            (row.run.speedScore === prior.run.speedScore && row.run.qualityV1.score > prior.run.qualityV1.score))
+          fastest.set(id,row);
+      }
+      return [...fastest.values()];
+    }
     return effort === 'best' ? pool.filter(row => row.bestValue) : pool.filter(row => row.effort === effort);
   }
   function setInput(length, view) {
@@ -868,8 +916,8 @@ function speedChart(data, choose, compare, changeInput, select) {
     if (!filtered(pool).length) effort = 'best';
     const levels = new Set(pool.map(row => row.effort));
     const focused = chips.contains(document.activeElement);
-    chips.innerHTML = Object.entries({best:'Best value', ...effortLabels})
-      .filter(([key]) => key === 'best' || levels.has(key)).map(([key,label]) =>
+    chips.innerHTML = Object.entries({...comparisonModes, ...effortLabels})
+      .filter(([key]) => Object.hasOwn(comparisonModes,key) || levels.has(key)).map(([key,label]) =>
         `<label><input type="radio" name="effort" value="${key}" ${key === effort ? 'checked' : ''}>${label}</label>`).join('');
     get('#thinking').hidden = !!family || !levels.size;
     focus.hidden = !family;
@@ -925,7 +973,14 @@ function speedChart(data, choose, compare, changeInput, select) {
     let row = allRows.find(r => r.key === (d.result || d.score || d.speed || d.levels || d.setup));
     if (!row) return;
     if (d.levels) return compareLevels(row);
-    if (d.setup) { if (family) effort = row.effort; return choose(row); }
+    if (d.setup) {
+      if (family || effort === 'all' || effort === 'fastest') {
+        effort = row.effort;
+        family = null;
+        setInput(size,currentView());
+      }
+      return choose(row);
+    }
     if (target.matches('.plot-mark') && event.detail && !event.target.closest('.mark-label')) {
       const distance = point => {
         const rect = point.getBoundingClientRect();
@@ -974,7 +1029,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     const rows = filtered(pool).filter(row => (!scope.checked || matchesSetup(row)) &&
       query.every(word => [row.model.title,row.model.maker,row.model.family,row.pick?.best,row.setup,...(row.model.tags || [])]
         .join(' ').toLowerCase().includes(word)));
-    const comparison = rows.filter(matchesSetup);
+    const comparison = rows.filter(row => matchesSetup(row) && (effort !== 'all' || row.bestValue));
     const compareButton = get('#compare-models');
     compareButton.hidden = !!family || comparison.length < 2;
     compareButton.onclick = () => compare(comparison);
@@ -982,7 +1037,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     get('#input-note').textContent = [solve ? 'Solve Speed' : team ? 'Team Speed' : 'Token Speed',
       solve ? '240 FIRE questions' : contextLabel(+size) + ' input',
       family ? 'Comparing levels' : effort === 'best' ? 'Best value · Fuego’s pick for each model' :
-      'Thinking ' + effortLabels[effort]].join(' · ');
+      comparisonModes[effort] || 'Thinking ' + effortLabels[effort]].join(' · ');
     get('#speed-guide').textContent = family ? 'Choose a thinking level to see its results.' : solve ?
       'Higher means more correct answers. Farther right means shorter waits across typical and slower replies.' : team ?
       'Higher means better answers. Farther right means faster replies for more people sharing the same hardware.' :
@@ -1002,10 +1057,10 @@ function speedChart(data, choose, compare, changeInput, select) {
       plot.replaceChildren();
       return;
     }
-    chart.innerHTML = scatter(rows, row => chosen === row, team, !!family, solve);
+    chart.innerHTML = scatter(rows, row => chosen === row, team, !!family, solve, effort === 'all' && !family);
     for (const point of chart.querySelectorAll('.plot-mark')) {
-      point.style.left = point.dataset.x + '%';
-      point.style.top = point.dataset.y + '%';
+      point.style.left = point.dataset.left + '%';
+      point.style.top = point.dataset.top + '%';
       if (!point.classList.contains('tone-cloud')) point.setAttribute('aria-pressed',point.dataset.result === chosen?.key);
     }
     arrangeLabels(chart);
@@ -1051,7 +1106,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     },
     restore(params) {
       const level = params.get('effort');
-      effort = Object.hasOwn(effortLabels,level) ? level : 'best';
+      effort = Object.hasOwn(effortLabels,level) || Object.hasOwn(comparisonModes,level) ? level : 'best';
       cloudToggle.checked = params.get('cloud') !== '0';
       const group = allRows.find(row => row.key === params.get('levels'));
       family = group ? effortFamily(group) : null;
@@ -1061,6 +1116,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     },
     addInput(params) {
       if (effort !== 'best') params.set('effort', effort);
+      if (effort === 'all' && chosen && params.has('pick')) params.set('pick', chosen.key);
       if (!cloudToggle.checked) params.set('cloud','0');
       if (family) params.set('levels', filtered(available())[0].key);
       if (currentView() !== defaultView) params.set('view',currentView());
@@ -1074,7 +1130,7 @@ function speedChart(data, choose, compare, changeInput, select) {
       for (const row of filtered(local)) {
         const i = byModel.findIndex(other => other.profile === row.profile);
         if (i < 0) byModel.push(row);
-        else if (row.effort === effort) byModel[i] = row;
+        else if (row.effort === effort || effort === 'fastest') byModel[i] = row;
       }
       // Prefer the general-purpose setup, then preserve the editorial order in the catalog.
       byModel.sort((a,b) => Number(b.pick.model === 'muse') - Number(a.pick.model === 'muse'));
@@ -1086,7 +1142,7 @@ function speedChart(data, choose, compare, changeInput, select) {
         const button = event.target.closest('[data-pick]');
         if (!button) return;
         const row = byModel.find(r => r.key === button.dataset.pick);
-        if (family || (row.effort !== effort && effort !== 'best')) this.leaveComparison();
+        if (family || (row.effort !== effort && !Object.hasOwn(comparisonModes,effort))) this.leaveComparison();
         select(row);
       };
       recommend(data,tier,topology,chosen ? [chosen] : [],size,team,solve);
