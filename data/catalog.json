@@ -13,103 +13,109 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse1/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse1/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse1/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse1/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
-          "url": "https://github.com/swenor-consulting/fuego/commit/949a7f0131be04e5971aac006130ddaf66b24d58"
+          "url": "https://github.com/swenor-consulting/fuego/commit/19644d7eb970eb057a24af1583e890b7ed9a3726"
         },
         {
           "label": "Shared use",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse1/concurrency_sweep.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse1/concurrency_sweep.json"
         },
         {
           "label": "FIRE grader",
-          "url": "https://github.com/swenor-consulting/fuego/blob/e7a40ad717fb554795c32cce61344e148b9d5bbe/scripts/eval_broad.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/a6e43607c8bb88984b58a025defd590bc32f32e8/scripts/eval_broad.py"
         },
         {
           "label": "Quality protocol",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/quality_v1_protocol.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/quality_v1_4_protocol.json"
         }
       ],
-      "note": "Fuego SSE run on the local topology. Measured 2026-12-25 UTC. Rust test with 103 input tokens and 256 output tokens.",
+      "note": "Fuego SSE run on the local topology. Measured 2026-12-26 UTC. Rust test with 103 input tokens and 256 output tokens.",
       "topology": "local",
       "isDefault": true,
-      "measuredAt": "2026-12-25T06:01:58Z",
-      "qualityAt": "2026-12-25T06:01:58Z",
-      "speedAt": "2026-12-25T06:01:58Z",
+      "measuredAt": "2026-12-26T00:24:55Z",
+      "qualityAt": "2026-12-26T00:24:55Z",
+      "speedAt": "2026-12-26T00:24:55Z",
       "hashes": {
-        "eval": "4ac1d58148b8f11f48eeab4b1b47253917fc6e5ec2e8daaa47ef137b7d25d38a",
-        "speed": "6bac1feb828cb3029e60b671ad7ddb2917c26b0c114fdc0793aedbd3fbc47e07",
-        "protocol": "4348240469357cc5c931d14f881af06a4b3e6640c7cce7c7f09063c836c34ff0",
-        "shared": "c05764b64306c67ceebc5642fec8fe5766aece9c6910f9e589c51177719b3600"
+        "eval": "a3c712b903ef563d7423263a9bd93f81ae2cd13818a898aef26d8dbf53e73dd2",
+        "speed": "b4676dcc705b591d9ceb4c8937383c6566c6cc95d99e18ffac212c2d7abe1bcd",
+        "protocol": "1a31e5954d7c881b5e199c60938b4b38da2927032b797757e8341ab61d5dc3d8",
+        "shared": "811730bb3ac75548609f31136b475d35f143a4a5bfddd50976ddbfc0e9c07613"
       },
       "modelCard": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-NVFP4",
-      "firstTokenMs": 93.91,
-      "replyMs": 7344.86,
+      "firstTokenMs": 95.87,
+      "replyMs": 6879.5,
       "promptTokens": 103,
-      "decode": "35.17",
+      "decode": "37.59",
       "workload": "Rust code",
       "metrics": {
-        "Python code": "51.6 tok/s",
-        "Technical chat": "20.7 tok/s",
-        "JSON": "71.4 tok/s",
-        "Agent edits": "33.5 tok/s",
-        "Prefill, 606 tokens": "2,950.8 tok/s",
-        "Prefill, 1,111 tokens": "1,833.5 tok/s",
-        "Prefill, 2,119 tokens": "1,942.5 tok/s",
-        "Prefill, 4,135 tokens": "1,901.0 tok/s",
-        "Aggregate, c=1": "72.6 tok/s",
-        "Mean TTFT, c=1": "154.9 ms",
-        "Aggregate, c=4": "96.3 tok/s",
-        "Mean TTFT, c=4": "219.2 ms",
-        "Cached turn 2": "161.2 ms",
-        "Prefix reuse": "3.80x"
+        "Python code": "55.1 tok/s",
+        "Technical chat": "22.1 tok/s",
+        "JSON": "76.3 tok/s",
+        "Agent edits": "35.8 tok/s",
+        "Prefill, 607 tokens": "3,121.0 tok/s",
+        "Prefill, 1,112 tokens": "1,891.5 tok/s",
+        "Prefill, 2,120 tokens": "1,971.8 tok/s",
+        "Prefill, 4,136 tokens": "1,936.1 tok/s",
+        "Aggregate, c=1": "106.1 tok/s",
+        "Mean TTFT, c=1": "132.7 ms",
+        "Aggregate, c=4": "94.8 tok/s",
+        "Mean TTFT, c=4": "217.8 ms",
+        "Aggregate, c=8": "151.2 tok/s",
+        "Mean TTFT, c=8": "443.6 ms",
+        "Aggregate, c=12": "185.0 tok/s",
+        "Mean TTFT, c=12": "840.7 ms",
+        "Aggregate, c=16": "215.3 tok/s",
+        "Mean TTFT, c=16": "1,045.7 ms",
+        "Cached turn 2": "139.2 ms",
+        "Prefix reuse": "4.29x"
       },
       "exact": true,
       "quality": {
-        "GPQA": "37/60 (61.7%)",
-        "MMLU-Pro": "38/60 (63.3%)",
-        "IFEval": "44/60 (73.3%)",
-        "LiveCodeBench": "33/60 (55.0%)",
+        "GPQA": "35/60 (58.3%)",
+        "MMLU-Pro": "39/60 (65.0%)",
+        "IFEval": "50/60 (83.3%)",
+        "LiveCodeBench": "34/60 (56.7%)",
         "GSM8K": "39/40 (97.5%)",
         "HumanEval": "20/20 (100.0%)"
       },
       "testSummary": {
-        "passed": 211,
+        "passed": 217,
         "total": 300,
-        "percent": "70.3",
+        "percent": "72.3",
         "suites": {
           "GPQA": [
-            37,
+            35,
             60
           ],
           "MMLU-Pro": [
-            38,
+            39,
             60
           ],
           "IFEval": [
-            44,
+            50,
             60
           ],
           "LiveCodeBench": [
-            33,
+            34,
             60
           ],
           "GSM8K": [
@@ -125,80 +131,80 @@
       "inputSizes": {
         "1024": {
           "fresh": {
-            "replyMs": 7364.78,
-            "actualMs": 7364.78,
-            "firstTokenMs": 550.25,
-            "decode": "37.42",
+            "replyMs": 6778.06,
+            "actualMs": 6778.06,
+            "firstTokenMs": 541.45,
+            "decode": "40.89",
             "promptTokens": 1002,
             "cachedTokens": 68,
             "completionTokens": 256,
-            "reasoningTokens": null,
-            "effectiveTps": 34.760033565157414,
-            "soloScore": 41.0
+            "reasoningTokens": 0,
+            "effectiveTps": 37.768919130252605,
+            "soloScore": 43.0
           },
           "followup": {
-            "replyMs": 3208.47,
-            "actualMs": 3208.47,
-            "firstTokenMs": 100.91,
-            "decode": "82.06",
+            "replyMs": 2064.63,
+            "actualMs": 2064.63,
+            "firstTokenMs": 99.57,
+            "decode": "129.85",
             "promptTokens": 1300,
             "cachedTokens": 1258,
             "completionTokens": 256,
-            "reasoningTokens": null,
-            "effectiveTps": 79.78880899618822,
-            "soloScore": 61.5
+            "reasoningTokens": 0,
+            "effectiveTps": 123.99316100221347,
+            "soloScore": 71.3
           }
         },
         "8192": {
           "fresh": {
-            "replyMs": 10812.42,
-            "actualMs": 10812.42,
-            "firstTokenMs": 4423.77,
-            "decode": "39.91",
+            "replyMs": 10848.07,
+            "actualMs": 10848.07,
+            "firstTokenMs": 4321.88,
+            "decode": "39.07",
             "promptTokens": 8194,
             "cachedTokens": 68,
             "completionTokens": 256,
-            "reasoningTokens": null,
-            "effectiveTps": 23.67647575658363,
+            "reasoningTokens": 0,
+            "effectiveTps": 23.598667781457902,
             "soloScore": 32.1
           },
           "followup": {
-            "replyMs": 2766.72,
-            "actualMs": 2766.72,
-            "firstTokenMs": 115.99,
-            "decode": "96.22",
+            "replyMs": 2562.58,
+            "actualMs": 2562.58,
+            "firstTokenMs": 114.0,
+            "decode": "104.13",
             "promptTokens": 8492,
             "cachedTokens": 8450,
             "completionTokens": 256,
-            "reasoningTokens": null,
-            "effectiveTps": 92.52833680314598,
-            "soloScore": 64.9
+            "reasoningTokens": 0,
+            "effectiveTps": 99.89932021634446,
+            "soloScore": 66.6
           }
         },
         "32768": {
           "fresh": {
-            "replyMs": 31939.79,
-            "actualMs": 31939.79,
-            "firstTokenMs": 20529.45,
-            "decode": "22.72",
+            "replyMs": 29448.98,
+            "actualMs": 29448.98,
+            "firstTokenMs": 20713.93,
+            "decode": "29.19",
             "promptTokens": 32746,
             "cachedTokens": 68,
             "completionTokens": 256,
-            "reasoningTokens": null,
-            "effectiveTps": 8.015080875610014,
-            "soloScore": 13.8
+            "reasoningTokens": 0,
+            "effectiveTps": 8.693000572515585,
+            "soloScore": 14.8
           },
           "followup": {
-            "replyMs": 3440.06,
-            "actualMs": 3440.06,
-            "firstTokenMs": 159.21,
-            "decode": "77.72",
+            "replyMs": 3270.94,
+            "actualMs": 3270.94,
+            "firstTokenMs": 163.81,
+            "decode": "82.05",
             "promptTokens": 33044,
             "cachedTokens": 33002,
             "completionTokens": 256,
-            "reasoningTokens": null,
-            "effectiveTps": 74.41730667488358,
-            "soloScore": 59.8
+            "reasoningTokens": 0,
+            "effectiveTps": 78.26496358844858,
+            "soloScore": 61.0
           }
         }
       },
@@ -207,135 +213,103 @@
           "points": [
             {
               "users": 1,
-              "total": 34.760033565157414,
-              "typicalMs": 7364.78,
-              "slowestMs": 7613.32,
-              "meanFirstMs": 549.9133333333333,
-              "typicalFirstMs": 550.25,
-              "slowestFirstMs": 550.93,
+              "total": 37.768919130252605,
+              "typicalMs": 6778.06,
+              "slowestMs": 6897.3,
+              "meanFirstMs": 542.8466666666667,
+              "typicalFirstMs": 541.45,
+              "slowestFirstMs": 545.95,
               "requests": 3,
-              "meanDecode": 37.940000000000005,
+              "meanDecode": 40.653333333333336,
               "meanWeight": 1.0,
               "responsive": 3,
               "capacityWeight": 1.0,
               "effectiveAgents": 1.0,
-              "usableTotal": 34.760033565157414
+              "usableTotal": 37.768919130252605
             },
             {
               "users": 2,
-              "total": 45.16899113470328,
-              "typicalMs": 11294.715,
-              "slowestMs": 12505.14,
-              "meanFirstMs": 839.8216666666667,
-              "typicalFirstMs": 839.725,
-              "slowestFirstMs": 1111.89,
+              "total": 46.08506474861588,
+              "typicalMs": 10808.575,
+              "slowestMs": 11426.61,
+              "meanFirstMs": 850.515,
+              "typicalFirstMs": 849.885,
+              "slowestFirstMs": 1128.77,
               "requests": 6,
-              "meanDecode": 24.298333333333332,
+              "meanDecode": 25.689999999999998,
               "meanWeight": 1.0,
               "responsive": 6,
               "capacityWeight": 1.0,
               "effectiveAgents": 2.0,
-              "usableTotal": 45.16899113470328
+              "usableTotal": 46.08506474861588
             },
             {
               "users": 4,
-              "total": 104.82995843655944,
-              "typicalMs": 8713.630000000001,
-              "slowestMs": 10274.74,
-              "meanFirstMs": 1351.0791666666667,
-              "typicalFirstMs": 1414.0900000000001,
-              "slowestFirstMs": 2005.89,
+              "total": 104.94889378331538,
+              "typicalMs": 9427.61,
+              "slowestMs": 11406.23,
+              "meanFirstMs": 1367.506666666667,
+              "typicalFirstMs": 1431.595,
+              "slowestFirstMs": 2033.83,
               "requests": 12,
-              "meanDecode": 33.814166666666665,
-              "meanWeight": 0.9993421681844454,
+              "meanDecode": 31.794999999999998,
+              "meanWeight": 0.9961703410710299,
               "responsive": 9,
-              "capacityWeight": 0.9986860831942446,
-              "effectiveAgents": 3.9947443327769783,
-              "usableTotal": 104.76099795467661
+              "capacityWeight": 0.9923996782951189,
+              "effectiveAgents": 3.9695987131804755,
+              "usableTotal": 104.54697531515257
             },
             {
               "users": 8,
-              "total": 139.11096680763427,
-              "typicalMs": 13476.16,
-              "slowestMs": 14963.3,
-              "meanFirstMs": 2506.4029166666664,
-              "typicalFirstMs": 2539.13,
-              "slowestFirstMs": 4249.28,
+              "total": 138.82590431722804,
+              "typicalMs": 13481.475,
+              "slowestMs": 14762.62,
+              "meanFirstMs": 2533.4020833333334,
+              "typicalFirstMs": 2567.225,
+              "slowestFirstMs": 4300.14,
               "requests": 24,
-              "meanDecode": 23.745,
-              "meanWeight": 0.7704808074759018,
+              "meanDecode": 23.560833333333335,
+              "meanWeight": 0.766205317752738,
               "responsive": 9,
-              "capacityWeight": 0.6394413330967005,
-              "effectiveAgents": 5.115530664773604,
-              "usableTotal": 107.18233003469942
+              "capacityWeight": 0.6337728127690415,
+              "effectiveAgents": 5.070182502152332,
+              "usableTotal": 106.36914612969292
             },
             {
               "users": 12,
-              "total": 169.86161696979482,
-              "typicalMs": 17204.395,
-              "slowestMs": 18090.59,
-              "meanFirstMs": 3671.622777777778,
-              "typicalFirstMs": 3692.24,
-              "slowestFirstMs": 6595.82,
+              "total": 168.81523249737188,
+              "typicalMs": 17060.02,
+              "slowestMs": 19255.74,
+              "meanFirstMs": 3713.862777777778,
+              "typicalFirstMs": 3763.375,
+              "slowestFirstMs": 6679.17,
               "requests": 36,
-              "meanDecode": 19.24,
-              "meanWeight": 0.62346126713047,
+              "meanDecode": 19.554444444444446,
+              "meanWeight": 0.618121446393506,
               "responsive": 9,
-              "capacityWeight": 0.4609118870775297,
-              "effectiveAgents": 5.530942644930357,
-              "usableTotal": 105.90213895281883
+              "capacityWeight": 0.4545353935424797,
+              "effectiveAgents": 5.454424722509756,
+              "usableTotal": 104.3483156845315
             },
             {
               "users": 16,
-              "total": 185.2031039606154,
-              "typicalMs": 21195.800000000003,
-              "slowestMs": 25926.89,
-              "meanFirstMs": 4768.281458333334,
-              "typicalFirstMs": 4789.65,
-              "slowestFirstMs": 8908.78,
+              "total": 181.9646226299841,
+              "typicalMs": 21188.949999999997,
+              "slowestMs": 25036.69,
+              "meanFirstMs": 4831.056666666666,
+              "typicalFirstMs": 4848.705,
+              "slowestFirstMs": 8828.5,
               "requests": 48,
-              "meanDecode": 15.998750000000001,
-              "meanWeight": 0.5310505251331639,
+              "meanDecode": 15.895416666666668,
+              "meanWeight": 0.5269336990828776,
               "responsive": 9,
-              "capacityWeight": 0.36302506738982826,
-              "effectiveAgents": 5.808401078237252,
-              "usableTotal": 98.35220561457675
-            },
-            {
-              "users": 24,
-              "total": 171.7932966501705,
-              "typicalMs": 26532.949999999997,
-              "slowestMs": 36626.3,
-              "meanFirstMs": 10939.524166666666,
-              "typicalFirstMs": 7047.465,
-              "slowestFirstMs": 25991.66,
-              "requests": 72,
-              "meanDecode": 16.408333333333335,
-              "meanWeight": 0.3817262142172023,
-              "responsive": 7,
-              "capacityWeight": 0.24361924812540744,
-              "effectiveAgents": 5.8468619550097785,
-              "usableTotal": 65.57800475816236
-            },
-            {
-              "users": 32,
-              "total": 177.88347329641613,
-              "typicalMs": 36575.369999999995,
-              "slowestMs": 46993.02,
-              "meanFirstMs": 15522.5546875,
-              "typicalFirstMs": 14528.385,
-              "slowestFirstMs": 33528.5,
-              "requests": 96,
-              "meanDecode": 14.531458333333333,
-              "meanWeight": 0.3008607412522624,
-              "responsive": 6,
-              "capacityWeight": 0.18161258211985717,
-              "effectiveAgents": 5.81160262783543,
-              "usableTotal": 53.518153632486786
+              "capacityWeight": 0.359055353619975,
+              "effectiveAgents": 5.7448856579196,
+              "usableTotal": 95.88329170463741
             }
           ],
           "bestUsers": 16,
-          "stop": "decline",
+          "stop": "safety_limit",
           "rejected": [],
           "slots": 16,
           "maxSeq": 36864,
@@ -343,145 +317,113 @@
             "waitBudgetMs": 2000,
             "writingTarget": 10.0,
             "bestUsers": 8,
-            "total": 107.18233003469942,
-            "meanFirstMs": 2506.4029166666664,
-            "agents": 5.8468619550097785,
-            "capacityUsers": 24,
-            "capacityScore": 50.95325059092325
+            "total": 106.36914612969292,
+            "meanFirstMs": 2533.4020833333334,
+            "agents": 5.7448856579196,
+            "capacityUsers": 16,
+            "capacityScore": null
           }
         },
         "8192": {
           "points": [
             {
               "users": 1,
-              "total": 23.67647575658363,
-              "typicalMs": 10812.42,
-              "slowestMs": 11360.99,
-              "meanFirstMs": 4423.186666666667,
-              "typicalFirstMs": 4423.77,
-              "slowestFirstMs": 4425.06,
+              "total": 23.598667781457902,
+              "typicalMs": 10848.07,
+              "slowestMs": 11113.26,
+              "meanFirstMs": 4320.163333333334,
+              "typicalFirstMs": 4321.88,
+              "slowestFirstMs": 4322.77,
               "requests": 3,
-              "meanDecode": 39.14333333333334,
+              "meanDecode": 41.36333333333334,
               "meanWeight": 1.0,
               "responsive": 3,
               "capacityWeight": 1.0,
               "effectiveAgents": 1.0,
-              "usableTotal": 23.67647575658363
+              "usableTotal": 23.598667781457902
             },
             {
               "users": 2,
-              "total": 25.002966660594982,
-              "typicalMs": 20022.4,
-              "slowestMs": 20822.47,
-              "meanFirstMs": 6763.681666666666,
-              "typicalFirstMs": 6760.78,
-              "slowestFirstMs": 9080.53,
+              "total": 28.790328249103815,
+              "typicalMs": 17552.095,
+              "slowestMs": 17997.22,
+              "meanFirstMs": 6535.581666666666,
+              "typicalFirstMs": 6490.26,
+              "slowestFirstMs": 8803.08,
               "requests": 6,
-              "meanDecode": 19.936666666666664,
-              "meanWeight": 0.7755412684885837,
+              "meanDecode": 24.26,
+              "meanWeight": 0.7858418904023389,
               "responsive": 3,
-              "capacityWeight": 0.6518461867415358,
-              "effectiveAgents": 1.3036923734830717,
-              "usableTotal": 19.3908324799356
+              "capacityWeight": 0.6634220599205082,
+              "effectiveAgents": 1.3268441198410164,
+              "usableTotal": 22.6246459765796
             },
             {
               "users": 4,
-              "total": 36.35870418146402,
-              "typicalMs": 27230.775,
-              "slowestMs": 31464.54,
-              "meanFirstMs": 11373.748333333335,
-              "typicalFirstMs": 11481.135,
-              "slowestFirstMs": 18077.39,
+              "total": 37.78172567294087,
+              "typicalMs": 26615.815000000002,
+              "slowestMs": 28017.74,
+              "meanFirstMs": 10981.239166666666,
+              "typicalFirstMs": 10836.384999999998,
+              "slowestFirstMs": 17557.95,
               "requests": 12,
-              "meanDecode": 17.2725,
-              "meanWeight": 0.5485226324441254,
+              "meanDecode": 18.669999999999998,
+              "meanWeight": 0.5588130229805078,
               "responsive": 3,
-              "capacityWeight": 0.37967298158109614,
-              "effectiveAgents": 1.5186919263243845,
-              "usableTotal": 19.94357212987387
+              "capacityWeight": 0.3883296359480218,
+              "effectiveAgents": 1.5533185437920871,
+              "usableTotal": 21.11292033671635
             },
             {
               "users": 8,
-              "total": 40.503276948473626,
-              "typicalMs": 48418.075,
-              "slowestMs": 54751.52,
-              "meanFirstMs": 20530.46625,
-              "typicalFirstMs": 20704.699999999997,
-              "slowestFirstMs": 35910.57,
+              "total": 41.94063066175475,
+              "typicalMs": 46105.125,
+              "slowestMs": 49669.17,
+              "meanFirstMs": 19856.402916666666,
+              "typicalFirstMs": 20110.59,
+              "slowestFirstMs": 34899.07,
               "requests": 24,
-              "meanDecode": 10.6275,
-              "meanWeight": 0.2619474509140523,
+              "meanDecode": 11.3425,
+              "meanWeight": 0.28167995728638984,
               "responsive": 0,
-              "capacityWeight": 0.1284293862637836,
-              "effectiveAgents": 1.027435090110269,
-              "usableTotal": 10.609730150318562
+              "capacityWeight": 0.14296253840348763,
+              "effectiveAgents": 1.143700307227901,
+              "usableTotal": 11.813835053367331
+            },
+            {
+              "users": 12,
+              "total": 42.90439275619663,
+              "typicalMs": 69502.68,
+              "slowestMs": 74049.06,
+              "meanFirstMs": 29586.645555555555,
+              "typicalFirstMs": 29557.82,
+              "slowestFirstMs": 54260.52,
+              "requests": 36,
+              "meanDecode": 7.635000000000001,
+              "meanWeight": 0.1485571021012197,
+              "responsive": 0,
+              "capacityWeight": 0.061361741429756936,
+              "effectiveAgents": 0.7363408971570833,
+              "usableTotal": 6.373752255273133
             },
             {
               "users": 16,
-              "total": 43.70386406817888,
-              "typicalMs": 90822.03,
-              "slowestMs": 95159.4,
-              "meanFirstMs": 38354.724583333336,
-              "typicalFirstMs": 38544.520000000004,
-              "slowestFirstMs": 71603.81,
+              "total": 44.369191099600926,
+              "typicalMs": 91371.67000000001,
+              "slowestMs": 92994.92,
+              "meanFirstMs": 38305.71375,
+              "typicalFirstMs": 38142.83,
+              "slowestFirstMs": 72313.65,
               "requests": 48,
-              "meanDecode": 5.889375,
-              "meanWeight": 0.09445762684981557,
+              "meanDecode": 5.9589583333333325,
+              "meanWeight": 0.09439358938354277,
               "responsive": 0,
-              "capacityWeight": 0.03515399134945859,
-              "effectiveAgents": 0.5624638615913374,
-              "usableTotal": 4.128163284047103
-            },
-            {
-              "users": 32,
-              "total": 43.823849097026496,
-              "typicalMs": 175168.675,
-              "slowestMs": 187212.51,
-              "meanFirstMs": 84482.13697916667,
-              "typicalFirstMs": 82788.375,
-              "slowestFirstMs": 175864.51,
-              "requests": 96,
-              "meanDecode": 4.855520833333333,
-              "meanWeight": 0.04232908861361797,
-              "responsive": 0,
-              "capacityWeight": 0.013424899509179107,
-              "effectiveAgents": 0.42959678429373144,
-              "usableTotal": 1.8550235918178564
-            },
-            {
-              "users": 48,
-              "total": 43.98867921556386,
-              "typicalMs": 216715.635,
-              "slowestMs": 281098.23,
-              "meanFirstMs": 130004.67527777777,
-              "typicalFirstMs": 129948.85,
-              "slowestFirstMs": 264733.47,
-              "requests": 144,
-              "meanDecode": 4.282361111111111,
-              "meanWeight": 0.02972923204979306,
-              "responsive": 0,
-              "capacityWeight": 0.00894493694857122,
-              "effectiveAgents": 0.42935697353141855,
-              "usableTotal": 1.307749651963407
-            },
-            {
-              "users": 64,
-              "total": 44.2550842093165,
-              "typicalMs": 266898.14,
-              "slowestMs": 375669.89,
-              "meanFirstMs": 176291.41609375,
-              "typicalFirstMs": 179753.27000000002,
-              "slowestFirstMs": 362073.56,
-              "requests": 192,
-              "meanDecode": 4.0916145833333335,
-              "meanWeight": 0.02286725843616715,
-              "responsive": 0,
-              "capacityWeight": 0.006436646598352167,
-              "effectiveAgents": 0.4119453822945387,
-              "usableTotal": 1.0119924477287803
+              "capacityWeight": 0.03513009158950551,
+              "effectiveAgents": 0.5620814654320881,
+              "usableTotal": 4.18816720593567
             }
           ],
-          "bestUsers": 64,
+          "bestUsers": 16,
           "stop": "safety_limit",
           "rejected": [],
           "slots": 16,
@@ -490,19 +432,26 @@
             "waitBudgetMs": 5000,
             "writingTarget": 10.0,
             "bestUsers": 1,
-            "total": 23.67647575658363,
-            "meanFirstMs": 4423.186666666667,
-            "agents": 1.5186919263243845,
+            "total": 23.598667781457902,
+            "meanFirstMs": 4320.163333333334,
+            "agents": 1.5533185437920871,
             "capacityUsers": 4,
             "capacityScore": null
           }
         }
       },
+      "reasoningUsage": {
+        "requests": 240,
+        "reported": 240,
+        "nonzero": 0,
+        "total_tokens": 0,
+        "max_tokens": 0
+      },
       "qualityV1": {
-        "score": 63.3,
+        "score": 65.8,
         "range": [
-          47,
-          77
+          50,
+          79
         ],
         "categories": {
           "MMLU-Pro": "Knowledge",
@@ -510,25 +459,48 @@
           "LiveCodeBench": "Coding",
           "IFEval": "Following instructions"
         },
+        "version": "1.4",
         "quantization": "NVFP4",
         "weightsRevision": "10be8b0abc62ea899ac715f7d9ad29517b203604",
-        "engineRevision": "949a7f0131be04e5971aac006130ddaf66b24d58"
+        "engineRevision": "19644d7eb970eb057a24af1583e890b7ed9a3726"
+      },
+      "solveTime": {
+        "clock": "http_submit_to_body",
+        "requests": 240,
+        "reported": 240,
+        "total_ms": 2765724.447,
+        "mean_ms": 11523.852,
+        "median_ms": 2905.603,
+        "p90_ms": 24689.611,
+        "by_suite_mean_ms": {
+          "gpqa": 4764.075,
+          "mmlu_pro": 2133.047,
+          "ifeval": 17286.71,
+          "livecodebench": 21911.576
+        },
+        "score": 46.46008530443343
       },
       "teamV2": {
         "1024": {
-          "score": 32.0,
+          "score": 32.3,
           "users": 2,
-          "goodput": 45.16899113470328,
+          "goodput": 46.08506474861588,
           "waitBudgetMs": 2000
         },
         "8192": {
           "score": 19.5,
           "users": 1,
-          "goodput": 23.67647575658363,
+          "goodput": 23.598667781457902,
           "waitBudgetMs": 5000
         }
       },
-      "sharedAt": "2026-12-25T06:01:58Z"
+      "sharedAt": "2026-12-26T00:24:55Z",
+      "truncatedCount": {
+        "gpqa": 1,
+        "mmlu_pro": 0,
+        "ifeval": 2,
+        "livecodebench": 4
+      }
     },
     "muse2": {
       "status": "ready",
@@ -543,23 +515,23 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse2/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse2/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse2/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse2/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
@@ -567,7 +539,7 @@
         },
         {
           "label": "Shared use",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse2/concurrency_sweep.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse2/concurrency_sweep.json"
         },
         {
           "label": "FIRE grader",
@@ -575,7 +547,7 @@
         },
         {
           "label": "Quality protocol",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/quality_v1_protocol.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/quality_v1_protocol.json"
         }
       ],
       "note": "Fuego SSE run on the switch topology. Measured 2026-12-25 UTC. Rust test with 103 input tokens and 256 output tokens.",
@@ -1073,23 +1045,23 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse4/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse4/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse4/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse4/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
@@ -1097,7 +1069,7 @@
         },
         {
           "label": "Shared use",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/muse4/concurrency_sweep.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/muse4/concurrency_sweep.json"
         },
         {
           "label": "FIRE grader",
@@ -1105,7 +1077,7 @@
         },
         {
           "label": "Quality protocol",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/quality_v1_protocol.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/quality_v1_protocol.json"
         }
       ],
       "note": "Fuego SSE run on the switch topology. Measured 2026-12-25 UTC. Rust test with 103 input tokens and 256 output tokens.",
@@ -1599,23 +1571,23 @@
         },
         {
           "label": "Speed harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/ds1214_head_to_head.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/ds1214_head_to_head.py"
         },
         {
           "label": "Quality harness",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/scripts/eval_fuego.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/scripts/eval_fuego.py"
         },
         {
           "label": "Speed run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/deep4-switch/speed.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/deep4-switch/speed.json"
         },
         {
           "label": "Quality run",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/deep4-switch/eval.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/deep4-switch/eval.json"
         },
         {
           "label": "Context test",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/muse_context_sweep.py"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/muse_context_sweep.py"
         },
         {
           "label": "Context test engine",
@@ -1623,7 +1595,7 @@
         },
         {
           "label": "Shared use",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/runs/deep4-switch/concurrency_sweep.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/runs/deep4-switch/concurrency_sweep.json"
         },
         {
           "label": "FIRE grader",
@@ -1631,7 +1603,7 @@
         },
         {
           "label": "Quality protocol",
-          "url": "https://github.com/swenor-consulting/fuego/blob/277323265c81a08df0ee32137828e05566319a80/bench/results/quality_v1_2_protocol.json"
+          "url": "https://github.com/swenor-consulting/fuego/blob/b4e6acd4c4e437f16b6f13ee6459384b73409033/bench/results/quality_v1_2_protocol.json"
         }
       ],
       "note": "Fuego SSE run on the switch topology. Measured 2026-12-25 UTC. Rust test with 33 input tokens and 256 output tokens.",
@@ -2284,7 +2256,7 @@
       "fi"
     ]
   },
-  "engineReport": "277323265c81a08df0ee32137828e05566319a80",
+  "engineReport": "b4e6acd4c4e437f16b6f13ee6459384b73409033",
   "types": {
     "language": {
       "label": "Language models"
