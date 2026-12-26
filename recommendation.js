@@ -12,14 +12,14 @@ function recommend(data, tier, topo, rows, size = '8192', team = false, solve = 
   const speed = solve ? solveTime.score : team ? group.score : run.soloScore;
   const view = solve ? 'Solve Speed' : (team ? 'Team Speed' : 'Token Speed') + ' · ' + contextLabel(+size) + ' input';
   const timing = solve ? `
-    <span>Mean solve time <b>${replyLabel(solveTime.mean_ms)}/problem</b></span>
-    <span>Median solve time <b>${replyLabel(solveTime.median_ms)}/problem</b></span>` : team ? `
+    <span>Median solve time <b>${replyLabel(solveTime.median_ms)}</b></span>
+    <span>90th percentile <b>${replyLabel(solveTime.p90_ms)}</b></span>` : team ? `
     <span>Responsive users <b>${group.users}</b></span>
     <span>Responsive total <b>${group.goodput.toFixed(2)} tok/s</b></span>` : `
     <span>First text in <b>${waitLabel(run.firstTokenMs)}</b></span>
     <span>${run.completionTokens.toLocaleString('en-US')}-token reply in <b>${replyLabel(run.actualMs)}</b></span>`;
   const baseline = solveTime && token8k ? `8K · ${token8k.effectiveTps.toFixed(2)} tok/s · ${replyLabel(token8k.actualMs)} per reply` : '';
-  const context = [!solve && solveTime && `FIRE · ${replyLabel(solveTime.mean_ms)}/problem`, baseline].filter(Boolean);
+  const context = [!solve && solveTime && `FIRE · Median ${replyLabel(solveTime.median_ms)} · p90 ${replyLabel(solveTime.p90_ms)}`, baseline].filter(Boolean);
   // Start the preview at the build instructions. Copy the entire recipe, including prerequisites.
   const preview = recipe.cli.replace(/^(?:#[^\n]*\n|\n)+/, '');
   const score = (key, label, value) => `

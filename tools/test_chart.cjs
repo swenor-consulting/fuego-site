@@ -7,10 +7,15 @@ const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const policy = read('_headers').match(/Content-Security-Policy: (.+)/)[1];
 const data = JSON.parse(read('data/catalog.json'));
-const picks = [
+const tokenPicks = [
   'claude-fable-5-2-low', 'claude-haiku-5-5-medium', 'claude-opus-5-6-medium',
   'claude-sonnet-5-6-medium', 'gpt-6-luna-high', 'gpt-6.1-terra-low',
   'gpt-6.2-sol-medium', 'gpt-6.3-astra-medium'
+];
+const solvePicks = [
+  'claude-fable-5-2-low', 'claude-haiku-5-5-none', 'claude-opus-5-6-medium',
+  'claude-sonnet-5-6-low', 'gpt-6-luna-none', 'gpt-6.1-terra-low',
+  'gpt-6.2-sol-low', 'gpt-6.3-astra-low'
 ];
 const localRuns = {...data.benchmarks,...data.variants};
 const mark = key => `.plot-mark[data-result="${key}"]`;
@@ -61,7 +66,9 @@ async function test() {
     const solveReady = ready.every(run => run.solveTime?.reported === 240);
     const selected = await chartKeys('.plot-mark.tone-cloud');
     if (!solveReady && data.cloud.revision === 'cf839e9911b4fdba56e39796fde03a10a4399799')
-      assert.deepEqual(selected, picks.map(slug => 'cloud-' + slug).sort());
+      assert.deepEqual(selected, tokenPicks.map(slug => 'cloud-' + slug).sort());
+    if (solveReady && data.cloud.revision === '8c14c41285c1558466fdf0a5c516d3205dde5da1')
+      assert.deepEqual(selected, solvePicks.map(slug => 'cloud-' + slug).sort());
     const cloud = data.cloud.models.filter(m => selected.includes('cloud-' + m.slug));
     const local = (await chartKeys('.plot-mark:not(.tone-cloud)')).map(key => [key,localRuns[key]]);
     const cloudIds = data.cloud.models.filter(m => m.timings['8192']).map(m => m.modelId);
@@ -115,9 +122,13 @@ async function test() {
     if (solveReady) {
       assert.match(await at('#fire-chart figcaption').innerText(), /Solve Speed/i);
       assert.equal(await at('#pick-metric').textContent(), 'Solve Speed Score');
+      for (const run of ready) {
+        const {median_ms, p90_ms, score} = run.solveTime;
+        const expected = 1000000 / (10000 + (median_ms + p90_ms) / 2);
+        assert.ok(Math.abs(score - expected) < 1e-9, run.slug || run.model);
+      }
       for (const [key,run] of [...local, ...cloud.map(m => ['cloud-' + m.slug,m])]) {
-        const expected = 1000000 / (10000 + run.solveTime.mean_ms);
-        assert.ok(Math.abs(+(await at(mark(key)).getAttribute('data-x')) - expected) < 1e-9, key);
+        assert.equal(+(await at(mark(key)).getAttribute('data-x')), run.solveTime.score, key);
       }
     }
     assert.equal(await at('[name=length]:checked').inputValue(),'8192');
@@ -364,10 +375,11 @@ async function test() {
     await checkScoreLabels();
     // In-memory measurements exercise both sides of the publication gate.
     data.cloud.models = data.cloud.models.filter(run => run !== unverified);
-    const timing = (mean, clock = 'http_submit_to_body') => ({
+    // Keep the arithmetic mean distinct from the midpoint of p50 and p90.
+    const timing = (effective, clock = 'http_submit_to_body', mean = effective * 0.8) => ({
       requests:240, reported:240, clock, total_ms:240*mean, mean_ms:mean,
-      median_ms:mean*0.875, p90_ms:mean*1.425, score:1000000/(mean+10000),
-      by_suite_mean_ms:{gpqa:mean*1.234,mmlu_pro:mean*0.84,ifeval:mean*0.686,livecodebench:mean*1.24}
+      median_ms:effective*0.5, p90_ms:effective*1.5, score:1000000/(effective+10000),
+      by_suite_mean_ms:{gpqa:mean*1.25,mmlu_pro:mean*0.75,ifeval:mean*0.5,livecodebench:mean*1.5}
     });
     for (const [i,run] of Object.values(data.benchmarks).entries()) run.solveTime = timing(12000+i*3000);
     for (const [i,run] of data.cloud.models.entries())
@@ -401,14 +413,17 @@ async function test() {
     assert.match(await at('[data-recommend-proof=speed]').innerText(),/50[.]0/);
     const baseline = four.inputSizes['8192'].fresh;
     const card = await at('.recommend-timing').innerText();
-    for (const item of ['10.00 s/problem',baseline.effectiveTps.toFixed(2)+' tok/s',(baseline.actualMs/1000).toFixed(2)+' s'])
+    assert.match(await at('#solve-method').textContent(),/median/i);
+    assert.match(await at('#solve-method').textContent(),/90th percentile|p90/i);
+    for (const item of ['Median','90th percentile','5.00 s','15.00 s',baseline.effectiveTps.toFixed(2)+' tok/s',(baseline.actualMs/1000).toFixed(2)+' s'])
       assert.ok(card.includes(item), item);
     const tip = await at(mark('muse4')+' .mark-tip').textContent();
     assert.match(tip,/tok\/s/);
-    assert.match(tip,/10[.]00 s/);
+    assert.match(tip,/\b5[.]00 s/);
+    assert.match(tip,/15[.]00 s/);
     await click('[data-recommend-proof=speed]');
     const detail = await at('.proof-solve').innerText();
-    for (const part of ['10.00 s/problem','8.75 s','14.25 s','12.34 s','8.40 s','6.86 s','12.40 s','240','50.0'])
+    for (const part of ['Median','90th percentile','Mean','5.00 s','15.00 s','8.00 s','10.00 s','6.00 s','4.00 s','12.00 s','240','50.0'])
       assert.ok(detail.includes(part),part);
     await close();
     await click('#options-button');
@@ -433,10 +448,10 @@ async function test() {
     await load(setup+'&input=32768');
     assert.equal(await view(),'solo');
     assert.equal(await at('[name=length]:checked').inputValue(),'32768');
-    // Equal FIRE scores isolate the best-value tie at 0.1 points. Both
-    // faster times below would round to the same displayed Solve Speed.
+    // Hold FIRE and the mean constant. Only the median and p90 change.
+    // The 0.1 tie breaks differently even though both scores display 50.2.
     for (const [speed,pick] of [[50.2,'muse4'],[50.21,'muse4-high']]) {
-      high.solveTime = timing(1000000/speed - 10000);
+      high.solveTime = timing(1000000/speed - 10000, 'http_submit_to_body', four.solveTime.mean_ms);
       await load(setup);
       assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),pick);
     }

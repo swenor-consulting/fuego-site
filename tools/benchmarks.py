@@ -291,7 +291,9 @@ def solve_summary(timing, provider="local"):
             "Impossible solve_time percentiles")
     require(abs(total / 240 - mean) <= .01 and abs(fmean(positive(t) for t in means.values()) - mean) <= .01,
             "Inconsistent solve_time mean or total")
-    return {**timing, "score": 100 * 10000 / (mean + 10000)}
+    # Combine the two durations before scoring. The mean remains evidence in Proof.
+    effective_ms = (mid + tail) / 2
+    return {**timing, "score": 1_000_000 / (10_000 + effective_ms)}
 
 
 def check_fire_telemetry(data, level, model):
@@ -1021,6 +1023,12 @@ def fire_score(results):
 def compile_catalog(report, catalog, revision=None):
     validate(report)
     validate_catalog(catalog)
+    # A release can retain previously verified cloud measurements. Always score
+    # them with the same rule as local runs, even when the registry is unchanged.
+    for reference in catalog.get("cloud", {}).get("models", []):
+        if "solveTime" in reference:
+            timing = {k: v for k, v in reference["solveTime"].items() if k != "score"}
+            reference["solveTime"] = solve_summary(timing, reference["maker"])
     report, ids = expanded(report)
     results = {}
     defaults = {v["profile"]: slug for slug, v in report.get("variants", {}).items()

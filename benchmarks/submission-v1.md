@@ -69,7 +69,7 @@ Add `solve_time` to the checksummed `eval.json` and refresh its registry hash. K
 - Set `requests` and `reported` to the measured integer counts. Both must be 240. Use the successful generation for each graded task ID, including incorrect and cut-off answers. Exclude retries, backoff, preparation, local answer cache reads and grading. Preserve the original recorded durations when backfilling.
 - Record `clock` as `http_submit_to_body` for Spark HTTP submission through complete body read, `claude_launch_to_exit` for Claude process launch through exit, or `codex_turn_to_exit` for Codex turn submission through exit. Only Claude includes client startup.
 - Report positive finite milliseconds in `total_ms`, `mean_ms`, `median_ms`, `p90_ms` and `by_suite_mean_ms`. Sum all 240 individual durations for the total. Average the two middle observations for the median and take the 216th sorted value for p90. Supply means for `gpqa`, `mmlu_pro`, `ifeval` and `livecodebench`, each over 60 questions. Keep at least three decimal places of precision. Both the total divided by 240 and the average of suite means must agree with the reported mean within 0.01 ms.
-- The reader computes Solve Speed as `1,000,000 / (mean_ms + 10,000)`. During rollout, timing details appear in Proof for each measured run. The chart and Best value both switch to Solve Speed once all released settings have timings.
+- The reader computes `effective_ms = (median_ms + p90_ms) / 2` and then `Solve Speed = 1,000,000 / (10,000 + effective_ms)`. Combine the measured durations before scoring and keep full precision through the Best value calculation. Report the mean in Proof and use it to validate totals. The mean carries no weight in the score.
 
 ## Local FIRE protocols
 

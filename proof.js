@@ -39,7 +39,8 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
       ['FIRE Score', run.qualityV1.score.toFixed(1), local.qualityV1.score.toFixed(1)],
       ...(timed ? [
         ['Solve Speed', solveTime.score.toFixed(1), local.solveTime.score.toFixed(1)],
-        ['Avg s/problem', (solveTime.mean_ms / 1000).toFixed(2), (local.solveTime.mean_ms / 1000).toFixed(2)]
+        ['Median', replyLabel(solveTime.median_ms), replyLabel(local.solveTime.median_ms)],
+        ['90th percentile', replyLabel(solveTime.p90_ms), replyLabel(local.solveTime.p90_ms)]
       ] : []),
       [tokenLabel, run.soloScore.toFixed(1), fresh.soloScore.toFixed(1)],
       [timed ? tokenSize + ' tok/s' : 'Overall tok/s', run.effectiveTps.toFixed(2), fresh.effectiveTps.toFixed(2)]
@@ -87,17 +88,18 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
     }[clock] ?? '';
     const suites = {mmlu_pro:'MMLU-Pro', gpqa:'GPQA Diamond', livecodebench:'LiveCodeBench', ifeval:'IFEval'};
     return `<section class="proof-solve"><h4>Solve Speed</h4>
-      <p><b>${replyLabel(mean_ms)}/problem on average.</b> We include all 240 FIRE questions, even when the answer was wrong or reached the reply limit. ${boundary}</p>
+      <p>Half of the 240 FIRE answers finished within <b>${replyLabel(median_ms)}</b> and 90% within <b>${replyLabel(p90_ms)}</b>. We include wrong answers and cutoffs. ${boundary}</p>
       ${solve && token8k ? `<p>Separate 8K token test · <b>${rate(token8k.effectiveTps)}</b> overall · <b>${replyLabel(token8k.actualMs)}</b> per reply</p>` : ''}
       ${facts([
         ['Median', replyLabel(median_ms)],
         ['90th percentile', replyLabel(p90_ms)],
+        ['Mean', replyLabel(mean_ms)],
         ['Total of 240 replies', replyLabel(total_ms)]
       ])}
       ${table('Average solve time by test', ['Test', 'Problems', 'Time per problem'],
         Object.entries(suites).map(([id, name]) => [name, 60, replyLabel(by_suite_mean_ms[id])]))}
-      <p>Ten seconds per problem earns 50 points. We use the unrounded mean to calculate the score.</p>
-      <p class="proof-formula">Solve Speed = 1,000 / (10 + mean seconds per problem) = ${solveTime.score.toFixed(1)}</p>
+      <p>The median captures a typical wait. The 90th percentile catches recurring delays without letting a few extreme waits dominate. We average the two times before rounding, giving <b>${replyLabel((median_ms + p90_ms) / 2)}</b> for scoring.</p>
+      <p class="proof-formula">Solve Speed = 1,000 / (10 + (median + p90) / 2) = ${solveTime.score.toFixed(1)}</p>
     </section>`;
   }
 
@@ -198,7 +200,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
   dialog.querySelector('#speed-name').textContent = model.title;
   dialog.querySelector('#speed-context').textContent = [setup, solve ? '240 FIRE questions' : tokenSize + ' input', dates && dates + ' UTC'].filter(Boolean).join(' · ');
   const speed = solve ? solveProof() + soloProof() : (team ? teamProof() : '') + soloProof() + solveProof();
-  const summary = solveTime && !solve ? `<p><b>${replyLabel(solveTime.mean_ms)}/problem</b> across 240 FIRE questions. ${token8k ? `8K token test · ${rate(token8k.effectiveTps)} · ${replyLabel(token8k.actualMs)} per reply.` : ''}</p>` : '';
+  const summary = solveTime && !solve ? `<p>240 FIRE questions · Median <b>${replyLabel(solveTime.median_ms)}</b> · 90th percentile <b>${replyLabel(solveTime.p90_ms)}</b>. ${token8k ? `8K token test · ${rate(token8k.effectiveTps)} · ${replyLabel(token8k.actualMs)} per reply.` : ''}</p>` : '';
   const pickMetric = row.bestValueUsesSolve ? 'Solve Speed' : 'Token Speed Score at 8K';
   const quality = qualityProof();
   dialog.querySelector('#speed-data').innerHTML = `<div class="proof-scores">

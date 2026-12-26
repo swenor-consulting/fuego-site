@@ -24,7 +24,18 @@ class SolveSpeed(unittest.TestCase):
         timing = solve_times(6430)
         timing.update(median_ms=5120, p90_ms=12450, by_suite_mean_ms=dict(
             gpqa=8200, mmlu_pro=5100, ifeval=3200, livecodebench=9220))
-        self.assertAlmostEqual(b.solve_summary(timing)["score"], 1000/16.43)
+        self.assertAlmostEqual(b.solve_summary(timing)["score"], 1000/18.785)
+
+    def test_typical_and_slow_replies_have_equal_weight(self):
+        def score(median, p90, mean=8000):
+            timing = dict(solve_times(mean), median_ms=median, p90_ms=p90)
+            return b.solve_summary(timing)["score"]
+
+        self.assertEqual(score(5000, 15000), 50)
+        self.assertEqual(score(5000, 15000, mean=24000), 50)
+        self.assertEqual(score(6000, 15000), score(5000, 16000))
+        self.assertLess(score(5000, 16000), 50)
+        self.assertAlmostEqual(score(5000.121, 15000.346), 1000000 / 20000.2335)
 
     def test_invalid_aggregates_are_rejected(self):
         for bad in (None, {}, dict(solve_times(), extra=1), dict(solve_times(), requests=240.0),
@@ -137,6 +148,17 @@ class OfficialResults(unittest.TestCase):
             self.assertEqual(item["topology"], self.report["speed"][key]["topology"])
             if key not in self.report["quality"]:
                 self.assertFalse(item["quality"])
+
+    def test_retained_cloud_timings_are_rescored_with_local_results(self):
+        for entry in self.catalog["cloud"]["models"]:
+            if "solveTime" in entry:
+                entry["solveTime"]["score"] = -1
+        compiled = b.compile_catalog(self.report, self.catalog, self.catalog["engineReport"])
+        for run in [*compiled["benchmarks"].values(), *compiled["cloud"]["models"]]:
+            if "solveTime" in run:
+                time = run["solveTime"]
+                seconds = (time["median_ms"] + time["p90_ms"]) / 2000
+                self.assertAlmostEqual(time["score"], 1000 / (seconds + 10))
 
     def test_score_counts_problems_and_excludes_reference_scores(self):
         quality = {"scores": {"gsm8k": [39, 40], "humaneval": [20, 20]},
@@ -1167,10 +1189,10 @@ class CloudReferences(unittest.TestCase):
             self.entry["provider"] = provider
             for item in (self.entry, self.evaluation, self.speed):
                 item["model_id"] = model
-            self.evaluation["solve_time"] = solve_times(3560, clock)
+            self.evaluation["solve_time"] = dict(solve_times(3560, clock), median_ms=2400, p90_ms=6700)
             snapshot, error = self.load()
             self.assertIsNone(error)
-            self.assertAlmostEqual(snapshot["models"][0]["solveTime"]["score"], 1000 / 13.56)
+            self.assertAlmostEqual(snapshot["models"][0]["solveTime"]["score"], 1000 / 14.55)
             self.evaluation["solve_time"] = solve_times()
             self.assertIn("clock", self.load()[1])
             self.evaluation["solve_time"] = None

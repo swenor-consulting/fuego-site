@@ -478,7 +478,7 @@
           "ifeval": 17286.71,
           "livecodebench": 21911.576
         },
-        "score": 46.46008530443343
+        "score": 42.021031778531345
       },
       "teamV2": {
         "1024": {
@@ -980,7 +980,7 @@
           "ifeval": 10334.342,
           "livecodebench": 18066.732
         },
-        "score": 55.144192136482324
+        "score": 50.209284851582616
       },
       "teamV2": {
         "1024": {
@@ -1482,7 +1482,7 @@
           "ifeval": 8299.128,
           "livecodebench": 9619.572
         },
-        "score": 66.06295257664343
+        "score": 59.95341859189084
       },
       "teamV2": {
         "1024": {
@@ -1980,7 +1980,7 @@
           "ifeval": 6942.808,
           "livecodebench": 20265.963
         },
-        "score": 50.836543279767376
+        "score": 34.95080961890319
       },
       "teamV2": {
         "1024": {
@@ -2244,7 +2244,7 @@
             "ifeval": 11619.487,
             "livecodebench": 7381.221
           },
-          "score": 58.537388327492565
+          "score": 50.451948555157095
         },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
@@ -2485,7 +2485,7 @@
             "ifeval": 13144.707,
             "livecodebench": 10848.503
           },
-          "score": 52.093961044031744
+          "score": 46.38835247846357
         },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
@@ -2726,7 +2726,7 @@
             "ifeval": 10117.779,
             "livecodebench": 7008.753
           },
-          "score": 61.5668277439581
+          "score": 52.761943991666364
         },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
@@ -2967,7 +2967,7 @@
             "ifeval": 11512.108,
             "livecodebench": 7191.361
           },
-          "score": 59.001679777823284
+          "score": 50.197057333045905
         },
         "modelId": "claude-fable-5-2",
         "title": "Claude Fable 5.2",
@@ -3208,7 +3208,7 @@
             "ifeval": 5579.734,
             "livecodebench": 10461.571
           },
-          "score": 62.00426428127169
+          "score": 58.69571948259136
         },
         "modelId": "claude-haiku-5-5",
         "title": "Claude Haiku 5.5",
@@ -3449,7 +3449,7 @@
             "ifeval": 7044.594,
             "livecodebench": 12414.874
           },
-          "score": 56.0385267112681
+          "score": 54.16537707931404
         },
         "modelId": "claude-haiku-5-5",
         "title": "Claude Haiku 5.5",
@@ -3690,7 +3690,7 @@
             "ifeval": 4709.396,
             "livecodebench": 3613.089
           },
-          "score": 73.75678331916588
+          "score": 68.35869708733503
         },
         "modelId": "claude-haiku-5-5",
         "title": "Claude Haiku 5.5",
@@ -3931,7 +3931,7 @@
             "ifeval": 8647.255,
             "livecodebench": 6065.54
           },
-          "score": 60.26202652276416
+          "score": 54.53609565565734
         },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
@@ -4172,7 +4172,7 @@
             "ifeval": 9683.684,
             "livecodebench": 6243.196
           },
-          "score": 58.88637156193392
+          "score": 52.52027604341966
         },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
@@ -4413,7 +4413,7 @@
             "ifeval": 8344.939,
             "livecodebench": 5657.29
           },
-          "score": 61.49592906174001
+          "score": 55.11460503413496
         },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
@@ -4654,7 +4654,7 @@
             "ifeval": 8913.635,
             "livecodebench": 5646.27
           },
-          "score": 60.87917195072513
+          "score": 54.784753852237905
         },
         "modelId": "claude-opus-5-6",
         "title": "Claude Opus 5.6",
@@ -4895,7 +4895,7 @@
             "ifeval": 7489.983,
             "livecodebench": 5205.049
           },
-          "score": 64.01444985373658
+          "score": 58.23238337196422
         },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
@@ -5136,7 +5136,7 @@
             "ifeval": 9243.068,
             "livecodebench": 6350.171
           },
-          "score": 60.07065630736184
+          "score": 53.59642316766492
         },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
@@ -5377,7 +5377,7 @@
             "ifeval": 6626.038,
             "livecodebench": 4862.053
           },
-          "score": 66.13458308295883
+          "score": 60.247627388185826
         },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
@@ -5618,7 +5618,7 @@
             "ifeval": 7463.717,
             "livecodebench": 5161.835
           },
-          "score": 64.24475504213717
+          "score": 58.25632187410121
         },
         "modelId": "claude-sonnet-5-6",
         "title": "Claude Sonnet 5.6",
@@ -5859,7 +5859,7 @@
             "ifeval": 8812.547,
             "livecodebench": 19766.565
           },
-          "score": 45.061072172336615
+          "score": 38.51064545921365
         },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
@@ -6029,7 +6029,7 @@
             "ifeval": 6795.277,
             "livecodebench": 7249.07
           },
-          "score": 64.63503664968165
+          "score": 60.632838272272124
         },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
@@ -6199,7 +6199,7 @@
             "ifeval": 7007.094,
             "livecodebench": 9675.622
           },
-          "score": 59.23065655583564
+          "score": 53.74443671181433
         },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
@@ -6369,7 +6369,7 @@
             "ifeval": 6772.432,
             "livecodebench": 8278.757
           },
-          "score": 63.43707663680979
+          "score": 59.27409798085453
         },
         "modelId": "gpt-6-luna",
         "title": "GPT 6.0 Luna",
@@ -6539,7 +6539,7 @@
             "ifeval": 8763.156,
             "livecodebench": 10347.59
           },
-          "score": 54.00836589587727
+          "score": 50.598617058837995
         },
         "modelId": "gpt-6.1-terra",
         "title": "GPT 6.1 Terra",
@@ -6709,7 +6709,7 @@
             "ifeval": 7870.857,
             "livecodebench": 7792.847
           },
-          "score": 60.25721152281783
+          "score": 54.826516702254104
         },
         "modelId": "gpt-6.1-terra",
         "title": "GPT 6.1 Terra",
@@ -6879,7 +6879,7 @@
             "ifeval": 8377.168,
             "livecodebench": 9260.509
           },
-          "score": 56.69136388139918
+          "score": 50.98912399435744
         },
         "modelId": "gpt-6.1-terra",
         "title": "GPT 6.1 Terra",
@@ -7049,7 +7049,7 @@
             "ifeval": 11565.774,
             "livecodebench": 15177.528
           },
-          "score": 49.51923017404771
+          "score": 43.16809435785668
         },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
@@ -7219,7 +7219,7 @@
             "ifeval": 9256.631,
             "livecodebench": 9245.007
           },
-          "score": 58.963654803179324
+          "score": 54.529132488942444
         },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
@@ -7389,7 +7389,7 @@
             "ifeval": 9491.085,
             "livecodebench": 12190.052
           },
-          "score": 54.96388460552283
+          "score": 49.120125920425195
         },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
@@ -7559,7 +7559,7 @@
             "ifeval": 14925.355,
             "livecodebench": 19727.233
           },
-          "score": 43.9500802682291
+          "score": 38.31746552802741
         },
         "modelId": "gpt-6.2-sol",
         "title": "GPT 6.2 Sol",
@@ -7729,7 +7729,7 @@
             "ifeval": 22836.309,
             "livecodebench": 13101.553
           },
-          "score": 43.607867242999866
+          "score": 36.30149875819833
         },
         "modelId": "gpt-6.3-astra",
         "title": "GPT 6.3 Astra",
@@ -7899,7 +7899,7 @@
             "ifeval": 15047.532,
             "livecodebench": 9232.921
           },
-          "score": 52.68208720529114
+          "score": 47.881852868738264
         },
         "modelId": "gpt-6.3-astra",
         "title": "GPT 6.3 Astra",
@@ -8069,7 +8069,7 @@
             "ifeval": 16530.652,
             "livecodebench": 9993.011
           },
-          "score": 50.46130208527295
+          "score": 44.20306818800661
         },
         "modelId": "gpt-6.3-astra",
         "title": "GPT 6.3 Astra",

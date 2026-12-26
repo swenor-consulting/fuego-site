@@ -239,8 +239,9 @@
             <p>Open a score for the test breakdown and file checksums. The <a href="data/catalog.json">public results</a> include local and cloud measurements. The <a href="benchmarks/v1.json">Spark test records</a> include individual timing trials. Original run files and test scripts require access to the Fuego repository.</p>
             <div id="solve-method" hidden>
               <h3>Solve Speed Score</h3>
-              <p>How long does it take to answer a FIRE question? We average the time for all 240 replies, including thinking, wrong answers and cutoffs. A quick wrong answer still lowers the FIRE Score. Grading time and retries are excluded. The proof panel explains which client overhead each timer includes.</p>
-              <p>Divide 1,000 by the average seconds per problem plus 10. Ten seconds earns 50 points. The separate 8K token test shows how quickly the model produces text.</p>
+              <p>We time all 240 FIRE answers, including thinking, wrong answers and cutoffs. We exclude retries and grading. The median is the typical wait. The 90th percentile is the time it took to finish 9 out of 10 answers.</p>
+              <p>We give those two times equal weight. A couple of unusually long waits can skew the mean, while the median alone can hide recurring delays.</p>
+              <p>Average the median and 90th percentile in seconds, add 10, then divide 1,000 by that number. A median of 5 seconds and a 90th percentile of 15 seconds earn 50 points. Open a score to see the measurements and what the timer includes.</p>
             </div>
             <h3>Token Speed Score</h3>
             <p>We time three fresh requests from the moment you send the prompt until the whole answer arrives. For each, we divide the number of visible tokens by the elapsed seconds. The middle of those three rates is R. The score is 100 × R / (R + 50). At 50 tokens per second you earn 50 points. At 100 you earn 66.7.</p>

@@ -671,7 +671,7 @@ function scatter(rows, matchesSetup, team, comparing, solve) {
       ...(Number.isFinite(run.replyCost) ? [`Est. ${usd(run.replyCost)} per 1,000 replies`, apiRates(run.apiPricing)] : [])] :
       [contextLabel(row.capacity) + ' context limit', '$0/token in local API fees'];
     if (run.token8k) info.unshift(`8K · ${run.token8k.effectiveTps.toFixed(2)} tok/s · ${replyLabel(run.token8k.actualMs)} per reply`);
-    if (run.solveTime) info.unshift(`${replyLabel(run.solveTime.mean_ms)}/problem on average`);
+    if (run.solveTime) info.unshift(`Median ${replyLabel(run.solveTime.median_ms)} · 90th percentile ${replyLabel(run.solveTime.p90_ms)}`);
     const label = escapeHTML([model.title, setup, detail, ...info].join(' · '));
     const sameTier = rows.some(other => other.tier === row.tier && other.profile !== row.profile);
     const name = comparing ? effortLabels[row.effort] : row.cloud ?
@@ -782,7 +782,9 @@ function speedChart(data, choose, compare, changeInput, select) {
     const time = run.solveTime;
     const tokens = cloud ? run.timings['8192'] : run.inputSizes?.['8192']?.fresh;
     return time?.requests === 240 && time.reported === 240 && Number.isFinite(time.score) &&
-      time.score > 0 && time.score <= 100 && time.mean_ms > 0 && tokens?.soloScore != null;
+      time.score > 0 && time.score <= 100 && time.mean_ms > 0 &&
+      Number.isFinite(time.median_ms) && time.median_ms > 0 &&
+      Number.isFinite(time.p90_ms) && time.p90_ms >= time.median_ms && tokens?.soloScore != null;
   });
   const defaultView = solveReady ? 'solve' : 'solo';
   markBestValue(allRows, solveReady);
@@ -982,7 +984,7 @@ function speedChart(data, choose, compare, changeInput, select) {
       family ? 'Comparing levels' : effort === 'best' ? 'Best value · Fuego’s pick for each model' :
       'Thinking ' + effortLabels[effort]].join(' · ');
     get('#speed-guide').textContent = family ? 'Choose a thinking level to see its results.' : solve ?
-      'Higher means more correct answers. Farther right means less time per question, including thinking.' : team ?
+      'Higher means more correct answers. Farther right means shorter waits across typical and slower replies.' : team ?
       'Higher means better answers. Farther right means faster replies for more people sharing the same hardware.' :
       withCloud ? 'Top right means fast and accurate. Pick a dot for setup commands or a diamond to compare with the cloud.' :
       'Pick a dot for setup commands. Higher means better answers. Farther right means faster output.';
@@ -1008,7 +1010,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     }
     arrangeLabels(chart);
     const header = (metric,label) => `<th scope="col"><button data-sort="${metric}" aria-pressed="${sort===metric}">${label}${sort===metric ? ' ↓' : ''}</button></th>`;
-    const durationLabel = solve ? 'Avg/problem' : team ? 'People' : 'Full reply';
+    const durationLabel = solve ? 'Median' : team ? 'People' : 'Full reply';
     const rateLabel = solve ? '8K tok/s' : team ? 'Group tok/s' : 'Overall tok/s';
     const list = [...rows].sort(orderBy(sort)).map(row => {
       const {key,run,model} = row, group = run.teamV2?.[size];
@@ -1023,7 +1025,7 @@ function speedChart(data, choose, compare, changeInput, select) {
           ${row.cloud ? cloudDate(run) : ''}
           ${levels ? `<button class="level-link" data-levels="${key}">Compare levels ${icon('arrow')}</button>` : ''}</th>
         ${score('Quality','score',run.qualityV1.score)}${score('Speed','speed',run.speedScore)}
-        <td data-label="${durationLabel}">${solve ? replyLabel(run.solveTime.mean_ms) : team ? group.users : replyLabel(run.actualMs)}</td>
+        <td data-label="${durationLabel}">${solve ? `${replyLabel(run.solveTime.median_ms)}<small>p90 ${replyLabel(run.solveTime.p90_ms)}</small>` : team ? group.users : replyLabel(run.actualMs)}</td>
         <td data-label="${rateLabel}">${rate.toFixed(1)}</td>
         ${withCloud ? `<td data-label="API / 1K">${fee}</td>` : ''}
         <td>${row.cloud ? `<button data-speed="${key}">Compare</button>` : `<button data-setup="${key}">Set up</button>`}</td></tr>`;
