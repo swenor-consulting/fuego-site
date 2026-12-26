@@ -4,6 +4,24 @@
 const fireVersion = run => run.qualityV1?.version === '1.2' ? '1.1' : run.qualityV1?.version ?? '1';
 const fireDifference = 'These tests used different grading rules. Reply limits may also differ.';
 
+// Use the same order in every view, independent of the order in the run file.
+const fireSkills = [
+  ['MMLU-Pro', 'Knowledge'], ['GPQA', 'Reasoning'],
+  ['LiveCodeBench', 'Coding'], ['IFEval', 'Instructions']
+];
+
+function fireCount(run, suite) {
+  const [passed, total] = run.testSummary.suites[suite];
+  return `<span class="fire-count">${passed}/${total}</span>
+    <progress aria-hidden="true" value="${passed}" max="${total}"></progress>`;
+}
+
+function firePillars(run) {
+  if (!run.qualityV1) return '';
+  return `<span class="fire-pillars">${fireSkills.map(([suite, label]) =>
+    `<span class="fire-pillar"><span>${label}</span> ${fireCount(run,suite)}</span>`).join('')}</span>`;
+}
+
 // Compare only measurements at the selected input size, keeping each setup's own effort.
 function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve = false) {
   const {run, model, setup, cloud} = row;
@@ -37,6 +55,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
     const timed = solveTime && local.solveTime;
     const rows = [
       ['FIRE Score', run.qualityV1.score.toFixed(1), local.qualityV1.score.toFixed(1)],
+      ...fireSkills.map(([suite, label]) => [label, fireCount(run,suite), fireCount(local,suite)]),
       ...(timed ? [
         ['Solve Speed', solveTime.score.toFixed(1), local.solveTime.score.toFixed(1)],
         ['Median', replyLabel(solveTime.median_ms), replyLabel(local.solveTime.median_ms)],
@@ -58,8 +77,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
     const {suites} = run.testSummary;
     const usage = run.reasoningUsage;
     const unexpected = !cloud && row.effort === 'none' && usage?.nonzero > 0;
-    const skills = Object.entries(run.qualityV1.categories);
-    const correct = skills.reduce((sum, [name]) => sum + suites[name][0], 0);
+    const correct = fireSkills.reduce((sum, [name]) => sum + suites[name][0], 0);
     const ids = {'MMLU-Pro':'mmlu_pro', GPQA:'gpqa', IFEval:'ifeval', LiveCodeBench:'livecodebench'};
     const cutoffs = run.truncatedCount;
     const limit = row.effort === 'none' ? '4,096 tokens per answer' : '16,384 tokens per answer, including thinking';
@@ -68,7 +86,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
     return `<section class="proof-quality"><h4>FIRE Score</h4>
       <p><b>${correct} of 240 correct.</b> Each skill counts for 25% of the score. One question changes the score by about 0.4 points.</p>
       <p>${limits}${cutoffs ? ` <b>Answers cut off at the limit · ${Object.values(cutoffs).reduce((a,b) => a+b,0)} of 240</b>` : ''}</p>
-      ${skills.map(([name, skill]) => {
+      ${fireSkills.map(([name, skill]) => {
         const [passed, total] = suites[name];
         return `<div class="proof-skill"><span>${escapeHTML(skill)} <small>${escapeHTML(name === 'GPQA' ? 'GPQA Diamond' : name)}${cutoffs ? ` · ${cutoffs[ids[name]]} cut off` : ''}</small></span>
           <b>${passed} / ${total}</b><progress aria-label="${escapeHTML(name)}" value="${passed}" max="${total}"></progress></div>`;
@@ -203,9 +221,10 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
   const summary = solveTime && !solve ? `<p>240 FIRE questions · Median <b>${replyLabel(solveTime.median_ms)}</b> · 90th percentile <b>${replyLabel(solveTime.p90_ms)}</b>. ${token8k ? `8K token test · ${rate(token8k.effectiveTps)} · ${replyLabel(token8k.actualMs)} per reply.` : ''}</p>` : '';
   const pickMetric = row.bestValueUsesSolve ? 'Solve Speed' : 'Token Speed Score at 8K';
   const quality = qualityProof();
+  const breakdown = compareLocal() || (focus === 'quality' ? '' : firePillars(run));
   dialog.querySelector('#speed-data').innerHTML = `<div class="proof-scores">
-    ${score('Quality', run.qualityV1.score)}${score(solve ? 'Solve Speed' : team ? 'Team Speed' : tokenLabel, solve ? solveTime.score : team ? group.score : run.soloScore)}
-  </div>${summary}${row.bestValue ? `<p>Fuego’s pick gives equal weight to the FIRE Score and ${pickMetric}.</p>` : ''}${compareLocal()}${focus === 'quality' ? quality + speed : speed + quality}${costProof()}${records()}
+    ${score('FIRE Score', run.qualityV1.score)}${score(solve ? 'Solve Speed' : team ? 'Team Speed' : tokenLabel, solve ? solveTime.score : team ? group.score : run.soloScore)}
+  </div>${breakdown}${summary}${row.bestValue ? `<p>Fuego’s pick gives equal weight to the FIRE Score and ${pickMetric}.</p>` : ''}${focus === 'quality' ? quality + speed : speed + quality}${costProof()}${records()}
     <button type="button" class="proof-close">Back to comparison</button>`;
   dialog.querySelector('.proof-close').onclick = () => dialog.close();
   dialog.showModal();

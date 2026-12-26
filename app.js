@@ -187,6 +187,7 @@ function modelDetails(row) {
       <div><span>Writing speed</span><strong>${run.decode} <small>tokens/sec</small></strong></div>
       <div><span>Context limit</span><strong>${contextLabel(capacity)} <small>tokens</small></strong><small>About ${words} English words</small></div>
     </div>
+    ${firePillars(run)}
     <div class="answer-actions">
       <button class="primary" id="jump-install" aria-controls="install">Set up ${model.short}${icon('arrow')}</button>
       <button class="watch" aria-controls="streams" aria-expanded="false">${icon('play')}Watch sample</button>
@@ -248,6 +249,7 @@ function comparison(entries, setup) {
     <tbody>
       ${row('Best for', ({pick}) => `<strong class="purpose">${pick.rank}</strong><p>${pick.best}</p>`, '', 'use')}
       ${qualityRow}
+      ${fireSkills.map(([suite, label]) => row(label, ({run}) => fireCount(run,suite), '', 'fire-skill-row')).join('')}
       ${entries.every(e => e.run.speedScore != null) ? row('Speed Score', speedButton, 'Uses the speed test selected on the chart.') : ''}
       ${row('Time for a reply', ({run}) => `<strong class="number">${replyLabel(run.replyMs)}</strong>`, 'Includes the wait and all 256 tokens.')}
       ${row('Time to first text', ({run}) =>
@@ -512,7 +514,7 @@ function modelBrowser(container, entries, onChoose) {
       const index = entries.indexOf(entry);
       return `<li class="${run.status}">
         <div><h3>${model.title}</h3>${byline(model, run)}</div>
-        <div><strong>${pick.rank}</strong><p>${pick.best}</p></div>
+        <div><strong>${pick.rank}</strong><p>${pick.best}</p>${firePillars(run)}</div>
         <div class="match-metrics">${testScore(entry, entry.setup)}<small>${run.decode} tokens/sec</small></div>
         <div class="list-actions" role="group" aria-label="${model.title}">
           <button data-view="${index}">View results</button><button data-choose="${index}"></button>
@@ -697,12 +699,14 @@ function scatter(rows, matchesSetup, team, comparing, solve, allSettings) {
     const {run, model, key, setup, tone} = row;
     const x = run.speedScore, y = run.qualityV1.score;
     const detail = `FIRE Score ${y.toFixed(1)} · Speed ${x.toFixed(1)}`;
-    const info = row.cloud ? [cloudDate(run, false) + 'UTC', run.delivery === 'buffered' ? 'Buffered' : 'Streamed',
+    const metadata = row.cloud ? [cloudDate(run, false) + 'UTC', run.delivery === 'buffered' ? 'Buffered' : 'Streamed',
       ...(Number.isFinite(run.replyCost) ? [`Est. ${usd(run.replyCost)} per 1,000 replies`, apiRates(run.apiPricing)] : [])] :
       [contextLabel(row.capacity) + ' context limit', '$0/token in local API fees'];
+    const info = [];
     if (run.token8k) info.unshift(`8K · ${run.token8k.effectiveTps.toFixed(2)} tok/s · ${replyLabel(run.token8k.actualMs)} per reply`);
     if (run.solveTime) info.unshift(`Median ${replyLabel(run.solveTime.median_ms)} · 90th percentile ${replyLabel(run.solveTime.p90_ms)}`);
-    const label = escapeHTML([model.title, setup, detail, ...info].join(' · '));
+    const skills = fireSkills.map(([suite, name]) => name + ' ' + run.testSummary.suites[suite].join(' of '));
+    const label = escapeHTML([model.title, setup, detail, ...skills, ...info, ...metadata].join(' · '));
     const showConnection = !row.cloud && rows.some(other => other.tier === row.tier &&
       other.pick?.model === row.pick.model && other.profile !== row.profile);
     const name = comparing ? effortLabels[row.effort] : row.cloud ?
@@ -711,11 +715,13 @@ function scatter(rows, matchesSetup, team, comparing, solve, allSettings) {
     const caption = allSettings && rows.some(other => other !== row && modelGroup(other) === modelGroup(row))
       ? name + ' · ' + effortLabels[row.effort] : name;
     const showLabel = !allSettings || rows.length <= 16 || row.bestValue || matchesSetup(row);
-    return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''} ${left(row) > 50 ? 'to-left' : ''} ${top(row) < 50 ? 'below' : ''}"
+    return `<button class="plot-mark tone-${tone} ${matchesSetup(row) ? 'on-setup' : ''}"
       data-left="${left(row)}" data-top="${top(row)}" data-result="${key}" data-x="${x}" data-y="${100-y}" aria-label="${label}. ${row.cloud ? 'Compare results' : 'Select this setup'}"
       ${row.cloud ? 'aria-haspopup="dialog" aria-controls="speed-dialog"' : 'aria-controls="recommendation"'}>
       <span class="plot-dot"></span>${showLabel ? `<span class="mark-label">${escapeHTML(caption)}</span>` : ''}
-      <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail}<br>${info.join('<br>')}</span>
+      <span class="mark-tip">${escapeHTML(model.title)} · ${escapeHTML(setup)}<br>${detail}${firePillars(run)}${info.join('<br>')}
+        <span class="tip-meta">${metadata.join('<br>')}</span>
+      </span>
     </button>`;
   }
   const legend = [...new Map(rows.filter(row => !row.cloud).map(row => [row.tier.count, row.tone]))].sort(([a],[b]) => a-b)
@@ -748,6 +754,7 @@ function arrangeLabels(chart) {
   const occupied = marks.map(({x,y}) => ({x:x-12,y:y-12,w:24,h:24}));
   const lines = [];
   for (const {mark,x,y} of marks) {
+    if (mark.matches(':hover,:focus-visible')) placeTip(mark);
     const label = mark.querySelector('.mark-label');
     if (!label) continue;
     label.hidden = false;
@@ -777,6 +784,21 @@ function arrangeLabels(chart) {
   }
   field.querySelector('.leader-lines').innerHTML = lines.join('');
 }
+
+// Keep the tooltip inside the chart, even for edge points and narrow phones.
+function placeTip(mark) {
+  const tip = mark.querySelector('.mark-tip');
+  if (!tip.offsetWidth) return;
+  const bounds = mark.closest('.fire-graph').getBoundingClientRect();
+  const point = mark.getBoundingClientRect();
+  const left = Math.min(bounds.right - tip.offsetWidth - 8,
+    Math.max(bounds.left + 8, point.left + (point.width - tip.offsetWidth) / 2));
+  const above = point.top - tip.offsetHeight - 4;
+  const top = above >= bounds.top + 8 ? above : Math.min(point.bottom + 4, bounds.bottom - tip.offsetHeight - 8);
+  tip.style.left = (left - point.left) + 'px';
+  tip.style.top = (top - point.top) + 'px';
+}
+
 function speedChart(data, choose, compare, changeInput, select) {
   const plot = get('#speed-plot');
   const chart = get('#fire-chart');
@@ -993,7 +1015,8 @@ function speedChart(data, choose, compare, changeInput, select) {
         get('#neighbors-list').innerHTML = nearby.map(point => {
           const item = allRows.find(p => p.key === point.dataset.result);
           return `<button data-result="${item.key}"><strong>${escapeHTML(item.model.title)} · ${escapeHTML(item.setup)}</strong>
-            <span>FIRE Score ${item.run.qualityV1.score} · Speed ${item.run.speedScore.toFixed(1)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span></button>`;
+            <span>FIRE Score ${item.run.qualityV1.score} · Speed ${item.run.speedScore.toFixed(1)}${item.cloud ? " · " + cloudDate(item.run) : ""}</span>
+            ${firePillars(item.run)}</button>`;
         }).join('');
         neighbors.showModal();
         return;
@@ -1059,6 +1082,7 @@ function speedChart(data, choose, compare, changeInput, select) {
     }
     chart.innerHTML = scatter(rows, row => chosen === row, team, !!family, solve, effort === 'all' && !family);
     for (const point of chart.querySelectorAll('.plot-mark')) {
+      point.onpointerenter = point.onfocus = () => placeTip(point);
       point.style.left = point.dataset.left + '%';
       point.style.top = point.dataset.top + '%';
       if (!point.classList.contains('tone-cloud')) point.setAttribute('aria-pressed',point.dataset.result === chosen?.key);
@@ -1079,14 +1103,16 @@ function speedChart(data, choose, compare, changeInput, select) {
           <small>${row.setup}${row.cloud ? ' · ' + run.delivery : ''}</small>
           ${row.cloud ? cloudDate(run) : ''}
           ${levels ? `<button class="level-link" data-levels="${key}">Compare levels ${icon('arrow')}</button>` : ''}</th>
-        ${score('Quality','score',run.qualityV1.score)}${score('Speed','speed',run.speedScore)}
+        ${score('FIRE','score',run.qualityV1.score)}
+        <td class="skill-cell">${firePillars(run)}</td>
+        ${score('Speed','speed',run.speedScore)}
         <td data-label="${durationLabel}">${solve ? `${replyLabel(run.solveTime.median_ms)}<small>p90 ${replyLabel(run.solveTime.p90_ms)}</small>` : team ? group.users : replyLabel(run.actualMs)}</td>
         <td data-label="${rateLabel}">${rate.toFixed(1)}</td>
         ${withCloud ? `<td data-label="API / 1K">${fee}</td>` : ''}
         <td>${row.cloud ? `<button data-speed="${key}">Compare</button>` : `<button data-setup="${key}">Set up</button>`}</td></tr>`;
     }).join('');
     plot.innerHTML = `<table aria-label="Tested model setups"><thead><tr><th scope="col">Model &amp; setting</th>
-      ${header('quality','Quality')}${header('speedScore','Speed')}
+      ${header('quality','FIRE')}<th scope="col" class="skill-cell">Correct by skill</th>${header('speedScore','Speed')}
       <th scope="col">${durationLabel}</th><th scope="col">${rateLabel}</th>
       ${withCloud ? '<th scope="col">Est. API fee<br>per 1,000</th>' : ''}<th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>${list}</tbody></table>`;
     for (const button of plot.querySelectorAll('[data-sort]')) button.onclick = () => {

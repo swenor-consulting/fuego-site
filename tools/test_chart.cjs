@@ -44,6 +44,23 @@ async function test() {
       ].join(' '));
       assert.doesNotMatch(labels, /\b(?:FIRE|Team Speed|Quality)(?: Score)?\s*(?:·\s*)?v\d/i);
     }
+    const pillars = [
+      ['Knowledge','MMLU-Pro'], ['Reasoning','GPQA'], ['Coding','LiveCodeBench'], ['Instructions','IFEval']
+    ];
+    const count = (run,suite) => run.testSummary.suites[suite].join('/');
+    async function checkPillars(selector,run) {
+      const items = await at(selector + ' .fire-pillars .fire-pillar').evaluateAll(nodes =>
+        nodes.map(node => {
+          const bar = node.querySelector('progress');
+          return {text:node.textContent.replace(/\s/g,''), count:[bar.value,bar.max]};
+        }));
+      assert.equal(items.length,4,selector);
+      for (const [i,[label,suite]] of pillars.entries()) {
+        assert.ok(items[i].text.includes(label),selector + ' ' + label);
+        assert.deepEqual(items[i].count,run.testSummary.suites[suite],selector + ' bar for ' + suite);
+        assert.equal(items[i].text.match(/\d+\/\d+/)?.[0], count(run,suite), selector + ' ' + suite);
+      }
+    }
     page.setDefaultTimeout(3500);
     page.on('pageerror', e => { errors.push(e.message); console.error(e); });
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -156,11 +173,25 @@ async function test() {
           if ([...labels.slice(i+1),...dots].some(r => l.left < r.right && l.right > r.left && l.top < r.bottom && l.bottom > r.top))
             issues.push('label overlap');
         }
+        for (const item of all('#recommendation .fire-pillar, #proof-table[open] .speed-row .fire-pillar')) {
+          const box = rect(item);
+          if (!box.width || !box.height || box.left < 0 || box.right > innerWidth || item.scrollWidth > item.clientWidth + 1)
+            issues.push('hidden or clipped pillar ' + item.innerText);
+        }
         if (marks.length !== all('.speed-row').length) issues.push('table mismatch');
         return {issues,x:x.bounds,y:y.bounds};
       });
       assert.deepEqual(issues,[],String(width));
       if (!checkNames) return {x,y};
+      if (width === 320 || width === 1440) {
+        const pick = at('.plot-mark.on-setup');
+        await pick.locator('.mark-label').hover();
+        const tip = pick.locator('.mark-tip .fire-pillars');
+        assert.ok(await tip.isVisible(), 'missing hover breakdown at ' + width);
+        const box = await tip.boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= width, 'clipped hover breakdown at ' + width);
+        await page.mouse.move(0,0);
+      }
       for (const model of cloud.filter(m => m.maker === 'OpenAI')) {
         const label = at(mark('cloud-' + model.slug) + ' .mark-label');
         assert.ok(await label.isVisible(), model.title + ' hidden at ' + width);
@@ -209,12 +240,16 @@ async function test() {
       await click(mark(key)+' .mark-label');
       assert.equal(await at('#model-picks [aria-pressed=true]').getAttribute('data-pick'),key);
       assert.equal(await at(mark(key)).getAttribute('aria-pressed'),'true');
+      await checkPillars('#recommendation',run);
       await checkRequest(run.reasoningEffort || 'none');
       assert.ok((await at('#recommendation pre').innerText()).includes(run.qualityV1.engineRevision));
       const speed = solveReady ? run.solveTime.score : run.inputSizes['8192'].fresh.soloScore;
       assert.ok((await at('[data-recommend-proof=speed]').innerText()).includes(speed.toFixed(1)));
       await click('[data-recommend-proof=quality]');
       assert.equal(await at('#speed-dialog[open] .proof-quality h4').innerText(),'FIRE Score');
+      const scores = await at('.proof-quality .proof-skill progress').evaluateAll(nodes =>
+        nodes.map(bar => [bar.getAttribute('aria-label'),bar.value,bar.max]));
+      assert.deepEqual(scores,pillars.map(([,suite]) => [suite,...run.testSummary.suites[suite]]));
       if (!run.qualityV1.version) assert.match(await at('.proof-quality').innerText(),/512 tokens per answer or 768 for coding/);
       await checkScoreLabels();
       assert.ok((await at('#speed-dialog').innerText()).includes(run.hashes.eval));
@@ -233,6 +268,11 @@ async function test() {
       assert.ok(proof.includes('4 Sparks') && proof.includes(model.title));
       assert.ok(proof.includes(model.measuredAt.slice(0,10)));
       assert.ok(proof.includes(model.hashes.speed));
+      for (const [label,suite] of pillars) {
+        const cells = await at('.proof-compare tbody tr').filter({hasText:label}).locator('td').allTextContents();
+        assert.deepEqual(cells.map(cell => cell.replace(/\s/g,'')),
+          [count(model,suite),count(localRuns[museFour],suite)],key + ' ' + label);
+      }
       assert.equal(await at('.proof-links a[href="data/catalog.json"]').count(),1);
       if (model.timings['8192'].delivery === 'buffered') {
         assert.match(proof,/Buffered/);
@@ -256,6 +296,12 @@ async function test() {
       const speed = solveReady ? run.solveTime.score : (run.timings?.['8192'] || run.inputSizes['8192'].fresh).soloScore;
       assert.equal(+(await at(mark(key)).getAttribute('data-x')),speed,key);
       assert.equal(+(await at(mark(key)).getAttribute('data-y')),100-run.qualityV1.score,key);
+      // Check each effort against its own suite counts, including Sol Low and Haiku Medium.
+      await checkPillars(mark(key) + ' .mark-tip',run);
+      const label = await at(mark(key)).getAttribute('aria-label');
+      for (const [name,suite] of pillars)
+        assert.ok(label.includes(name + ' ' + run.testSummary.suites[suite].join(' of ')),key + ' ' + name);
+      await checkPillars(`.speed-row:has([data-score="${key}"])`,run);
       fastest.set(group,Math.max(fastest.get(group) ?? 0,speed));
     }
     const expanded = await layout(320);
@@ -360,6 +406,7 @@ async function test() {
     assert.equal(await at('.plot-mark.tone-cloud').count(),0);
     await click('[data-recommend-setup]');
     await at('#install').waitFor();
+    await checkPillars('#comparison',localRuns[await at('.model-answer [data-score]').getAttribute('data-score')]);
     await click('#install-tab-1');
     assert.ok((await at('#install').innerText()).includes('git checkout'));
     await page.reload();
@@ -526,6 +573,7 @@ async function test() {
     assert.match(tip,/\b5[.]00 s/);
     assert.match(tip,/15[.]00 s/);
     await click('[data-recommend-proof=speed]');
+    await checkPillars('#speed-data',four);
     const detail = await at('.proof-solve').innerText();
     for (const part of ['Median','90th percentile','Mean','5.00 s','15.00 s','8.00 s','10.00 s','6.00 s','4.00 s','12.00 s','240','50.0'])
       assert.ok(detail.includes(part),part);

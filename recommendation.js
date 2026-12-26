@@ -41,9 +41,10 @@ function recommend(data, tier, topo, rows, size = '8192', team = false, solve = 
       </div>
       <div class="recommend-results">
         <div class="recommend-scores">
-          ${score('quality', 'Quality Score', run.qualityV1.score)}
+          ${score('quality', 'FIRE Score', run.qualityV1.score)}
           ${score('speed', 'Speed Score', speed)}
         </div>
+        ${firePillars(run)}
         <p>${view} · Thinking ${escapeHTML(effortLabels[effort])}${bestValue ? ' · Fuego’s pick' : ''}</p>
       </div>
     </div>
