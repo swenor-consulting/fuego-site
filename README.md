@@ -83,7 +83,7 @@ Solve Speed and Token Speed include cloud models by default. Team requires a fix
 
 The release checks the engine's `bench/results/cloud_v1.json` independently of the Spark registry. A change to either registry triggers the next sync. [The verifier](tools/cloud.py) checks the identity, effort, UTC measurement dates, artifact hashes, full FIRE results and provider counts for each ready entry. Any reported model version must agree across files. A provider may update an alias without reporting the underlying version.
 
-The [cloud submission rules](benchmarks/submission-v1.md#cloud-references) require three fresh requests per input size, each with at least 80 measured visible tokens. Include client and network time. Use the measured end-to-end rate for both delivery methods. Only streamed trials support a separate estimate for 256 visible tokens. Every Off run requires zero measured thinking tokens. Invalid cloud updates retain the previous verified references and report the error separately so a valid Spark update can still ship.
+The [cloud submission rules](benchmarks/submission-v1.md#cloud-references) require three fresh requests per input size, each with at least 80 measured visible tokens. Include client and network time. Use the measured end-to-end rate for both delivery methods. Only streamed trials support a separate estimate for 256 visible tokens. Every cloud Off run requires zero measured thinking tokens. The [local Muse exception](benchmarks/submission-v1.md#thinking-variants) applies only to FIRE evaluations. Invalid cloud updates retain the previous verified references and report the error separately so a valid Spark update can still ship.
 
 ### API pricing
 

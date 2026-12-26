@@ -112,6 +112,14 @@ async function test() {
     }
     assert.equal(await at('select#compare-levels').count(),1);
     assert.equal(await view(),solveReady ? 'solve' : 'solo');
+    if (solveReady) {
+      assert.match(await at('#fire-chart figcaption').innerText(), /Solve Speed/i);
+      assert.equal(await at('#pick-metric').textContent(), 'Solve Speed Score');
+      for (const [key,run] of [...local, ...cloud.map(m => ['cloud-' + m.slug,m])]) {
+        const expected = 1000000 / (10000 + run.solveTime.mean_ms);
+        assert.ok(Math.abs(+(await at(mark(key)).getAttribute('data-x')) - expected) < 1e-9, key);
+      }
+    }
     assert.equal(await at('[name=length]:checked').inputValue(),'8192');
     assert.equal(await at('[name=effort]:checked').inputValue(),'best');
     assert.match(await at('#efforts label:has(:checked)').textContent(),/Best value/);
@@ -169,6 +177,23 @@ async function test() {
     }
     await click('#options-button');
     assert.equal(await at('#chart-view label:has([value=solve])').isVisible(),solveReady);
+    // Inspect Off directly even if a different effort wins Best value.
+    const exceptions = Object.entries(localRuns).filter(([,run]) => run.status === 'ready' &&
+      (run.reasoningEffort || 'none') === 'none' && run.reasoningUsage?.nonzero);
+    if (exceptions.length) {
+      await check('effort','none');
+      for (const [key,run] of exceptions) {
+        await click(`.speed-row [data-score="${key}"]`);
+        const proof = await at('.proof-quality').innerText();
+        const usage = run.reasoningUsage;
+        assert.match(proof,/Thinking was set to Off/);
+        assert.ok(proof.includes(`${usage.total_tokens.toLocaleString('en-US')} thinking tokens in ${usage.nonzero} of ${usage.requests} answers`));
+        assert.match(proof,/kept out of the visible answers/);
+        assert.match(proof,/Solve time includes them/);
+        await close();
+      }
+      await check('effort','best');
+    }
     if (solveReady) await check('view','solo');
     await check('length',1024);
     await checkCloudPicks(1024);

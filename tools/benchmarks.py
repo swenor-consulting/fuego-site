@@ -294,8 +294,8 @@ def solve_summary(timing, provider="local"):
     return {**timing, "score": 100 * 10000 / (mean + 10000)}
 
 
-def check_fire_telemetry(data, level):
-    usage = effort.usage(data, level)
+def check_fire_telemetry(data, level, model):
+    usage = effort.usage(data, level, local_model=model)
     tokens = data.get("token_usage")
     fields = {"requests", "reported", "input_tokens", "output_tokens", "max_input_tokens"}
     require(isinstance(tokens, dict) and set(tokens) == fields and
@@ -347,7 +347,8 @@ def eval_log(raw, revision=None):
                     "Mismatched FIRE effort or protocol")
             if release in effort.TIMED:
                 require("solve_time" in result, "Timed FIRE protocol requires solve_time")
-            check_fire_telemetry(data, level)
+            model = RUNS[key][0]
+            check_fire_telemetry(data, level, model if data.get("model") == SERVER_MODELS[model] else None)
             for field in ("reasoning_effort", "reasoning_usage", "token_usage", "truncated_count"):
                 result[field] = data[field]
     if "exact_match_ar" in data:
@@ -504,10 +505,10 @@ def validate(report):
                     fields.remove("solve_time")
                 if fields & {"token_usage", "truncated_count"}:
                     require(effort.version(level, run.get("index_v1", {}).get("protocol_sha256")) in effort.WITH_TELEMETRY,
-                            "Unexpected FIRE telemetry")
-                    check_fire_telemetry(run, level)
-                    fields -= {"token_usage", "truncated_count"}
-                if "reasoning_usage" in fields:
+                            f"{key}: unexpected FIRE telemetry for this protocol")
+                    check_fire_telemetry(run, level, base["model"])
+                    fields -= {"token_usage", "truncated_count", "reasoning_usage"}
+                elif "reasoning_usage" in fields:
                     effort.usage(run, level)
                     fields.remove("reasoning_usage")
                 if "exact_match_ar" in run:
@@ -598,7 +599,7 @@ def check_ready(key, speed, quality, model, level="none"):
     if release in effort.TIMED:
         check("solve_time" in quality, "timed FIRE protocol requires solve_time")
     if release in effort.WITH_TELEMETRY:
-        check_fire_telemetry(quality, level)
+        check_fire_telemetry(quality, level, quality["model"])
     check(index.get("quantization") == model["quantization"], "recipe and evaluated precision differ")
     for name, total in {**PROTOCOL_TOTALS, "gsm8k": 40, "humaneval": 20}.items():
         check(name in quality["scores"] and quality["scores"][name][1] == total, f"need {total} {name} results")
@@ -909,7 +910,7 @@ def verify_artifacts(report, revision):
                         check_eval_identity(physical, payload)
                         effort.check_level(payload, level, required=needs_usage(key))
                         if needs_usage(key) or "reasoning_usage" in payload:
-                            usage = effort.usage(payload, level)
+                            usage = effort.usage(payload, level, local_model=RUNS[physical][0])
                             require(run.get("reasoning_usage", usage) == usage, "Unverified reasoning usage")
                             run.update(reasoning_effort=level, reasoning_usage=usage)
                         else:
@@ -1215,7 +1216,7 @@ def candidate(key, revision, speed_raw, eval_raw):
     check_eval_identity(key, artifact)
     effort.check_level(artifact, "none", required=False)
     if "reasoning_usage" in artifact:
-        effort.usage(artifact, "none")
+        effort.usage(artifact, "none", local_model=RUNS[key][0])
     compile_catalog(report, catalog, revision)
     grader = grader_revision("none", digest)
     protocol = effort.manifest(engine_file, grader, "none", digest)

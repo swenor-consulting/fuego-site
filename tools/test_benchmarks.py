@@ -42,6 +42,50 @@ class SolveSpeed(unittest.TestCase):
                 b.solve_summary(timing)
 
 
+class MuseOffUsage(unittest.TestCase):
+    def setUp(self):
+        digest = b.effort.V14_DIGESTS["none"]
+        self.data = dict(model=b.SERVER_MODELS["muse"], mode="tp2-dflash2", topology="switch",
+            reasoning_effort="none", protocol_sha256=digest, solve_time=solve_times(),
+            index_v1=dict(protocol_sha256=digest, weights_revision="a"*40, quantization="NVFP4"),
+            scores={key: [30, 60] for key in b.QUALITY_V1}, truncated_count=dict.fromkeys(b.QUALITY_V1, 0),
+            token_usage=dict(requests=240, reported=240, input_tokens=72000, output_tokens=96000,
+                             max_input_tokens=1200),
+            reasoning_usage=dict(requests=240, reported=240, nonzero=1, total_tokens=263, max_tokens=263))
+
+    def parse(self):
+        return b.eval_log(json.dumps(self.data).encode())[1]
+
+    def test_counts_and_durations_survive_at_the_limit(self):
+        for active in (1, 5):
+            self.data["reasoning_usage"].update(nonzero=active, total_tokens=active * 263)
+            result = self.parse()
+            self.assertEqual(result["reasoning_usage"], self.data["reasoning_usage"])
+            self.assertEqual(result["solve_time"], self.data["solve_time"])
+        self.data["reasoning_usage"].update(nonzero=6, total_tokens=6 * 263)
+        with self.assertRaisesRegex(ValueError, "6 of 240"):
+            self.parse()
+
+    def test_requires_verified_muse_off_and_complete_telemetry(self):
+        for change in [dict(model=b.SERVER_MODELS["deep"]), dict(reasoning_effort="low"),
+                       dict(mode="ds1214-tp4-switch-dspark", model=b.SERVER_MODELS["deep"]),
+                       dict(protocol_sha256=b.effort.V14_DIGESTS["low"])]:
+            with self.subTest(change=change), patch.dict(self.data, change), self.assertRaises(ValueError):
+                self.parse()
+        for change in [dict(reported=239), dict(nonzero=True), dict(total_tokens=264),
+                       dict(max_tokens=4097, total_tokens=4097)]:
+            with self.subTest(change=change), patch.dict(self.data["reasoning_usage"], change), self.assertRaises(ValueError):
+                self.parse()
+        with self.assertRaises(ValueError):
+            b.effort.usage(self.data, "none")
+        with self.assertRaises(ValueError):
+            b.effort.trial(dict(reasoning_tokens=1), "none")
+        old = b.effort.V13_DIGESTS["none"]
+        self.data["index_v1"]["protocol_sha256"] = self.data["protocol_sha256"] = old
+        with self.assertRaises(ValueError):
+            self.parse()
+
+
 class SpeedScore(unittest.TestCase):
     def setUp(self):
         self.points = [dict(users=c, responsive=3*c, total=25*c) for c in (1, 2, 4, 8)]

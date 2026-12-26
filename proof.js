@@ -56,6 +56,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
   function qualityProof() {
     const {suites} = run.testSummary;
     const usage = run.reasoningUsage;
+    const unexpected = !cloud && row.effort === 'none' && usage?.nonzero > 0;
     const skills = Object.entries(run.qualityV1.categories);
     const correct = skills.reduce((sum, [name]) => sum + suites[name][0], 0);
     const ids = {'MMLU-Pro':'mmlu_pro', GPQA:'gpqa', IFEval:'ifeval', LiveCodeBench:'livecodebench'};
@@ -71,7 +72,8 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
         return `<div class="proof-skill"><span>${escapeHTML(skill)} <small>${escapeHTML(name === 'GPQA' ? 'GPQA Diamond' : name)}${cutoffs ? ` · ${cutoffs[ids[name]]} cut off` : ''}</small></span>
           <b>${passed} / ${total}</b><progress aria-label="${escapeHTML(name)}" value="${passed}" max="${total}"></progress></div>`;
       }).join('')}
-      ${usage ? `<p>${number(usage.total_tokens)} thinking tokens across the test. ${usage.nonzero} of ${usage.requests} answers used thinking tokens.</p>` : ''}
+      ${unexpected ? `<p><b>Thinking was set to Off.</b> Muse generated ${number(usage.total_tokens)} thinking tokens in ${usage.nonzero} of ${usage.requests} answers. They were kept out of the visible answers. Solve time includes them.</p>` :
+        usage ? `<p>${number(usage.total_tokens)} thinking tokens across the test. ${usage.nonzero} of ${usage.requests} answers used thinking tokens.</p>` : ''}
     </section>`;
   }
 

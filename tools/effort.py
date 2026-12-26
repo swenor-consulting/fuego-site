@@ -127,7 +127,12 @@ def trial(item, level, *, required=True):
         raise ValueError("Invalid or missing measured reasoning tokens for " + level)
 
 
-def usage(item, level):
+# Muse requests Off in the prompt. Its channel parser still separates and
+# counts unexpected reasoning. This tolerance applies only to FIRE answers.
+MUSE_OFF_MAX_ANSWERS = 5
+
+
+def usage(item, level, *, local_model=None):
     """Only publish complete numeric telemetry for the 240 FIRE questions."""
     check_level(item, level)
     data = item.get("reasoning_usage")
@@ -137,7 +142,12 @@ def usage(item, level):
             data["requests"] != 240 or data["reported"] != 240):
         raise ValueError("Need measured reasoning usage for all 240 FIRE questions")
     active, total, peak = data["nonzero"], data["total_tokens"], data["max_tokens"]
-    if (active > 240 or (level == "none" and active) or
+    if level == "none" and active:
+        index = item.get("index_v1")
+        if (local_model != "muse" or not isinstance(index, dict) or
+                index.get("protocol_sha256") != V14_DIGESTS["none"] or active > MUSE_OFF_MAX_ANSWERS):
+            raise ValueError(f"Unexpected reasoning with thinking Off in {active} of 240 FIRE answers")
+    if (active > 240 or
             (active == 0 and (total or peak)) or
             (active and (not peak or not peak + active - 1 <= total <= peak * active))):
         raise ValueError("Inconsistent reasoning usage for " + level)
