@@ -1,6 +1,6 @@
 # Fuego benchmark checklist
 
-Generated from engine registry `b4e6acd4c4e437f16b6f13ee6459384b73409033`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
+Generated from engine registry `3f2c12029add15c118ad313ec2154731498e63ad`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
 
 ## Collect next
 
@@ -9,8 +9,8 @@ Run the same GSM8K and HumanEval items on the setups missing them. Check for exi
 | Profile | Connection | Math | Coding | Greedy parity | Mean first token, one user |
 | --- | --- | --- | --- | --- | --- |
 | `muse1` | local | 39/40 | 20/20 | Pass | 132.7 ms |
-| `muse2` | switch | 39/40 | 20/20 | Pass | 90.4 ms |
-| `muse4` | switch | 39/40 | 20/20 | Pass | 59.2 ms |
+| `muse2` | switch | 39/40 | 20/20 | Pass | 89.6 ms |
+| `muse4` | switch | 39/40 | 20/20 | Pass | 58.0 ms |
 | `deep4-switch` | switch | 39/40 | 18/20 | Pass | 92.8 ms |
 | `deep4-ring` | ring | Missing | Missing | Missing | 98.9 ms |
 
