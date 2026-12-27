@@ -259,6 +259,8 @@
             <p>Input size counts everything we send, including client instructions, within 32 tokens of the target. The context limit covers the full conversation and reply. We pair each timing with the same model and thinking setting used for quality. Cloud dates are in UTC because providers can change their models over time.</p>
             <h3>Estimated API fees</h3>
             <p>We apply published US dollar rates to 1,000 uncached requests at the selected input size and 256 visible output tokens each. Thinking can cost extra. When available, the separate FIRE estimate uses measured input, output and thinking tokens from the full test. Local Sparks have no per-token API fee. Hardware and electricity still cost money.</p>
+            <h3>DeepSeek benchmark erratum (2026-12-27)</h3>
+            <p>The results registry listed <code>DeepSeek-V4.1-Flash-1214</code> as the model card starting on 2026-12-24. The published runs used <a href="https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017/tree/08c8657f02291e11b6f6b63e0e16014f8e748518">DeepSeek-V4.1-Flash-1017</a> without Engram tables, and describe the historical builds, not current <code>main</code> (which decoded about 19% slower in the paired benchmark, 105.4 to 85.1 tok/s). The corrected model card points to 1017; the original run artifacts and their recorded metadata are unchanged. DeepSeek remains <code>tuning</code> until it is benchmarked again. <a href="https://github.com/swenor-consulting/fuego/blob/main/bench/results/runs/deep4-switch/ERRATUM.md">Read the full erratum</a>.</p>
           </div>
           <a class="text-link" href="benchmarks/v1.json">View test records <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
         </details>
