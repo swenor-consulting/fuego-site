@@ -1,6 +1,6 @@
 # Fuego benchmark checklist
 
-Generated from engine registry `41015ed1f5e4160678489d63c2b8f422b6798331`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
+Generated from engine registry `198f64e5903f50e72af93c72742859212597a486`. A gap means the registry lacks evidence for that setup. A test may already exist elsewhere.
 
 ## Collect next
 
