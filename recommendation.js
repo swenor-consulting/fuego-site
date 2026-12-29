@@ -59,7 +59,7 @@ function recommend(data, tier, topo, rows, size = '8192', team = false, solve = 
     </div>
     <pre tabindex="0" aria-label="Bash commands for ${countLabel(tier.count)}"><code>${escapeHTML(preview)}</code></pre>
     <p class="recommend-note">Thinking applies per request. <button type="button" data-copy-request>Copy test request</button></p>
-    <p class="recommend-note">Requires Fuego access and model files. Set your ${paths}.${instruction}</p>
+    <p class="recommend-note">Requires the model files. Set your ${paths}.${instruction}</p>
     <p class="recommend-status" role="status"></p>`;
 
   const request = panel.querySelector('[data-copy-request]');

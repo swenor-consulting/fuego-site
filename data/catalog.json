@@ -1624,12 +1624,12 @@
     }
   ],
   "install": {
-    "prerequisites": "You need access to the private Fuego repository, CUDA 13, Rust, GCC, libibverbs headers, Git, Bash, curl and Python 3. Stage {paths} on each Spark. Replace the example paths and IPs before launch.",
+    "prerequisites": "You need CUDA 13, Rust, GCC, libibverbs headers, Git, Bash, curl and Python 3. Fuego is public: https://github.com/swenor-consulting/fuego. Stage {paths} on each Spark. Replace the example paths and IPs before launch.",
     "agent": [
       "Install Fuego for {name} with {engine} on {countLabel}.",
       "{prerequisites}",
       "{network}",
-      "Confirm the node addresses, weight paths and available memory with me first. Check repository access and the CLI parser at the pinned revision. Preserve existing work and services. Build on each node and confirm the CUDA build targets sm_121a. Use the following Bash recipe, adapting the placeholders to the verified hardware. Run ranks in ascending order in separate terminals so all ranks stay online.",
+      "Confirm the node addresses, weight paths and available memory with me first. Check the CLI parser at the pinned revision. Preserve existing work and services. Build on each node and confirm the CUDA build targets sm_121a. Use the following Bash recipe, adapting the placeholders to the verified hardware. Run ranks in ascending order in separate terminals so all ranks stay online.",
       "{commands}",
       "Wait for each coordinator to become ready. Run these checks on each coordinator in another shell. Confirm health status ok and report the returned text, completion token count and measured speed. If a check fails, show the failing stage and logs.",
       "{verify}"

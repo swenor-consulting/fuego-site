@@ -80,7 +80,7 @@ function references(run) {
     `<a href="${escapeHTML(url)}">${escapeHTML(label)} ${icon('out')}</a>`);
   links.push('<a href="benchmarks/v1.json">Test records</a>');
   return `<div class="sources"><h3>References</h3>${links.join('')}
-    <small>Engine files require GitHub repository access. Test records are public.</small></div>`;
+    <small>Engine code and test records are public on GitHub.</small></div>`;
 }
 
 // The sample is local. Token boundaries are approximate and no model runs in the browser.
@@ -378,7 +378,7 @@ function installPanel(data, tier, pick, topo, {run, effort}) {
   return `<div class="kicker">03 / Installation</div>
       <h2 id="install-title" tabindex="-1">Set up ${model.title}</h2>
       <p class="context">${countLabel(tier.count)} · ${connection} · Thinking ${effortLabels[effort]} · Ready</p>
-      <p class="intro-help">You’ll need access to the Fuego repository and the model files. Copy the instructions into Claude Code, Codex or OpenCode on your Spark, or use the terminal commands.</p>
+      <p class="intro-help">You’ll need the model files; Fuego itself is public on GitHub. Copy the instructions into Claude Code, Codex or OpenCode on your Spark, or use the terminal commands.</p>
       <details><summary>Requirements and model files</summary>
       <p class="caption">${recipe.note}</p>
       <div class="weights">${weights.map((link, index) =>
