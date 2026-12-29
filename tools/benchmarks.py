@@ -62,7 +62,7 @@ def validate_evidence(source, kinds):
     require(set(source) <= {"kind", "sha256", "revision", "artifact", "measured_at"}, "Unexpected source metadata")
     require(source["kind"] in kinds and re.fullmatch("[0-9a-f]{64}", source["sha256"]), "Invalid source")
     if "artifact" in source:
-        require(re.fullmatch(r"bench/results/runs/[a-z0-9-]+/[A-Za-z0-9_.-]+", source["artifact"])
+        require(re.fullmatch(r"bench/results/runs/[a-z0-9-]+(?:/[A-Za-z0-9_-]+)?/[A-Za-z0-9_.-]+", source["artifact"])
                 and ".." not in source["artifact"], "Invalid artifact path")
     if "measured_at" in source:
         stamp = source["measured_at"]
@@ -112,7 +112,8 @@ def check_sweep(sweep, model, level="none"):
                 require(set(trial) - {"reasoning_tokens"} == {"tokens", "cached", "output", "ttft_ms", "decode_tps", "total_ms"},
                         "Invalid timing fields")
                 tokens, cached = count(trial["tokens"]), trial["cached"]
-                require(type(cached) is int and 0 <= cached < tokens and 1 < count(trial["output"]) <= 256
+                max_output = 256 if level == "none" else 16384
+                require(type(cached) is int and 0 <= cached < tokens and 1 < count(trial["output"]) <= max_output
                         and positive(trial["total_ms"]) > positive(trial["ttft_ms"]), "Invalid timing trial")
                 positive(trial["decode_tps"])
                 if turn == "fresh":
@@ -121,7 +122,10 @@ def check_sweep(sweep, model, level="none"):
                             "Invalid new chat")
                 else:
                     previous = turns["fresh"][i]
-                    if model == "deep":
+                    if level != "none":
+                        max_earlier = previous["tokens"] + previous["output"] + previous.get("reasoning_tokens", 0) + 8
+                        require(tokens > previous["tokens"] and cached <= max_earlier, "Inconsistent follow-up")
+                    elif model == "deep":
                         # DSpark restores the prompt-end snapshot on an even token boundary.
                         # The follow-up still contains the prior reply and a new question.
                         added = tokens - previous["tokens"] - previous["output"]
@@ -139,7 +143,10 @@ def context_sweep(data, key, level="none", *, telemetry=False):
     require(raw["setup"] == key and raw["topology"] == RUNS[key][2]
             and raw["output_budget"] == 256 and raw["reasoning_effort"] == level, "Wrong sweep settings")
     if "sizes" in raw:
-        require(set(raw) == fields | {"model", "sizes"} and raw["model"] == data["model"],
+        extra = {"max_seq", "mode", "max_reasoning_tokens", "speed_protocol_version",
+                 "decoding", "avoid", "longest_unit_s", "held_seconds"}
+        require(fields | {"model", "sizes"} <= set(raw) <= fields | {"model", "sizes"} | extra
+                and raw["model"] == data["model"],
                 "Mismatched context test model or fields")
         sizes = raw["sizes"]
     else:
@@ -223,7 +230,10 @@ def speed_json(raw, revision=None, *, ready=False, effort_level="none", telemetr
         result["decode"][workload] = positive(sample["decode_tps"])
         if ready:
             label = f"{key}: {workload}"
-            require(output == 256, label + " needs exactly 256 output tokens")
+            if effort_level == "none":
+                require(output == 256, label + " needs exactly 256 output tokens")
+            else:
+                require(1 <= output <= 16384, label + " invalid thinking output tokens")
             count(sample["prompt_tokens"])
             require(positive(sample["total_ms"]) > positive(sample["ttft_ms"]), label + " invalid duration")
             check_timing({**sample, "output": output}, sample["decode_tps"], label)
@@ -468,7 +478,7 @@ def validate(report):
     report, ids = expanded(report)
     status = report["status"]
     refs = report.get("references", {})
-    require(set(refs) <= {"muse", "deep"}, "Unknown model reference")
+    require(set(refs) <= {"muse", "deep", "deep4-ring"}, "Unknown model reference")
     for ref in refs.values():
         validate_references(ref)
     for key, src in report.get("concurrency_sweep", {}).items():
@@ -592,8 +602,9 @@ def check_ready(key, speed, quality, model, level="none"):
     check(speed["source"]["kind"] == "sse" and quality["source"]["kind"] == "eval",
           "need streaming speed.json and eval.json")
     for record, name in ((speed, "speed"), (quality, "eval")):
-        path = f"bench/results/runs/{key}/{name}.json"
-        check(record["source"].get("artifact") == path, f"expected {path}")
+        artifact = record["source"].get("artifact", "")
+        check(re.fullmatch(rf"bench/results/runs/{re.escape(key)}(?:/[A-Za-z0-9_-]+)?/{name}\.json", artifact),
+              f"expected bench/results/runs/{key}/{name}.json")
     check(revision and revision == quality["source"].get("revision"), "speed and quality builds differ")
     index = quality.get("index_v1", {})
     release = effort.version(level, index.get("protocol_sha256"))
@@ -607,7 +618,10 @@ def check_ready(key, speed, quality, model, level="none"):
         check(name in quality["scores"] and quality["scores"][name][1] == total, f"need {total} {name} results")
     check(quality.get("exact_match_ar") is True, "failed greedy parity")
     request = speed.get("rust_request", {})
-    check(request.get("output") == 256 and request.get("total_ms"), "need a complete 256-token Rust request")
+    if level == "none":
+        check(request.get("output") == 256 and request.get("total_ms"), "need a complete 256-token Rust request")
+    else:
+        check(request.get("output", 0) >= 1 and request.get("total_ms"), "need a complete Rust request")
     sweep = speed.get("context_sweep", {})
     legacy = (speed["source"]["sha256"], revision, sweep.get("revision"))
     check(sweep.get("revision") == revision or (key == "muse1" and legacy == LEGACY_MUSE1),
@@ -619,8 +633,13 @@ def check_ready(key, speed, quality, model, level="none"):
             check(turn in turns, f"missing {size} {turn} trials")
             for i, trial in enumerate(turns[turn], 1):
                 name = f"{size} {turn} trial {i}"
-                check(trial["output"] == 256, name + " needs exactly 256 output tokens")
-                check(trial["tokens"] + 256 <= capacity, name + " exceeds recipe context")
+                if level == "none":
+                    check(trial["output"] == 256, name + " needs exactly 256 output tokens")
+                    check(trial["tokens"] + 256 <= capacity, name + " exceeds recipe context")
+                else:
+                    check(80 <= trial["output"] <= 16384, name + " needs at least 80 visible output tokens")
+                    check(trial["tokens"] + trial["output"] + trial.get("reasoning_tokens", 0) <= capacity,
+                          name + " exceeds recipe context")
                 check_timing(trial, trial["decode_tps"], f"{key}: {name}")
     check_timing(request, speed["decode"]["code_rust"], f"{key}: short Rust request")
 
@@ -977,7 +996,8 @@ def test_summary(quality):
 def grader_revision(level, digest):
     return {"1": GRADER_REVISION, "1.1": effort.V11_REVISION,
             "1.2": effort.V12_REVISION, "1.3": effort.V13_REVISION,
-            "1.4": effort.V14_REVISION}[effort.version(level, digest)]
+            "1.4": effort.V14_REVISION, "1.5": effort.V15_REVISION,
+            "1.6": effort.V16_REVISION}[effort.version(level, digest)]
 
 
 def quality_index(quality, speed, level="none"):
@@ -1051,7 +1071,7 @@ def compile_catalog(report, catalog, revision=None):
             metrics["Prefix reuse"] = f"{run['prefix_gain']:.2f}x"
         quality = report["quality"].get(key)
         scores = {SUITES[k]: f"{a}/{b} ({100*a/b:.1f}%)" for k, (a,b) in quality["scores"].items()} if quality else {}
-        refs = report.get("references", {}).get(run["model"], {})
+        refs = report.get("references", {}).get(physical) or report.get("references", {}).get(run["model"], {})
         links = []
         repo = "https://github.com/swenor-consulting/fuego/blob/"
         if refs:

@@ -68,8 +68,35 @@ V14_DIGESTS = {
     "enabled": "5d94309d3da1f9a74c6c37e49b067556f0c3850ce7e66b50de74a546dfcdac4a",
 }
 
-PINS = {"1": DIGESTS, "1.1": V11_DIGESTS, "1.2": V12_DIGESTS, "1.3": V13_DIGESTS, "1.4": V14_DIGESTS}
-TIMED = {"1.2", "1.3", "1.4"}
+V15_REVISION = "7b0c99a9649eda5a8c3ad87d1ed087e8293fdd10"
+V15_HARNESS_SHA256 = "953a8e7458db5abd4b89420e39f6481a84d4e67d05db340c04486728801ccda8"
+V15_DIGESTS = {
+    "none": "fb5f9e202a1b786993ec1c7efe5acb4b2bf33ea5175d865122de8ddb405e8e82",
+    "low": "0132936ff952773395ec96884e53382e42cbda22132f581ddacb8203efbb7387",
+    "medium": "201b64724d3e2769eb31dee2daaf2d088c9e49669614ad21f39e4386b20f8a43",
+    "high": "d631f1421676692df687e02f1a0d756074da9f6361273f4efa3d563651f15ae8",
+    "xhigh": "20c26657da6b50df8e33ad1d141ecabb3c559a6da95d79b183bfafc537d44f88",
+    "max": "6e2ec1ed1c40a9d5c5ee98a9225bf1b3cb64993b1c9d53d1e16717af82b89170",
+    "adaptive": "04ba8b27cc13f6629f292882b337d555fea816035b75aea3d5bb2d44251dc833",
+    "enabled": "550c13ef23bf0930337820447cd94ddce66a31fcac59ebb1e44842da138f8e51",
+}
+
+V16_REVISION = "6c05a0c09de68fe64f7efc38dee91a96c8a4f146"
+V16_HARNESS_SHA256 = "c1d8815de9716cd3c9e4490a70b70c6391a7ebf3216129581ce84289287efb89"
+V16_DIGESTS = {
+    "none": "07bdb6ca49329d68eedbbf0d158c55301b8654ce741f6b3f64c421c794d84cfe",
+    "low": "4285d544b5e6baee6fce75d4dac14f789a483a79a48727bec1185c3ca0345509",
+    "medium": "1a54ad4942d6ee484b5fe3eb5be6717fcfa4f33d8ab062ee2c94b4ebff5c1fc1",
+    "high": "d1d5644ede96c2822244859a73f61b5bf152400a39d45746a40b72c7dcf4e4cd",
+    "xhigh": "30bdc60cb166d81032305e107a0bce7510373bdf0744564ba7adf00dbd77cfa8",
+    "max": "78d151ecc52b98af3b5eb4a7e34f30d7d7e835590939cb69b83086ff9d7bcb93",
+    "adaptive": "92c2404261bc0ca054d621da824ea3b1862ace718598a19dd8509f72053e3346",
+    "enabled": "65ffdbee41dafea26854f9e1469e2d1d217dc10d983c02de125184ef5728cbb7",
+}
+
+PINS = {"1": DIGESTS, "1.1": V11_DIGESTS, "1.2": V12_DIGESTS, "1.3": V13_DIGESTS, "1.4": V14_DIGESTS,
+        "1.5": V15_DIGESTS, "1.6": V16_DIGESTS}
+TIMED = {"1.2", "1.3", "1.4", "1.5", "1.6"}
 WITH_TELEMETRY = TIMED | {"1.1"}
 
 
@@ -102,12 +129,14 @@ def manifest(read, revision, level, digest):
                              protocol.get("harness_sha256") != V11_HARNESS_SHA256):
         raise ValueError("Unexpected FIRE v1.1 grader or version")
     if release in TIMED:
-        label, harness = {
-            "1.2": ("quality_v1_2", V12_HARNESS_SHA256),
-            "1.3": ("quality_v1_2", V13_HARNESS_SHA256),
-            "1.4": ("quality_v1_4", V14_HARNESS_SHA256),
+        expected_version, label, harness = {
+            "1.2": ("1.1", "quality_v1_2", V12_HARNESS_SHA256),
+            "1.3": ("1.1", "quality_v1_2", V13_HARNESS_SHA256),
+            "1.4": ("1.1", "quality_v1_4", V14_HARNESS_SHA256),
+            "1.5": ("1.1", "quality_v1_5", V15_HARNESS_SHA256),
+            "1.6": ("1.6", "quality_v1_6", V16_HARNESS_SHA256),
         }[release]
-        if (protocol.get("version") != "1.1" or protocol.get("protocol") != label or
+        if (protocol.get("version") != expected_version or protocol.get("protocol") != label or
                 protocol.get("harness_sha256") != harness):
             raise ValueError("Unexpected timed FIRE grader or version")
     return protocol

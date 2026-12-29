@@ -921,6 +921,23 @@ class EffortVariants(unittest.TestCase):
         self.assertNotEqual(b.effort.V14_HARNESS_SHA256, b.effort.V13_HARNESS_SHA256)
         self.check_timed_protocol("1.4", b.effort.V14_DIGESTS, b.effort.V14_REVISION, "V14_HARNESS_SHA256", 1.0)
 
+    def test_v15_pins_and_requires_live_measurements(self):
+        self.assertNotEqual(b.effort.V15_HARNESS_SHA256, b.effort.V14_HARNESS_SHA256)
+        self.check_timed_protocol("1.5", b.effort.V15_DIGESTS, b.effort.V15_REVISION, "V15_HARNESS_SHA256", 1.0)
+
+    def test_v16_pins_and_requires_live_measurements(self):
+        self.assertNotEqual(b.effort.V16_HARNESS_SHA256, b.effort.V15_HARNESS_SHA256)
+        self.check_timed_protocol("1.6", b.effort.V16_DIGESTS, b.effort.V16_REVISION, "V16_HARNESS_SHA256", 1.0)
+
+    def test_deep4_ring_reference_override_allowed_and_stripped_when_tuning(self):
+        self.report["references"]["deep4-ring"] = self.report["references"]["muse"]
+        b.validate(self.report)
+        published = json.loads(public_content("benchmarks/v1.json", json.dumps(self.report)))
+        self.assertNotIn("deep4-ring", published["references"])
+        with patch.dict(self.report["references"], unknown=self.report["references"]["muse"]), \
+                self.assertRaisesRegex(ValueError, "Unknown model reference"):
+            b.validate(self.report)
+
     def check_timed_protocol(self, release, pins, revision, harness_field, temperature):
         self.assertEqual(set(pins), set(b.effort.DIGESTS))
         prefix = "quality_v" + release.replace(".", "_") + "_protocol"
@@ -931,8 +948,10 @@ class EffortVariants(unittest.TestCase):
             self.assertEqual(b.effort.path(level, release), f"bench/results/{prefix}{suffix}.json")
             self.assertIsNone(b.effort.version("low" if level == "none" else "none", digest))
         # The first two timed releases share an internal protocol label.
-        label = "quality_v1_4" if release == "1.4" else "quality_v1_2"
-        manifest = dict(json.loads(self.protocol), version="1.1", protocol=label)
+        label = {"1.2": "quality_v1_2", "1.3": "quality_v1_2", "1.4": "quality_v1_4",
+                 "1.5": "quality_v1_5", "1.6": "quality_v1_6"}[release]
+        ver = "1.6" if release == "1.6" else "1.1"
+        manifest = dict(json.loads(self.protocol), version=ver, protocol=label)
         manifest["decoding"].update(temperature=temperature, top_p=.95, max_tokens=dict.fromkeys(self.ids, 16384))
         protocol = json.dumps(manifest).encode()
         digest = hashlib.sha256(protocol).hexdigest()

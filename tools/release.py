@@ -115,7 +115,7 @@ def public_content(path, content):
                 models.add(variant["speed"]["model"])
                 if "concurrency_sweep" in variant and not keep_sweep(variant["concurrency_sweep"]):
                     del variant["concurrency_sweep"]
-        data["references"] = {k: v for k, v in data.get("references", {}).items() if k in models}
+        data["references"] = {k: v for k, v in data.get("references", {}).items() if k in models or k in ready}
     elif path == "data/catalog.json":
         data = json.loads(content)
         filter_catalog(data)
