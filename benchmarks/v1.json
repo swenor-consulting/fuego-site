@@ -1038,7 +1038,8 @@
             ]
           }
         }
-      }
+      },
+      "max_seq": 40960
     },
     "deep4-ring": {
       "model": "deep",
@@ -2388,7 +2389,8 @@
               ]
             }
           }
-        }
+        },
+        "max_seq": 49152
       },
       "quality": {
         "model": "muse",
@@ -2713,7 +2715,8 @@
               ]
             }
           }
-        }
+        },
+        "max_seq": 49152
       },
       "quality": {
         "model": "muse",
@@ -2792,6 +2795,332 @@
             "mmlu_pro": 32818.955,
             "ifeval": 45720.411,
             "livecodebench": 123402.103
+          }
+        }
+      }
+    },
+    "deep4-switch-enabled": {
+      "profile": "deep4-switch",
+      "reasoning_effort": "enabled",
+      "status": "ready",
+      "speed": {
+        "model": "deep",
+        "sparks": 4,
+        "topology": "switch",
+        "source": {
+          "kind": "sse",
+          "sha256": "9ac3bc21ddaea690489265b3b8237b40f7ee47ab8fd11343757ab3ca56f51cf7",
+          "revision": "044dba853ca7c0c5a9e7d4dc80f72dd8177c9f83",
+          "artifact": "bench/results/runs/deep4-switch-enabled/speed.json",
+          "measured_at": "2026-12-30T01:18:15Z"
+        },
+        "decode": {
+          "code_python": 99.8,
+          "code_rust": 86.34,
+          "chat_tech": 55.99,
+          "json_struct": 117.76,
+          "agentic_edit": 88.93
+        },
+        "prefill": {
+          "512": {
+            "tokens": 562,
+            "tps": 1676.5
+          },
+          "1024": {
+            "tokens": 1092,
+            "tps": 2448.9
+          },
+          "2048": {
+            "tokens": 2148,
+            "tps": 3137.9
+          },
+          "4096": {
+            "tokens": 4260,
+            "tps": 3669.8
+          }
+        },
+        "concurrency": {
+          "1": {
+            "aggregate": 54.35,
+            "ttft_ms": 2789.3
+          },
+          "4": {
+            "aggregate": 30.04,
+            "ttft_ms": 88560.9
+          }
+        },
+        "prefix_ms": 1396.61,
+        "prefix_gain": 1.16,
+        "rust_request": {
+          "tokens": 33,
+          "output": 2415,
+          "ttft_ms": 172985.81,
+          "total_ms": 200945.09
+        },
+        "context_sweep": {
+          "revision": "044dba853ca7c0c5a9e7d4dc80f72dd8177c9f83",
+          "sizes": {
+            "1024": {
+              "fresh": [
+                {
+                  "tokens": 1006,
+                  "cached": 0,
+                  "output": 1902,
+                  "ttft_ms": 1316.12,
+                  "decode_tps": 82.6,
+                  "total_ms": 24331.8,
+                  "reasoning_tokens": 69
+                },
+                {
+                  "tokens": 1006,
+                  "cached": 0,
+                  "output": 2214,
+                  "ttft_ms": 30179.1,
+                  "decode_tps": 98.37,
+                  "total_ms": 52676.58,
+                  "reasoning_tokens": 2117
+                },
+                {
+                  "tokens": 1006,
+                  "cached": 0,
+                  "output": 2606,
+                  "ttft_ms": 40584.9,
+                  "decode_tps": 96.21,
+                  "total_ms": 67660.24,
+                  "reasoning_tokens": 3070
+                }
+              ],
+              "followup": [
+                {
+                  "tokens": 2947,
+                  "cached": 1004,
+                  "output": 2796,
+                  "ttft_ms": 31544.73,
+                  "decode_tps": 100.11,
+                  "total_ms": 59464.01,
+                  "reasoning_tokens": 2056
+                },
+                {
+                  "tokens": 3259,
+                  "cached": 1004,
+                  "output": 3721,
+                  "ttft_ms": 66041.44,
+                  "decode_tps": 102.88,
+                  "total_ms": 102200.63,
+                  "reasoning_tokens": 4264
+                },
+                {
+                  "tokens": 3651,
+                  "cached": 1004,
+                  "output": 3337,
+                  "ttft_ms": 34763.94,
+                  "decode_tps": 103.82,
+                  "total_ms": 66897.03,
+                  "reasoning_tokens": 2118
+                }
+              ]
+            },
+            "8192": {
+              "fresh": [
+                {
+                  "tokens": 8175,
+                  "cached": 0,
+                  "output": 1682,
+                  "ttft_ms": 40901.98,
+                  "decode_tps": 104.62,
+                  "total_ms": 56969.25,
+                  "reasoning_tokens": 2869
+                },
+                {
+                  "tokens": 8175,
+                  "cached": 0,
+                  "output": 2737,
+                  "ttft_ms": 4322.89,
+                  "decode_tps": 72.85,
+                  "total_ms": 41877.61,
+                  "reasoning_tokens": 141
+                },
+                {
+                  "tokens": 8175,
+                  "cached": 0,
+                  "output": 1728,
+                  "ttft_ms": 28526.38,
+                  "decode_tps": 99.54,
+                  "total_ms": 45876.4,
+                  "reasoning_tokens": 2183
+                }
+              ],
+              "followup": [
+                {
+                  "tokens": 9896,
+                  "cached": 8174,
+                  "output": 3104,
+                  "ttft_ms": 46734.01,
+                  "decode_tps": 99.97,
+                  "total_ms": 77774.14,
+                  "reasoning_tokens": 2964
+                },
+                {
+                  "tokens": 10951,
+                  "cached": 8174,
+                  "output": 3975,
+                  "ttft_ms": 134463.87,
+                  "decode_tps": 85.81,
+                  "total_ms": 180775.61,
+                  "reasoning_tokens": 7732
+                },
+                {
+                  "tokens": 9942,
+                  "cached": 8174,
+                  "output": 2709,
+                  "ttft_ms": 90278.38,
+                  "decode_tps": 94.56,
+                  "total_ms": 118917.76,
+                  "reasoning_tokens": 6570
+                }
+              ]
+            },
+            "32768": {
+              "fresh": [
+                {
+                  "tokens": 32764,
+                  "cached": 0,
+                  "output": 2022,
+                  "ttft_ms": 31922.16,
+                  "decode_tps": 62.39,
+                  "total_ms": 64313.04,
+                  "reasoning_tokens": 1478
+                },
+                {
+                  "tokens": 32764,
+                  "cached": 0,
+                  "output": 1367,
+                  "ttft_ms": 34452.97,
+                  "decode_tps": 80.58,
+                  "total_ms": 51404.51,
+                  "reasoning_tokens": 1623
+                },
+                {
+                  "tokens": 32764,
+                  "cached": 0,
+                  "output": 1813,
+                  "ttft_ms": 51101.21,
+                  "decode_tps": 76.14,
+                  "total_ms": 74898.23,
+                  "reasoning_tokens": 2444
+                }
+              ],
+              "followup": [
+                {
+                  "tokens": 34825,
+                  "cached": 32762,
+                  "output": 2902,
+                  "ttft_ms": 158764.51,
+                  "decode_tps": 68.48,
+                  "total_ms": 201126.78,
+                  "reasoning_tokens": 8619
+                },
+                {
+                  "tokens": 34170,
+                  "cached": 32762,
+                  "output": 2409,
+                  "ttft_ms": 44070.8,
+                  "decode_tps": 75.96,
+                  "total_ms": 75771.6,
+                  "reasoning_tokens": 2425
+                },
+                {
+                  "tokens": 34616,
+                  "cached": 32762,
+                  "output": 2736,
+                  "ttft_ms": 62530.74,
+                  "decode_tps": 78.64,
+                  "total_ms": 97310.22,
+                  "reasoning_tokens": 2955
+                }
+              ]
+            }
+          }
+        },
+        "max_seq": 69632
+      },
+      "quality": {
+        "model": "deep",
+        "sparks": 4,
+        "topology": "switch",
+        "source": {
+          "kind": "eval",
+          "sha256": "a2e2827c76318cce177d1a11de952f73c610a0da337cc3b7fd1e4b13495c6ee9",
+          "revision": "044dba853ca7c0c5a9e7d4dc80f72dd8177c9f83",
+          "artifact": "bench/results/runs/deep4-switch-enabled/eval.json",
+          "measured_at": "2026-12-28T19:15:46Z"
+        },
+        "exact_match_ar": true,
+        "scores": {
+          "gpqa": [
+            51,
+            60
+          ],
+          "mmlu_pro": [
+            47,
+            60
+          ],
+          "ifeval": [
+            58,
+            60
+          ],
+          "livecodebench": [
+            42,
+            60
+          ],
+          "gsm8k": [
+            40,
+            40
+          ],
+          "humaneval": [
+            19,
+            20
+          ]
+        },
+        "index_v1": {
+          "protocol_sha256": "550c13ef23bf0930337820447cd94ddce66a31fcac59ebb1e44842da138f8e51",
+          "weights_revision": "1589ebaad349c28fa53ee02584ff0b48c1728522",
+          "quantization": "FP8+MXFP4"
+        },
+        "reasoning_effort": "enabled",
+        "reasoning_usage": {
+          "requests": 240,
+          "reported": 240,
+          "nonzero": 240,
+          "total_tokens": 491955,
+          "max_tokens": 16384
+        },
+        "token_usage": {
+          "requests": 240,
+          "reported": 240,
+          "input_tokens": 57793,
+          "output_tokens": 39915,
+          "max_input_tokens": 1215
+        },
+        "truncated_count": {
+          "gpqa": 3,
+          "mmlu_pro": 0,
+          "ifeval": 0,
+          "livecodebench": 5
+        },
+        "solve_time": {
+          "clock": "http_submit_to_body",
+          "requests": 240,
+          "reported": 240,
+          "total_ms": 10651613.534,
+          "mean_ms": 44381.723,
+          "median_ms": 14150.072,
+          "p90_ms": 117568.215,
+          "by_suite_mean_ms": {
+            "gpqa": 48425.791,
+            "mmlu_pro": 39386.806,
+            "ifeval": 20224.611,
+            "livecodebench": 69489.684
           }
         }
       }
