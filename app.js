@@ -1167,8 +1167,9 @@ function speedChart(data, choose, compare, changeInput, select) {
         if (i < 0) byModel.push(row);
         else if (row.effort === effort || effort === 'fastest') byModel[i] = row;
       }
-      // Prefer the general-purpose setup, then preserve the editorial order in the catalog.
-      byModel.sort((a,b) => Number(b.pick.model === 'muse') - Number(a.pick.model === 'muse'));
+      // Follow the editorial order of tier.picks in the catalog (recommended setup first).
+      const order = tier.picks.map(p => p.model);
+      byModel.sort((a,b) => order.indexOf(a.pick.model) - order.indexOf(b.pick.model));
       chosen = local.find(row => row.key === key) || byModel.find(row => row.pick.model === key) || byModel[0];
       const picker = get('#model-picks');
       picker.hidden = !chosen;

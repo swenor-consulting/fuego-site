@@ -1835,9 +1835,9 @@
       "picks": [
         {
           "model": "deep",
-          "rank": "Multi-file code changes",
-          "best": "Ask a coding assistant to trace a bug across files, make a fix and run the tests.",
-          "tradeoff": "All four Sparks work together. Share just the files relevant to the task.",
+          "rank": "Recommended for 4 Sparks",
+          "best": "Higher quality than Muse at the same speed for one user. Ask a coding assistant to trace a bug across files, make a fix and run the tests.",
+          "tradeoff": "All four Sparks work together on a network switch. Muse was faster for many requests at once.",
           "result": {
             "switch": "deep4-switch",
             "ring": "deep4-ring"
@@ -1847,9 +1847,9 @@
         },
         {
           "model": "muse",
-          "rank": "Writing and reviewing",
-          "best": "Draft text, ask questions about long documents or get code suggestions as you type.",
-          "tradeoff": "This four-Spark setup needs a network switch.",
+          "rank": "Dated 4-Spark result · no longer retested",
+          "best": "Faster for many requests at once (tested 2026-12-26). Still works on four Sparks, but no longer recommended or retested.",
+          "tradeoff": "This four-Spark setup needs a network switch. Dated 2026-12-26 results remain in the registry, no longer retested.",
           "group": 4,
           "result": {
             "switch": "muse4"
