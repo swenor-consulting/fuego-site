@@ -92,10 +92,30 @@ WAIT_BUDGET_MS = {"1024": 2000, "8192": 5000, "32768": 15000}
 WRITING_TARGET = 10.0
 CONTEXT_SIZES = frozenset(WAIT_BUDGET_MS)
 MIN_DECLINE_AGENTS = 8
+SHORT_ANSWER_MIN_TOKENS = 80
 # Fixed half-credit points. Never normalize against the models on the page.
 SOLO_REFERENCE_TPS = 50
 SHARED_REFERENCE_TPS = 100
 TEAM_REFERENCE_USERS = 4
+
+
+def is_cut_trial(trial):
+    return trial.get("cut") is True
+
+
+def is_short_trial(trial, level):
+    if level == "none" or is_cut_trial(trial):
+        return False
+    output = trial.get("output", trial.get("completion_tokens"))
+    return trial.get("finish_reason") == "stop" and type(output) is int and output < SHORT_ANSWER_MIN_TOKENS
+
+
+def trial_status(trial, level):
+    if is_cut_trial(trial):
+        return "cut"
+    if is_short_trial(trial, level):
+        return "short"
+    return "complete"
 
 
 def check_sweep(sweep, model, level="none"):
@@ -109,13 +129,33 @@ def check_sweep(sweep, model, level="none"):
             require(isinstance(trials, list) and len(trials) == 3, "Expected three trials")
             for i, trial in enumerate(trials):
                 effort.trial(trial, level, required=False)
-                require(set(trial) - {"reasoning_tokens"} == {"tokens", "cached", "output", "ttft_ms", "decode_tps", "total_ms"},
+                require(set(trial) - {"reasoning_tokens", "cut", "finish_reason", "seed"} ==
+                        {"tokens", "cached", "output", "ttft_ms", "decode_tps", "total_ms"},
                         "Invalid timing fields")
+                if "cut" in trial:
+                    require(type(trial["cut"]) is bool and (level != "none" or not trial["cut"]),
+                            "Invalid cut flag")
+                if "finish_reason" in trial:
+                    require(trial["finish_reason"] in ("stop", "length"), "Invalid finish reason")
+                if "seed" in trial:
+                    require(type(trial["seed"]) is int, "Invalid seed")
+                status = trial_status(trial, level)
                 tokens, cached = count(trial["tokens"]), trial["cached"]
                 max_output = 256 if level == "none" else 16384
-                require(type(cached) is int and 0 <= cached < tokens and 1 < count(trial["output"]) <= max_output
-                        and positive(trial["total_ms"]) > positive(trial["ttft_ms"]), "Invalid timing trial")
-                positive(trial["decode_tps"])
+                if status == "complete":
+                    require(type(cached) is int and 0 <= cached < tokens and 1 < count(trial["output"]) <= max_output
+                            and positive(trial["total_ms"]) > positive(trial["ttft_ms"]), "Invalid timing trial")
+                    positive(trial["decode_tps"])
+                else:
+                    output = trial["output"]
+                    require(type(cached) is int and 0 <= cached < tokens
+                            and type(output) is int and 0 <= output <= max_output, "Invalid timing trial")
+                    total_ms = positive(trial["total_ms"])
+                    if trial["ttft_ms"] is not None:
+                        ttft_ms = positive(trial["ttft_ms"])
+                        require(ttft_ms < total_ms if output > 1 else ttft_ms <= total_ms, "Invalid timing trial")
+                    if trial["decode_tps"] is not None:
+                        positive(trial["decode_tps"])
                 if turn == "fresh":
                     # The fixed Muse system header may survive a reset between new chats.
                     require(abs(tokens - int(size)) <= 32 and (cached == 0 or model == "muse" and cached == 68),
@@ -142,9 +182,13 @@ def context_sweep(data, key, level="none", *, telemetry=False):
     fields = {"setup", "topology", "engine_revision", "output_budget", "reasoning_effort"}
     require(raw["setup"] == key and raw["topology"] == RUNS[key][2]
             and raw["output_budget"] == 256 and raw["reasoning_effort"] == level, "Wrong sweep settings")
+    if level == "none":
+        require("short_answer_count" not in raw, f"{key}: unexpected short_answer_count for Thinking Off")
     if "sizes" in raw:
         extra = {"max_seq", "mode", "max_reasoning_tokens", "speed_protocol_version",
                  "decoding", "avoid", "longest_unit_s", "held_seconds"}
+        if level != "none":
+            extra.add("short_answer_count")
         require(fields | {"model", "sizes"} <= set(raw) <= fields | {"model", "sizes"} | extra
                 and raw["model"] == data["model"],
                 "Mismatched context test model or fields")
@@ -156,20 +200,46 @@ def context_sweep(data, key, level="none", *, telemetry=False):
             f"{key}: empty context sweep in speed.json, expected timing trials for 1024, 8192 and 32768")
     require(set(sizes) <= CONTEXT_SIZES, f"{key}: unknown context size in speed.json")
     groups = {}
+    actual_shorts = 0
     for size in sorted(sizes, key=int):
         groups[size] = {}
         for turn, trials in sizes[size].items():
             require(len({trial["prompt_id"] for trial in trials}) == len(trials), "Duplicate trial")
+            arm_statuses = []
             for i, trial in enumerate(trials, 1):
                 try:
                     effort.trial(trial, level, required=telemetry)
+                    if "cut" in trial:
+                        require(type(trial["cut"]) is bool and (level != "none" or not trial["cut"]), "Invalid cut flag")
                 except ValueError as error:
                     raise ValueError(f"{key}: {size} {turn} trial {i}: {error}") from error
-            groups[size][turn] = [{"tokens": t["prompt_tokens"], "cached": t["cached_prefix_tokens"],
-                                   "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
-                                   "decode_tps": t["decode_tps"], "total_ms": t["total_ms"],
-                                   **({"reasoning_tokens": t["reasoning_tokens"]} if "reasoning_tokens" in t else {})}
-                                  for t in trials]
+                status = trial_status(trial, level)
+                arm_statuses.append(status)
+                if status == "short":
+                    actual_shorts += 1
+            arm_has_issue = any(s != "complete" for s in arm_statuses)
+            entries = []
+            for t in trials:
+                item = {"tokens": t["prompt_tokens"], "cached": t["cached_prefix_tokens"],
+                        "output": t["completion_tokens"], "ttft_ms": t["ttft_ms"],
+                        "decode_tps": t["decode_tps"], "total_ms": t["total_ms"],
+                        **({"reasoning_tokens": t["reasoning_tokens"]} if "reasoning_tokens" in t else {})}
+                if arm_has_issue:
+                    if t.get("cut") is True:
+                        item["cut"] = True
+                    if "finish_reason" in t:
+                        item["finish_reason"] = t["finish_reason"]
+                    if "seed" in t:
+                        item["seed"] = t["seed"]
+                entries.append(item)
+            groups[size][turn] = entries
+    if level != "none":
+        declared = raw.get("short_answer_count")
+        if declared is None:
+            require(actual_shorts == 0, f"{key}: missing context_sweep short_answer_count")
+        else:
+            require(type(declared) is int and declared == actual_shorts,
+                    f"{key}: context_sweep short_answer_count mismatch")
     sweep = {"revision": raw["engine_revision"], "sizes": groups}
     check_sweep(sweep, RUNS[key][0], level)
     return sweep
@@ -181,22 +251,81 @@ def solo_score(rate):
     return round(100 * rate / (rate + SOLO_REFERENCE_TPS), 1)
 
 
-def sweep_summary(groups):
+def sweep_summary(groups, level=None):
     def summary(records):
-        actual = median(t["total_ms"] for t in records)
-        rate = median(1000 * t["output"] / t["total_ms"] for t in records)
-        reasoning = [t["reasoning_tokens"] for t in records if "reasoning_tokens" in t]
+        statuses = [trial_status(t, "enabled" if level is None else level) for t in records]
+        cuts = sum(1 for s in statuses if s == "cut")
+        shorts = sum(1 for s in statuses if s == "short")
+        if cuts == 0 and shorts == 0:
+            actual = median(t["total_ms"] for t in records)
+            rate = median(1000 * t["output"] / t["total_ms"] for t in records)
+            reasoning = [t["reasoning_tokens"] for t in records if "reasoning_tokens" in t]
+            return {
+                "replyMs": actual if all(t["output"] == 256 for t in records) else None,
+                "actualMs": actual,
+                "firstTokenMs": median(t["ttft_ms"] for t in records),
+                "decode": str(median(t["decode_tps"] for t in records)),
+                "promptTokens": median(t["tokens"] for t in records),
+                "cachedTokens": median(t["cached"] for t in records),
+                "completionTokens": median(t["output"] for t in records),
+                "reasoningTokens": median(reasoning) if len(reasoning) == len(records) else None,
+                "effectiveTps": rate,
+                "soloScore": solo_score(rate),
+            }
+        trial_rows = [
+            {
+                **({"seed": t["seed"]} if "seed" in t else {}),
+                "status": st,
+                "promptTokens": t["tokens"],
+                "cachedTokens": t["cached"],
+                "completionTokens": t["output"],
+                "reasoningTokens": t.get("reasoning_tokens"),
+                "firstTokenMs": t["ttft_ms"],
+                "decode": t["decode_tps"],
+                "actualMs": t["total_ms"],
+                "effectiveTps": (1000 * t["output"] / t["total_ms"]) if st == "complete" else None,
+            }
+            for t, st in zip(records, statuses)
+        ]
+        complete = [t for t, st in zip(records, statuses) if st == "complete"]
+        if len(complete) < 2:
+            return {
+                "replyMs": None,
+                "actualMs": None,
+                "firstTokenMs": None,
+                "decode": None,
+                "promptTokens": median(t["tokens"] for t in records),
+                "cachedTokens": median(t["cached"] for t in records),
+                "completionTokens": None,
+                "reasoningTokens": None,
+                "effectiveTps": None,
+                "soloScore": None,
+                "measurable": False,
+                "cuts": cuts,
+                "shorts": shorts,
+                "trials": trial_rows,
+            }
+        # Rank every cut and short answer after every complete trial:
+        # with 1 cut or short and 2 complete trials, the worse complete value counts.
+        actual = max(t["total_ms"] for t in complete)
+        rate = min(1000 * t["output"] / t["total_ms"] for t in complete)
+        first_ms = max(t["ttft_ms"] for t in complete)
+        decode_rate = min(t["decode_tps"] for t in complete)
+        reasoning = [t["reasoning_tokens"] for t in complete if "reasoning_tokens" in t]
         return {
-            "replyMs": actual if all(t["output"] == 256 for t in records) else None,
+            "replyMs": actual if all(t["output"] == 256 for t in complete) else None,
             "actualMs": actual,
-            "firstTokenMs": median(t["ttft_ms"] for t in records),
-            "decode": str(median(t["decode_tps"] for t in records)),
-            "promptTokens": median(t["tokens"] for t in records),
-            "cachedTokens": median(t["cached"] for t in records),
-            "completionTokens": median(t["output"] for t in records),
-            "reasoningTokens": median(reasoning) if len(reasoning) == len(records) else None,
+            "firstTokenMs": first_ms,
+            "decode": str(decode_rate),
+            "promptTokens": median(t["tokens"] for t in complete),
+            "cachedTokens": median(t["cached"] for t in complete),
+            "completionTokens": median(t["output"] for t in complete),
+            "reasoningTokens": median(reasoning) if len(reasoning) == len(complete) else None,
             "effectiveTps": rate,
             "soloScore": solo_score(rate),
+            "cuts": cuts,
+            "shorts": shorts,
+            "trials": trial_rows,
         }
     return {size: {turn: summary(records) for turn, records in turns.items()} for size, turns in groups.items()}
 
@@ -205,6 +334,8 @@ def speed_json(raw, revision=None, *, ready=False, effort_level="none", telemetr
     """Only project vetted numerical fields. Never publish prompts, addresses or labels."""
     data = json.loads(raw)
     effort.check_level(data, effort_level, required=telemetry)
+    if effort_level == "none":
+        require("short_answer_count" not in data, "Unexpected short_answer_count for Thinking Off")
     samples = data["workloads"]
     require(set(samples) == set(WORKLOADS), "Incomplete or unknown workload set")
     modes = {s["timings"]["mode"] for s in samples.values()}
@@ -223,29 +354,82 @@ def speed_json(raw, revision=None, *, ready=False, effort_level="none", telemetr
     require(data.get("setup", key) == key, "Mismatched speed setup")
     result = {**profile(key), "source": evidence(raw, "sse", revision),
               "decode": {}, "prefill": {}, "concurrency": {}}
+    if data.get("max_seq") is not None:
+        result["max_seq"] = count(data["max_seq"])
+        cs_max = data.get("context_sweep", {}).get("max_seq")
+        if cs_max is not None:
+            require(cs_max == result["max_seq"], f"{key}: speed and context_sweep max_seq differ")
+    actual_short_workloads = 0
+    workload_issues = {}
     for workload, sample in samples.items():
         effort.trial(sample, effort_level, required=telemetry)
         effort.check_level(sample["timings"], effort_level, required=False)
-        output = count(sample["completion_tokens"])
-        result["decode"][workload] = positive(sample["decode_tps"])
-        if ready:
-            label = f"{key}: {workload}"
-            if effort_level == "none":
-                require(output == 256, label + " needs exactly 256 output tokens")
-            else:
-                require(1 <= output <= 16384, label + " invalid thinking output tokens")
-            count(sample["prompt_tokens"])
-            require(positive(sample["total_ms"]) > positive(sample["ttft_ms"]), label + " invalid duration")
-            check_timing({**sample, "output": output}, sample["decode_tps"], label)
+        if "cut" in sample:
+            require(type(sample["cut"]) is bool and (effort_level != "none" or not sample["cut"]),
+                    f"{key}: {workload} invalid cut flag")
+        status = trial_status(sample, effort_level)
+        if status == "short":
+            actual_short_workloads += 1
+        if status == "complete":
+            output = count(sample["completion_tokens"])
+            result["decode"][workload] = positive(sample["decode_tps"])
+            if ready:
+                label = f"{key}: {workload}"
+                if effort_level == "none":
+                    require(output == 256, label + " needs exactly 256 output tokens")
+                else:
+                    require(1 <= output <= 16384, label + " invalid thinking output tokens")
+                count(sample["prompt_tokens"])
+                require(positive(sample["total_ms"]) > positive(sample["ttft_ms"]), label + " invalid duration")
+                check_timing({**sample, "output": output}, sample["decode_tps"], label)
+        else:
+            output = sample["completion_tokens"]
+            require(type(output) is int and 0 <= output <= 16384, f"{key}: {workload} invalid output tokens")
+            rate = positive(sample["decode_tps"]) if sample.get("decode_tps") is not None else None
+            ttft = positive(sample["ttft_ms"]) if sample.get("ttft_ms") is not None else None
+            total = positive(sample["total_ms"]) if sample.get("total_ms") is not None else None
+            if ready:
+                label = f"{key}: {workload}"
+                count(sample["prompt_tokens"])
+                require(total is not None, label + " invalid duration")
+                if ttft is not None:
+                    require(ttft < total if output > 1 else ttft <= total, label + " invalid duration")
+                if output > 1 and ttft is not None and rate is not None:
+                    check_timing({**sample, "output": output}, rate, label)
+            result["decode"][workload] = rate
+            issue = {"status": status, "output": output, "ttft_ms": ttft, "total_ms": total, "decode_tps": rate}
+            if "seed" in sample:
+                require(type(sample["seed"]) is int, f"{key}: {workload} invalid seed")
+                issue["seed"] = sample["seed"]
+            if "reasoning_tokens" in sample:
+                issue["reasoning_tokens"] = sample["reasoning_tokens"]
+            workload_issues[workload] = issue
+    if effort_level != "none":
+        declared = data.get("short_answer_count")
+        if declared is None:
+            require(actual_short_workloads == 0, f"{key}: missing short_answer_count")
+        else:
+            require(type(declared) is int and declared == actual_short_workloads, f"{key}: short_answer_count mismatch")
+        if workload_issues:
+            if "avg_decode_tps" in data:
+                require(data["avg_decode_tps"] is None, f"{key}: avg_decode_tps must be null with cut or short workloads")
+            result["workload_issues"] = workload_issues
     if "context_sweep" in data:
         result["context_sweep"] = context_sweep(data, key, effort_level, telemetry=telemetry)
     rust = samples["code_rust"]
     if "ttft_ms" in rust and "prompt_tokens" in rust:
-        result["rust_request"] = {"tokens": count(rust["prompt_tokens"]),
-                                  "output": count(rust["completion_tokens"]),
-                                  "ttft_ms": positive(rust["ttft_ms"])}
-        if "total_ms" in rust:
-            result["rust_request"]["total_ms"] = positive(rust["total_ms"])
+        if "code_rust" in workload_issues:
+            req = {"tokens": count(rust["prompt_tokens"]), "output": rust["completion_tokens"],
+                   "ttft_ms": workload_issues["code_rust"]["ttft_ms"]}
+            if "total_ms" in rust and rust["total_ms"] is not None:
+                req["total_ms"] = positive(rust["total_ms"])
+            result["rust_request"] = req
+        else:
+            result["rust_request"] = {"tokens": count(rust["prompt_tokens"]),
+                                      "output": count(rust["completion_tokens"]),
+                                      "ttft_ms": positive(rust["ttft_ms"])}
+            if "total_ms" in rust:
+                result["rust_request"]["total_ms"] = positive(rust["total_ms"])
     for level, sample in data["prefill"].items():
         result["prefill"][level] = {"tokens": count(sample["prompt_tokens"]), "tps": positive(sample["prefill_tps"])}
     for level, sample in data["concurrency"].items():
@@ -255,8 +439,13 @@ def speed_json(raw, revision=None, *, ready=False, effort_level="none", telemetr
                                          "ttft_ms": positive(sample["avg_ttft_ms"])}
     prefix = data["prefix_cache"]
     count(prefix["turn2_cached_tokens"])
-    result["prefix_ms"] = positive(prefix["turn2_ttft_ms"])
-    result["prefix_gain"] = positive(prefix["speedup_x"])
+    if effort_level != "none" and (prefix.get("turn1_cut") or prefix.get("turn2_cut")):
+        require(prefix.get("speedup_x") is None, f"{key}: prefix speedup_x must be null when cut")
+        result["prefix_ms"] = positive(prefix["turn2_ttft_ms"]) if prefix.get("turn2_ttft_ms") is not None else None
+        result["prefix_gain"] = None
+    else:
+        result["prefix_ms"] = positive(prefix["turn2_ttft_ms"])
+        result["prefix_gain"] = positive(prefix["speedup_x"])
     return key, result
 
 
@@ -541,6 +730,21 @@ def validate(report):
                 continue
             if run["model"] == "deep" or run["source"]["kind"] == "sse":
                 validate_evidence(run["source"], {"sse"})
+                if "max_seq" in fields:
+                    fields.remove("max_seq")
+                    count(run["max_seq"])
+                issues = {}
+                if "workload_issues" in fields:
+                    require(level != "none", "Unexpected workload_issues for base profile")
+                    fields.remove("workload_issues")
+                    issues = run["workload_issues"]
+                    require(isinstance(issues, dict) and issues and set(issues) <= set(WORKLOADS),
+                            "Invalid workload_issues")
+                    for w_key, w_item in issues.items():
+                        require(isinstance(w_item, dict) and w_item.get("status") in ("cut", "short"),
+                                "Invalid workload issue")
+                        require(type(w_item.get("output")) is int and 0 <= w_item["output"] <= 16384,
+                                "Invalid workload issue output")
                 if "context_sweep" in fields:
                     fields.remove("context_sweep")
                     check_sweep(run["context_sweep"], run["model"], level)
@@ -549,25 +753,43 @@ def validate(report):
                     request = run["rust_request"]
                     require(set(request) - {"total_ms"} == {"tokens", "output", "ttft_ms"}, "Unexpected request data")
                     count(request["tokens"])
-                    count(request["output"])
-                    positive(request["ttft_ms"])
-                    if "total_ms" in request:
-                        require(positive(request["total_ms"]) > request["ttft_ms"], "Invalid total time")
+                    if "code_rust" in issues:
+                        require(type(request["output"]) is int and 0 <= request["output"] <= 16384,
+                                "Invalid rust output")
+                        if request["ttft_ms"] is not None:
+                            positive(request["ttft_ms"])
+                        if "total_ms" in request:
+                            positive(request["total_ms"])
+                            if request["ttft_ms"] is not None:
+                                require(request["total_ms"] > request["ttft_ms"] if request["output"] > 1
+                                        else request["total_ms"] >= request["ttft_ms"], "Invalid total time")
+                    else:
+                        count(request["output"])
+                        positive(request["ttft_ms"])
+                        if "total_ms" in request:
+                            require(positive(request["total_ms"]) > request["ttft_ms"], "Invalid total time")
                 require(fields == {"decode", "prefill", "concurrency", "prefix_ms", "prefix_gain"}, "Incomplete speed record")
                 require(set(run["decode"]) == set(WORKLOADS), "Missing decode results")
                 require(set(run["prefill"]) == {"512","1024","2048","4096"}, "Incomplete prefill sweep")
                 require({"1","4"} <= set(run["concurrency"]), "Missing concurrency results")
-                for level, sample in run["concurrency"].items():
-                    require(re.fullmatch("[1-9][0-9]{0,2}", level) and set(sample) == {"ttft_ms", "aggregate"}, "Invalid concurrency data")
+                for level_key, sample in run["concurrency"].items():
+                    require(re.fullmatch("[1-9][0-9]{0,2}", level_key) and set(sample) == {"ttft_ms", "aggregate"}, "Invalid concurrency data")
                     positive(sample["ttft_ms"])
                     positive(sample["aggregate"])
-                positive(run["prefix_ms"])
-                positive(run["prefix_gain"])
+                if level != "none" and run["prefix_gain"] is None:
+                    if run["prefix_ms"] is not None:
+                        positive(run["prefix_ms"])
+                else:
+                    positive(run["prefix_ms"])
+                    positive(run["prefix_gain"])
             else:
                 validate_evidence(run["source"], {"engine-report", "cli"})
                 require(fields - {"prefill"} == {"decode", "exact"} and run["exact"] is True, "Missing parity")
                 require(set(run["decode"]) == {"coding"}, "Invalid coding measurement")
-            for rate in run["decode"].values():
+                issues = {}
+            for w_key, rate in run["decode"].items():
+                if w_key in issues and rate is None:
+                    continue
                 positive(rate)
             for level, sample in run.get("prefill", {}).items():
                 require(level in {"512","1024","2048","4096"} and set(sample) == {"tokens","tps"}, "Invalid prefill")
@@ -618,30 +840,44 @@ def check_ready(key, speed, quality, model, level="none"):
         check(name in quality["scores"] and quality["scores"][name][1] == total, f"need {total} {name} results")
     check(quality.get("exact_match_ar") is True, "failed greedy parity")
     request = speed.get("rust_request", {})
+    rust_issue = "code_rust" in speed.get("workload_issues", {})
     if level == "none":
         check(request.get("output") == 256 and request.get("total_ms"), "need a complete 256-token Rust request")
+    elif rust_issue:
+        check(type(request.get("output")) is int and request["output"] >= 0 and request.get("total_ms"),
+              "need a Rust request record")
     else:
         check(request.get("output", 0) >= 1 and request.get("total_ms"), "need a complete Rust request")
     sweep = speed.get("context_sweep", {})
     legacy = (speed["source"]["sha256"], revision, sweep.get("revision"))
     check(sweep.get("revision") == revision or (key == "muse1" and legacy == LEGACY_MUSE1),
           "missing context sweep or mismatched engine build")
-    capacity = int(re.search(r"--max-seq (\d+)", model["args"])[1])
+    model_capacity = int(re.search(r"--max-seq (\d+)", model["args"])[1])
+    capacity = speed.get("max_seq", model_capacity)
     for size in sorted(CONTEXT_SIZES, key=int):
         turns = sweep["sizes"].get(size, {})
         for turn in ("fresh", "followup"):
             check(turn in turns, f"missing {size} {turn} trials")
             for i, trial in enumerate(turns[turn], 1):
                 name = f"{size} {turn} trial {i}"
+                status = trial_status(trial, level)
                 if level == "none":
                     check(trial["output"] == 256, name + " needs exactly 256 output tokens")
                     check(trial["tokens"] + 256 <= capacity, name + " exceeds recipe context")
-                else:
+                    check_timing(trial, trial["decode_tps"], f"{key}: {name}")
+                elif status == "complete":
                     check(80 <= trial["output"] <= 16384, name + " needs at least 80 visible output tokens")
                     check(trial["tokens"] + trial["output"] + trial.get("reasoning_tokens", 0) <= capacity,
                           name + " exceeds recipe context")
-                check_timing(trial, trial["decode_tps"], f"{key}: {name}")
-    check_timing(request, speed["decode"]["code_rust"], f"{key}: short Rust request")
+                    check_timing(trial, trial["decode_tps"], f"{key}: {name}")
+                else:
+                    check(0 <= trial["output"] <= 16384, name + " invalid output token count")
+                    check(trial["tokens"] + trial["output"] + trial.get("reasoning_tokens", 0) <= capacity,
+                          name + " exceeds recipe context")
+                    if trial["output"] > 1 and trial["ttft_ms"] is not None and trial["decode_tps"] is not None:
+                        check_timing(trial, trial["decode_tps"], f"{key}: {name}")
+    if not rust_issue or (request["output"] > 1 and request.get("ttft_ms") is not None and speed["decode"]["code_rust"] is not None):
+        check_timing(request, speed["decode"]["code_rust"], f"{key}: short Rust request")
 
 
 def check_timing(trial, rate, label):
@@ -921,7 +1157,7 @@ def verify_artifacts(report, revision):
                 require(parsed_key == physical, "Mismatched artifact profile")
                 if section == "speed" and source["kind"] == "sse":
                     # The registry omits per-prompt latency. Only the verified artifact may supply it.
-                    for field in ("rust_request", "context_sweep"):
+                    for field in ("rust_request", "context_sweep", "max_seq", "workload_issues"):
                         if field in expected:
                             run.setdefault(field, expected[field])
                         else:
@@ -1059,7 +1295,13 @@ def compile_catalog(report, catalog, revision=None):
         physical, level = ids[key]
         check_ready(key, run, report["quality"][key], catalog["models"][run["model"]], level)
         workload = "code_rust" if run["source"]["kind"] == "sse" else "coding"
-        metrics = {name: f"{run['decode'][k]:,.1f} tok/s" for k, name in WORKLOADS.items()
+        issues = run.get("workload_issues", {})
+        def workload_metric(k):
+            if k in issues:
+                st = issues[k]["status"]
+                return "Cut — token limit" if st == "cut" else "Short answer — fewer than 80 visible tokens"
+            return f"{run['decode'][k]:,.1f} tok/s"
+        metrics = {name: workload_metric(k) for k, name in WORKLOADS.items()
                    if k in run["decode"] and k != workload}
         for _, sample in sorted(run.get("prefill", {}).items(), key=lambda item: int(item[0])):
             metrics[f"Prefill, {sample['tokens']:,} tokens"] = f"{sample['tps']:,.1f} tok/s"
@@ -1067,8 +1309,10 @@ def compile_catalog(report, catalog, revision=None):
             metrics[f"Aggregate, c={n}"] = f"{sample['aggregate']:,.1f} tok/s"
             metrics[f"Mean TTFT, c={n}"] = f"{sample['ttft_ms']:,.1f} ms"
         if "prefix_ms" in run:
-            metrics["Cached turn 2"] = f"{run['prefix_ms']:.1f} ms"
-            metrics["Prefix reuse"] = f"{run['prefix_gain']:.2f}x"
+            if run["prefix_ms"] is not None:
+                metrics["Cached turn 2"] = f"{run['prefix_ms']:.1f} ms"
+            if run.get("prefix_gain") is not None:
+                metrics["Prefix reuse"] = f"{run['prefix_gain']:.2f}x"
         quality = report["quality"].get(key)
         scores = {SUITES[k]: f"{a}/{b} ({100*a/b:.1f}%)" for k, (a,b) in quality["scores"].items()} if quality else {}
         refs = report.get("references", {}).get(physical) or report.get("references", {}).get(run["model"], {})
@@ -1114,18 +1358,36 @@ def compile_catalog(report, catalog, revision=None):
                         "firstTokenMs": request["ttft_ms"] if request else None,
                         "replyMs": request.get("total_ms") if request and request["output"] == 256 else None,
                         "promptTokens": request["tokens"] if request else None,
-                        "decode": str(run["decode"][workload]), "workload": WORKLOADS.get(workload, "CLI coding"),
+                        "decode": None if workload in issues else str(run["decode"][workload]),
+                        "workload": WORKLOADS.get(workload, "CLI coding"),
                         "metrics": metrics, "exact": exact, "quality": scores,
                         "testSummary": test_summary(quality)}
+        if issues:
+            w_cuts = sum(1 for v in issues.values() if v["status"] == "cut")
+            w_shorts = sum(1 for v in issues.values() if v["status"] == "short")
+            w_rows = {}
+            for wk, label in WORKLOADS.items():
+                if wk in issues:
+                    info = issues[wk]
+                    w_rows[wk] = {"label": label, "status": info["status"], "output": info["output"],
+                                  "firstTokenMs": info["ttft_ms"], "actualMs": info["total_ms"],
+                                  "decode": info["decode_tps"],
+                                  **({"seed": info["seed"]} if "seed" in info else {}),
+                                  **({"reasoningTokens": info["reasoning_tokens"]} if "reasoning_tokens" in info else {})}
+                else:
+                    w_rows[wk] = {"label": label, "status": "complete", "decode": run["decode"][wk]}
+            results[key]["stage3a"] = {"cuts": w_cuts, "shorts": w_shorts, "meanDecode": None, "workloads": w_rows}
         if "context_sweep" in run:
-            results[key]["inputSizes"] = sweep_summary(run["context_sweep"]["sizes"])
+            results[key]["inputSizes"] = sweep_summary(run["context_sweep"]["sizes"], level)
             links.append({"label": "Context test", "url": repo + (revision or "main") + "/bench/muse_context_sweep.py"})
             links.append({"label": "Context test engine", "url": "https://github.com/swenor-consulting/fuego/commit/"
                           + run["context_sweep"]["revision"]})
+        model_capacity = int(re.search(r"--max-seq (\d+)", catalog["models"][run["model"]]["args"])[1])
+        if "max_seq" in run and run["max_seq"] != model_capacity:
+            results[key]["maxSeq"] = run["max_seq"]
         shared = report.get("concurrency_sweep", {}).get(key)
         if shared and revision:
-            model = catalog["models"][run["model"]]
-            limit = int(re.search(r"--max-seq (\d+)", model["args"])[1])
+            limit = run.get("max_seq", model_capacity)
             require(all(test["maxSeq"] == limit for test in shared["measurements"].values()),
                     f"{key}: shared-use context differs from recipe")
             results[key]["shared"] = shared["measurements"]

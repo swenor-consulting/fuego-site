@@ -164,8 +164,8 @@ function byline(model, run) {
 }
 
 const contextLabel = n => n % 1024 === 0 ? n / 1024 + 'K' : n.toLocaleString('en-US');
-const replyLabel = ms => (ms / 1000).toFixed(2) + ' s';
-const waitLabel = ms => ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s';
+const replyLabel = ms => ms == null ? 'Not measurable' : (ms / 1000).toFixed(2) + ' s';
+const waitLabel = ms => ms == null ? 'Not reached' : ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s';
 
 function modelDetails(row) {
   const {model, pick, run, setup, capacity} = row;
@@ -341,11 +341,12 @@ function recipes(data, tier, pick, topo, run, effort) {
   const r = data.install;
   const index = run.qualityV1;
   const m = data.models[pick.model];
+  const args = run.maxSeq ? m.args.replace(/--max-seq \d+/, '--max-seq ' + run.maxSeq) : m.args;
   const count = tier.count, group = pick.group;
   const nodes = r.addresses.slice(0, count);
   const network = data.topologies[topo];
   const values = {
-    ...m, effort, checkTokens: effort === 'none' ? 128 : 2048, revision: index?.engineRevision || data.engineReport || "HEAD", group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
+    ...m, args, effort, checkTokens: effort === 'none' ? 128 : 2048, revision: index?.engineRevision || data.engineReport || "HEAD", group, topo, countLabel: countLabel(count), ips: nodes.join(' '),
     first: count === 1 ? '127.0.0.1' : nodes[0],
     network: count === 1 ? 'Bind to loopback.' : networkName(network, count) + '. ' +
       network[group === 2 ? 'pair' : 'group']
@@ -823,7 +824,7 @@ function speedChart(data, choose, compare, changeInput, select) {
           run.topology === 'ring' ? tier.count === 2 ? 'Direct link' : 'Ring' : '';
         const hardware = [countLabel(tier.count), connection].filter(Boolean).join(' · ');
         const setup = hardware + ' · Thinking ' + effortLabels[effort];
-        const capacity = Number(model.args.match(/--max-seq (\d+)/)[1]);
+        const capacity = run.maxSeq || Number(model.args.match(/--max-seq (\d+)/)[1]);
         profiles.push({key, profile, effort, hardware, tier, pick, capacity, model, setup, run, base:run, tone: data.tiers.indexOf(tier) % 5});
       }
     }
@@ -912,16 +913,24 @@ function speedChart(data, choose, compare, changeInput, select) {
         speedScore:solve ? base.solveTime.score : team ? group?.score : timing?.soloScore};
       if (!timing) continue;
       const followup = base.inputSizes[size].followup;
+      const followupNote = followup?.measurable === false ? {
+        'Follow-up': `Not measurable — fewer than two trials completed (${followup.cuts || 0} cut, ${followup.shorts || 0} short)`
+      } : followup?.replyMs ? {
+        'Follow-up reply time': replyLabel(followup.replyMs),
+        'Follow-up first text': waitLabel(followup.firstTokenMs),
+        'Follow-up writing speed': followup.decode + ' tok/s',
+        'Follow-up reused tokens': followup.cachedTokens.toLocaleString('en-US')
+      } : {};
       row.run.metrics = {
         'Input tokens': timing.promptTokens.toLocaleString('en-US'),
         'Reused tokens': timing.cachedTokens.toLocaleString('en-US'),
-        ...(followup?.replyMs ? {
-          'Follow-up reply time': replyLabel(followup.replyMs),
-          'Follow-up first text': waitLabel(followup.firstTokenMs),
-          'Follow-up writing speed': followup.decode + ' tok/s',
-          'Follow-up reused tokens': followup.cachedTokens.toLocaleString('en-US')
-        } : {}),
-        'Short Rust test': base.decode + ' tok/s', ...base.metrics
+        ...followupNote,
+        ...(base.stage3a ? {
+          'Five-workload mean': 'Not measurable',
+          'Short Rust test': base.decode != null ? base.decode + ' tok/s' :
+            (base.stage3a.workloads.code_rust?.status === 'cut' ? 'Cut — token limit' : 'Short answer — fewer than 80 visible tokens')
+        } : {'Short Rust test': base.decode + ' tok/s'}),
+        ...base.metrics
       };
     }
     for (const option of sizes.querySelectorAll('input')) {

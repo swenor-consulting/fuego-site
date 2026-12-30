@@ -38,7 +38,7 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
   const link = (url, label) => `<a href="${escapeHTML(url).replaceAll('"', '&quot;')}">${escapeHTML(label)}</a>`;
   const facts = items => `<dl class="proof-facts">${items.filter(Boolean).map(([label, value]) =>
     `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
-  const score = (name, value) => `<div><span>${name}</span><strong>${value.toFixed(1)}</strong> / 100</div>`;
+  const score = (name, value) => `<div><span>${name}</span><strong>${value == null ? 'Not measurable' : value.toFixed(1)}</strong>${value == null ? '' : ' / 100'}</div>`;
   const table = (caption, headings, rows) => `<table>
     <caption>${caption}</caption>
     <thead><tr>${headings.map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead>
@@ -123,27 +123,57 @@ function showProof(row, size, team, focus = 'speed', selectedLocal = null, solve
 
   function soloProof() {
     const streamed = run.delivery !== 'buffered';
-    const variable = run.trials?.some(t => t.completionTokens !== 256);
+    const variable = run.trials?.some(t => t.completionTokens !== 256 && t.status !== 'cut' && t.status !== 'short');
     const responsive = group?.users === 1 ? '1 person' : group?.users + ' people';
+    const hasIssues = Boolean(run.cuts || run.shorts || run.measurable === false);
+    const unmeasurable = run.measurable === false || run.effectiveTps == null;
+    const statusText = s => s === 'cut' ? 'Cut — token limit' : s === 'short' ? 'Short answer — fewer than 80 visible tokens' : 'Complete';
+    const issueSummary = hasIssues ? ` (${run.cuts || 0} ${run.cuts === 1 ? 'cut' : 'cuts'}, ${run.shorts || 0} ${run.shorts === 1 ? 'short' : 'shorts'})` : '';
+    const hasSeeds = run.trials?.some(t => t.seed != null);
+    const hasStatus = run.trials?.some(t => t.status === 'cut' || t.status === 'short');
+    const tokenHeadings = [...(hasSeeds ? ['Seed'] : ['Reply']), ...(hasStatus ? ['Status'] : []), 'Input', 'Visible', 'Thinking'];
+    const timeHeadings = [...(hasSeeds ? ['Seed'] : ['Reply']), ...(hasStatus ? ['Status'] : []), ...(streamed ? ['First text', 'Writing', 'Finish'] : ['Finish'])];
+    const stage3aBlock = run.stage3a ? `<div class="proof-stage3a">
+      <p><b>Five-workload mean: Not measurable</b> (${run.stage3a.cuts} ${run.stage3a.cuts === 1 ? 'cut' : 'cuts'}, ${run.stage3a.shorts} ${run.stage3a.shorts === 1 ? 'short' : 'shorts'}).</p>
+      ${table('Stage 3a workloads', ['Workload', 'Status', 'Writing'],
+        Object.values(run.stage3a.workloads).map(w => [
+          escapeHTML(w.label),
+          statusText(w.status),
+          w.decode == null ? 'Not reached' : rate(w.decode)
+        ]))}
+    </div>` : '';
     return `<section class="proof-solo"><h4>${tokenLabel} · ${tokenSize} · ${streamed ? 'Streamed' : 'Buffered'}</h4>
-      <p><b>${rate(run.effectiveTps)} overall.</b> We divide visible tokens by the full time from sending the prompt to receiving the last token, including any thinking. We show the median of three trials for each measurement.</p>
+      ${unmeasurable
+        ? `<p><b>Not measurable — fewer than two trials completed.</b>${issueSummary}</p>`
+        : `<p><b>${rate(run.effectiveTps)} overall.</b> We divide visible tokens by the full time from sending the prompt to receiving the last token, including any thinking. ${hasIssues ? 'With one cut or short answer, the worse of the two complete trials counts' + issueSummary + '.' : 'We show the median of three trials for each measurement.'}</p>`}
       ${facts([
-        ['Time to finish', replyLabel(run.actualMs)],
-        ['Visible reply', number(run.completionTokens) + ' tokens'],
-        streamed && ['First visible text', waitLabel(run.firstTokenMs)],
-        streamed && ['Writing speed', rate(run.decode)],
+        !unmeasurable && ['Time to finish', replyLabel(run.actualMs)],
+        !unmeasurable && ['Visible reply', number(run.completionTokens) + ' tokens'],
+        !unmeasurable && streamed && ['First visible text', waitLabel(run.firstTokenMs)],
+        !unmeasurable && streamed && ['Writing speed', run.decode == null ? 'Not reached' : rate(run.decode)],
         ['Input tokens', number(run.promptTokens)],
-        Number.isFinite(run.reasoningTokens) && ['Thinking tokens', number(run.reasoningTokens)],
+        !unmeasurable && Number.isFinite(run.reasoningTokens) && ['Thinking tokens', number(run.reasoningTokens)],
+        hasIssues && ['Cuts / short answers', `${run.cuts || 0} cuts · ${run.shorts || 0} shorts`],
         capacity && ['Context limit', number(capacity) + ' tokens']
       ])}
       ${!streamed ? '<p>The reply arrived all at once. Only the full time was measurable.</p>' :
-        variable ? `<p><b>Estimated time for 256 tokens · ${replyLabel(run.replyMs)}</b><br>For each trial we add the wait for the first token to the time to write 255 more. We show the median estimate. The score uses actual reply lengths.</p>` : ''}
-      ${run.trials ? table('Token counts by reply', ['Reply', 'Input', 'Visible', 'Thinking'],
-        run.trials.map((t, i) => [i + 1, number(t.promptTokens), number(t.completionTokens), number(t.reasoningTokens)])) : ''}
-      ${run.trials ? table('Measured times', streamed ? ['Reply', 'First text', 'Writing', 'Finish'] : ['Reply', 'Finish'],
-        run.trials.map((t, i) => streamed ? [i + 1, waitLabel(t.firstTokenMs), rate(t.decode), replyLabel(t.actualMs)] :
-          [i + 1, replyLabel(t.actualMs)])) : ''}
-      ${team ? '' : `<p>${tokenLabel} = 100 × overall rate / (overall rate + 50). A rate of 50 tokens per second earns 50 points.</p>`}
+        !unmeasurable && variable && run.replyMs != null ? `<p><b>Estimated time for 256 tokens · ${replyLabel(run.replyMs)}</b><br>For each trial we add the wait for the first token to the time to write 255 more. We show the median estimate. The score uses actual reply lengths.</p>` : ''}
+      ${run.trials ? table('Token counts by reply', tokenHeadings,
+        run.trials.map((t, i) => [
+          hasSeeds ? t.seed : i + 1,
+          ...(hasStatus ? [statusText(t.status)] : []),
+          number(t.promptTokens), number(t.completionTokens),
+          Number.isFinite(t.reasoningTokens) ? number(t.reasoningTokens) : '—'
+        ])) : ''}
+      ${run.trials ? table('Measured times', timeHeadings,
+        run.trials.map((t, i) => [
+          hasSeeds ? t.seed : i + 1,
+          ...(hasStatus ? [statusText(t.status)] : []),
+          ...(streamed ? [waitLabel(t.firstTokenMs), t.decode == null ? 'Not reached' : rate(t.decode), replyLabel(t.actualMs)] :
+            [replyLabel(t.actualMs)])
+        ])) : ''}
+      ${stage3aBlock}
+      ${team || unmeasurable ? '' : `<p>${tokenLabel} = 100 × overall rate / (overall rate + 50). A rate of 50 tokens per second earns 50 points.</p>`}
       ${!team && group ? `<p>${group.users ? `<b>Largest responsive group tested · ${responsive}.</b> Total output was ${rate(group.goodput)}.` :
         '<b>No group met both Team targets.</b>'} Each reply had to start within ${waitLabel(group.waitBudgetMs)} and write at least 10 tokens per second.</p>` : ''}
     </section>`;

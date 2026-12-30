@@ -1104,6 +1104,194 @@ class EffortVariants(unittest.TestCase):
             with patch.dict(self.evaluation["reasoning_usage"], change), self.assertRaises(ValueError):
                 b.effort.usage(self.evaluation, "low")
 
+    def test_variant_max_seq_recipe_and_bounds(self):
+        # Variant with larger max_seq passes above 36,864 without changing base model args.
+        self.speed["max_seq"] = 69632
+        self.speed["context_sweep"]["max_seq"] = 69632
+        long_trial = self.speed["context_sweep"]["sizes"]["32768"]["followup"][0]
+        long_trial.update(prompt_tokens=34825, completion_tokens=2902, reasoning_tokens=8619,
+                          ttft_ms=5000, total_ms=34010, decode_tps=100.0)
+        raw = json.dumps(self.speed).encode()
+        path = self.variant["speed"]["source"]["artifact"]
+        self.files[path] = raw
+        _, record = b.speed_json(raw, self.build, ready=True, effort_level="low", telemetry=True)
+        record["source"]["artifact"] = path
+        del record["context_sweep"], record["rust_request"], record["max_seq"]
+        self.variant["speed"] = record
+        compiled = self.load()
+        self.assertEqual(compiled["variants"]["muse2-low"]["maxSeq"], 69632)
+        self.assertIn("--max-seq 36864", compiled["models"]["muse"]["args"])
+        self.assertIn("--max-seq 36864", compiled["models"]["deep"]["args"])
+        # Exceeding variant max_seq still fails.
+        long_trial["reasoning_tokens"] = 69633 - 34825 - 2902
+        raw_over = json.dumps(self.speed).encode()
+        self.files[path] = raw_over
+        self.variant["speed"]["source"]["sha256"] = hashlib.sha256(raw_over).hexdigest()
+        del self.variant["speed"]["context_sweep"], self.variant["speed"]["rust_request"], self.variant["speed"]["max_seq"]
+        with self.assertRaisesRegex(ValueError, "exceeds recipe context"):
+            self.load()
+        # Mismatched speed vs context_sweep max_seq is rejected.
+        long_trial["reasoning_tokens"] = 8619
+        self.speed["context_sweep"]["max_seq"] = 49152
+        with self.assertRaisesRegex(ValueError, "max_seq differ"):
+            b.speed_json(json.dumps(self.speed).encode(), self.build, ready=True, effort_level="low", telemetry=True)
+        # Same max_seq as model default (36864) omits redundant maxSeq.
+        self.speed["max_seq"] = self.speed["context_sweep"]["max_seq"] = 36864
+        long_trial.update(prompt_tokens=33068, completion_tokens=256, reasoning_tokens=0,
+                          ttft_ms=200, total_ms=2750, decode_tps=100.0)
+        raw_default = json.dumps(self.speed).encode()
+        self.files[path] = raw_default
+        self.variant["speed"]["source"]["sha256"] = hashlib.sha256(raw_default).hexdigest()
+        for f in ("context_sweep", "rust_request", "max_seq"):
+            self.variant["speed"].pop(f, None)
+        self.assertNotIn("maxSeq", self.load()["variants"]["muse2-low"])
+
+
+class Stage3ShortAndCut(unittest.TestCase):
+    """Exercise Stage 3 short-answer and cut rules against all four normative cases."""
+
+    def make_trial(self, prompt_tokens, visible, eff_tps, *, ttft_ms=500.0, reasoning=100,
+                   cached=0, finish_reason="stop", cut=False, seed=1101, pid="t1"):
+        if visible == 0:
+            return dict(prompt_id=pid, prompt_tokens=prompt_tokens, cached_prefix_tokens=cached,
+                        completion_tokens=0, reasoning_tokens=reasoning, ttft_ms=None,
+                        decode_tps=None, total_ms=4000.0, finish_reason=finish_reason, cut=cut, seed=seed)
+        total_ms = round(1000.0 * visible / eff_tps, 4)
+        decode_tps = round((visible - 1) * 1000.0 / (total_ms - ttft_ms), 2) if visible > 1 else None
+        return dict(prompt_id=pid, prompt_tokens=prompt_tokens, cached_prefix_tokens=cached,
+                    completion_tokens=visible, reasoning_tokens=reasoning, ttft_ms=ttft_ms,
+                    decode_tps=decode_tps, total_ms=total_ms, finish_reason=finish_reason, cut=cut, seed=seed)
+
+    def make_speed(self, fresh_8k, *, followup_8k=None, rust_override=None, short_3a=None, short_3b=None,
+                   avg_decode_tps=80.0, prefix_cut=False):
+        mode = "ds1214-tp4-switch-dspark"
+        settings = dict(model=b.SERVER_MODELS["deep"], topology="switch", reasoning_effort="enabled")
+        base_w = dict(prompt_tokens=100, completion_tokens=200, reasoning_tokens=100, ttft_ms=200.0,
+                      total_ms=2190.0, decode_tps=100.0, finish_reason="stop", cut=False, seed=101,
+                      timings=dict(mode=mode))
+        workloads = {k: dict(base_w, seed=100 + i) for i, k in enumerate(b.WORKLOADS)}
+        if rust_override:
+            workloads["code_rust"].update(rust_override)
+        ok_fresh = lambda s: [self.make_trial(int(s), 200, 40.0 + i * 5, seed=1000 + i, pid=f"{s}-f-{i}") for i in range(3)]
+        ok_follow = lambda s: [self.make_trial(int(s) + 300, 200, 40.0 + i * 5, cached=int(s),
+                                               seed=2000 + i, pid=f"{s}-u-{i}") for i in range(3)]
+        sizes = {s: {"fresh": ok_fresh(s), "followup": ok_follow(s)} for s in b.CONTEXT_SIZES}
+        sizes["8192"]["fresh"] = fresh_8k
+        if followup_8k is not None:
+            sizes["8192"]["followup"] = followup_8k
+        cs = dict(**settings, setup="deep4-switch", engine_revision="e"*40, output_budget=256,
+                  max_seq=69632, sizes=sizes)
+        if short_3b is not None:
+            cs["short_answer_count"] = short_3b
+        prefix = dict(turn2_cached_tokens=1000, turn2_ttft_ms=None if prefix_cut else 50.0,
+                      speedup_x=None if prefix_cut else 2.0, turn2_cut=prefix_cut)
+        data = dict(**settings, max_seq=69632, avg_decode_tps=avg_decode_tps, workloads=workloads,
+                    prefill={str(n): dict(prompt_tokens=n, prefill_tps=100.0) for n in (512, 1024, 2048, 4096)},
+                    concurrency={str(n): dict(users=n, total_tokens=256*n, agg_tps=100.0, avg_ttft_ms=100.0) for n in (1, 4)},
+                    prefix_cache=prefix, context_sweep=cs)
+        if short_3a is not None:
+            data["short_answer_count"] = short_3a
+        return data
+
+    def test_example1_three_complete_rows_and_80_token_boundary(self):
+        # Example 1: three complete rows at 80+ visible tokens (rates 30/40/50), count absent.
+        fresh = [
+            self.make_trial(8192, 80, 30.0, seed=1101, pid="r1"),
+            self.make_trial(8192, 200, 40.0, seed=1102, pid="r2"),
+            self.make_trial(8192, 256, 50.0, seed=1103, pid="r3"),
+        ]
+        data = self.make_speed(fresh)
+        _, parsed = b.speed_json(json.dumps(data).encode(), "e"*40, ready=True, effort_level="enabled", telemetry=True)
+        arm = b.sweep_summary(parsed["context_sweep"]["sizes"], "enabled")["8192"]["fresh"]
+        self.assertAlmostEqual(arm["effectiveTps"], 40.0, places=4)
+        self.assertEqual(arm["soloScore"], b.solo_score(40.0))
+        self.assertNotIn("cuts", arm)
+        self.assertNotIn("shorts", arm)
+        self.assertNotIn("trials", arm)
+
+    def test_example2_one_79_token_short_in_context_and_stage3a(self):
+        # Example 2: one 79-token natural stop (even with fast partial rate 90 tok/s) + two complete at 40/50 tok/s,
+        # and the same 79-token short stop in a Stage 3a workload.
+        fresh = [
+            self.make_trial(8192, 79, 90.0, ttft_ms=100.0, reasoning=101, seed=1101, pid="r1"),
+            self.make_trial(8192, 200, 40.0, ttft_ms=800.0, seed=1102, pid="r2"),
+            self.make_trial(8192, 250, 50.0, ttft_ms=400.0, seed=1103, pid="r3"),
+        ]
+        short_rust = dict(completion_tokens=79, reasoning_tokens=101, ttft_ms=100.0, total_ms=900.0,
+                          decode_tps=97.5, finish_reason="stop", cut=False, seed=102)
+        data = self.make_speed(fresh, rust_override=short_rust, short_3a=1, short_3b=1, avg_decode_tps=None)
+        _, parsed = b.speed_json(json.dumps(data).encode(), "e"*40, ready=True, effort_level="enabled", telemetry=True)
+        arm = b.sweep_summary(parsed["context_sweep"]["sizes"], "enabled")["8192"]["fresh"]
+        self.assertEqual((arm["cuts"], arm["shorts"]), (0, 1))
+        self.assertAlmostEqual(arm["effectiveTps"], 40.0, places=4)
+        self.assertEqual(arm["soloScore"], b.solo_score(40.0))
+        self.assertEqual(arm["firstTokenMs"], 800.0)
+        self.assertEqual(arm["actualMs"], 5000.0)
+        self.assertEqual([t["status"] for t in arm["trials"]], ["short", "complete", "complete"])
+        self.assertIsNone(arm["trials"][0]["effectiveTps"])
+        self.assertIn("code_rust", parsed["workload_issues"])
+        self.assertEqual(parsed["workload_issues"]["code_rust"]["status"], "short")
+        # Missing or wrong short_answer_count is rejected, as is non-null avg_decode_tps.
+        for bad in (dict(short_answer_count=0), dict(avg_decode_tps=80.0)):
+            with patch.dict(data, bad), self.assertRaises(ValueError):
+                b.speed_json(json.dumps(data).encode(), "e"*40, ready=True, effort_level="enabled", telemetry=True)
+
+    def test_example3_zero_visible_short_plus_cut_is_unmeasurable(self):
+        # Example 3: one zero-visible natural stop, one cut, and one complete row -> unmeasurable.
+        fresh = [
+            self.make_trial(8192, 0, 0.0, reasoning=200, seed=1101, pid="r1"),
+            self.make_trial(8192, 50, 20.0, finish_reason="length", cut=True, seed=1102, pid="r2"),
+            self.make_trial(8192, 200, 40.0, seed=1103, pid="r3"),
+        ]
+        data = self.make_speed(fresh, short_3b=1)
+        _, parsed = b.speed_json(json.dumps(data).encode(), "e"*40, ready=True, effort_level="enabled", telemetry=True)
+        summary = b.sweep_summary(parsed["context_sweep"]["sizes"], "enabled")
+        arm = summary["8192"]["fresh"]
+        self.assertEqual((arm["cuts"], arm["shorts"], arm["measurable"]), (1, 1, False))
+        self.assertIsNone(arm["effectiveTps"])
+        self.assertIsNone(arm["soloScore"])
+        self.assertIsNone(arm["actualMs"])
+        self.assertIsNone(arm["firstTokenMs"])
+        self.assertIsNone(arm["decode"])
+        self.assertEqual([t["status"] for t in arm["trials"]], ["short", "cut", "complete"])
+        self.assertIsNone(arm["trials"][0]["firstTokenMs"])
+        self.assertIsNone(arm["trials"][0]["decode"])
+        # Other fresh sizes remain measurable.
+        self.assertIsNotNone(summary["1024"]["fresh"]["soloScore"])
+        self.assertIsNotNone(summary["32768"]["fresh"]["soloScore"])
+
+    def test_example4_single_cut_without_short_takes_worse_complete(self):
+        # Remark 1: single cut (even with <80 visible tokens, remains cut) + two complete rows -> worse complete counts.
+        fresh = [
+            self.make_trial(8192, 40, 120.0, ttft_ms=100.0, finish_reason="length", cut=True, seed=1101, pid="r1"),
+            self.make_trial(8192, 200, 40.0, ttft_ms=900.0, seed=1102, pid="r2"),
+            self.make_trial(8192, 250, 50.0, ttft_ms=400.0, seed=1103, pid="r3"),
+        ]
+        # Unmeasurable follow-up arm must not suppress the fresh score.
+        followup = [
+            self.make_trial(8500, 40, 20.0, cached=8192, finish_reason="length", cut=True, seed=2101, pid="u1"),
+            self.make_trial(8500, 0, 0.0, cached=8192, finish_reason="stop", cut=False, seed=2102, pid="u2"),
+            self.make_trial(8500, 200, 45.0, cached=8192, seed=2103, pid="u3"),
+        ]
+        data = self.make_speed(fresh, followup_8k=followup, short_3b=1, prefix_cut=True)
+        _, parsed = b.speed_json(json.dumps(data).encode(), "e"*40, ready=True, effort_level="enabled", telemetry=True)
+        summary = b.sweep_summary(parsed["context_sweep"]["sizes"], "enabled")["8192"]
+        self.assertEqual((summary["fresh"]["cuts"], summary["fresh"]["shorts"]), (1, 0))
+        self.assertAlmostEqual(summary["fresh"]["effectiveTps"], 40.0, places=4)
+        self.assertEqual(summary["fresh"]["soloScore"], b.solo_score(40.0))
+        self.assertEqual(summary["fresh"]["firstTokenMs"], 900.0)
+        self.assertEqual(summary["followup"]["measurable"], False)
+        self.assertIsNone(summary["followup"]["soloScore"])
+        self.assertIsNone(parsed["prefix_gain"])
+
+    def test_thinking_off_rejects_short_answer_count(self):
+        report = json.loads(b.REPORT.read_text())
+        raw = dict(model=b.SERVER_MODELS["muse"], topology="local", reasoning_effort="none", short_answer_count=0,
+                   workloads={k: dict(timings=dict(mode="tp1-dflash2"), completion_tokens=256, decode_tps=10) for k in b.WORKLOADS},
+                   prefill={}, concurrency={}, prefix_cache=dict(turn2_cached_tokens=1, turn2_ttft_ms=1, speedup_x=1))
+        with self.assertRaisesRegex(ValueError, "Thinking Off"):
+            b.speed_json(json.dumps(raw).encode(), effort_level="none")
+
 
 class CloudPricing(unittest.TestCase):
     def setUp(self):
