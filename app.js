@@ -1286,6 +1286,7 @@ function configure(data) {
     }
   }
   get('#tiers').onchange = event => {
+    preferred = null;
     chart.leaveComparison();
     tier = tiers.find(t => t.count === Number(event.target.value));
     if (!connections(tier).includes(topo)) topo = connections(tier)[0];
